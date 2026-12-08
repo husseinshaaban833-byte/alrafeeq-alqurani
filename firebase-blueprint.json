@@ -1,0 +1,143 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "User preferences, reader theme, reciter choice, and Khatmah target configuration.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Authenticated user UID" },
+        "displayName": { "type": "string", "description": "User display name" },
+        "email": { "type": "string", "description": "Optional user email" },
+        "khatmahTargetDays": { "type": "integer", "description": "Target days to complete Khatmah (1..365)" },
+        "preferredReciterId": { "type": "string", "description": "Selected Quran reciter edition ID" },
+        "readerTheme": {
+          "type": "string",
+          "enum": ["DARK_LUXURY", "OLED_BLACK", "SEPIA_PARCHMENT", "SOFT_DAYLIGHT"],
+          "description": "Preferred Mushaf reading theme"
+        },
+        "fontSizeSp": { "type": "integer", "description": "Preferred Quran text font size in sp (14..36)" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update" }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "khatmahTargetDays",
+        "preferredReciterId",
+        "readerTheme",
+        "fontSizeSp",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ReadingProgress": {
+      "title": "ReadingProgress",
+      "description": "Tracks the user's current reading position, Khatmah progress, daily pages, and streak.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Authenticated user UID" },
+        "lastSurahNumber": { "type": "integer", "description": "Last Surah number (1..114)" },
+        "lastSurahName": { "type": "string", "description": "Last Surah Arabic name" },
+        "lastAyahNumber": { "type": "integer", "description": "Last Ayah number (1..286)" },
+        "lastPageNumber": { "type": "integer", "description": "Last Mushaf page number (1..604)" },
+        "khatmahTargetDays": { "type": "integer", "description": "Khatmah target duration in days (1..365)" },
+        "khatmahProgressPercent": { "type": "integer", "description": "Khatmah completion percentage (0..100)" },
+        "pagesReadToday": { "type": "integer", "description": "Pages read today (0..604)" },
+        "totalPagesRead": { "type": "integer", "description": "Cumulative pages read" },
+        "streakCount": { "type": "integer", "description": "Consecutive reading days streak" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update" }
+      },
+      "required": [
+        "userId",
+        "lastSurahNumber",
+        "lastSurahName",
+        "lastAyahNumber",
+        "lastPageNumber",
+        "khatmahTargetDays",
+        "khatmahProgressPercent",
+        "pagesReadToday",
+        "totalPagesRead",
+        "streakCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "FavoriteAyah": {
+      "title": "FavoriteAyah",
+      "description": "Categorized bookmark or favorite verse saved by the user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Authenticated user UID" },
+        "surahNumber": { "type": "integer", "description": "Surah number (1..114)" },
+        "surahName": { "type": "string", "description": "Surah Arabic name" },
+        "ayahNumber": { "type": "integer", "description": "Ayah number (1..286)" },
+        "pageNumber": { "type": "integer", "description": "Mushaf page number (1..604)" },
+        "ayahText": { "type": "string", "description": "Arabic verse text" },
+        "bookmarkType": {
+          "type": "string",
+          "enum": ["FAVORITE", "WIRD", "HIFZ", "TADABBUR"],
+          "description": "Bookmark category"
+        },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update" }
+      },
+      "required": [
+        "userId",
+        "surahNumber",
+        "surahName",
+        "ayahNumber",
+        "pageNumber",
+        "ayahText",
+        "bookmarkType",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AyahNote": {
+      "title": "AyahNote",
+      "description": "Personal Tadabbur reflection or study note attached to a Quranic verse.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Authenticated user UID" },
+        "surahNumber": { "type": "integer", "description": "Surah number (1..114)" },
+        "surahName": { "type": "string", "description": "Surah Arabic name" },
+        "ayahNumber": { "type": "integer", "description": "Ayah number (1..286)" },
+        "ayahText": { "type": "string", "description": "Arabic verse text" },
+        "noteText": { "type": "string", "description": "User's personal reflection note" },
+        "tag": { "type": "string", "description": "Reflection category tag" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update" }
+      },
+      "required": [
+        "userId",
+        "surahNumber",
+        "surahName",
+        "ayahNumber",
+        "ayahText",
+        "noteText",
+        "tag",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Per-user profile and Quran reader preferences"
+    },
+    "/reading_progress/{userId}": {
+      "schema": { "$ref": "#/entities/ReadingProgress" },
+      "description": "Per-user reading progress and Khatmah tracking"
+    },
+    "/users/{userId}/favorites/{favoriteId}": {
+      "schema": { "$ref": "#/entities/FavoriteAyah" },
+      "description": "User's categorized Quran bookmarks and favorite verses"
+    },
+    "/users/{userId}/notes/{noteId}": {
+      "schema": { "$ref": "#/entities/AyahNote" },
+      "description": "User's personal Tadabbur journal notes"
+    }
+  }
+}

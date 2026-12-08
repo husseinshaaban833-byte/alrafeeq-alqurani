@@ -1,0 +1,354 @@
+package com.example.ui.screens
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.CloudUpload
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.EditNote
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.model.BookmarkType
+import com.example.ui.CloudUiState
+import com.example.ui.QuranViewModel
+import com.example.ui.theme.AntiqueGold
+import com.example.ui.theme.BorderHairline
+import com.example.ui.theme.CalligraphyFontFamily
+import com.example.ui.theme.MutedSandText
+import com.example.ui.theme.ObsidianSurface
+import com.example.ui.theme.ObsidianSurfaceVariant
+import com.example.ui.theme.QuranFontFamily
+import com.example.ui.theme.SoftGold
+import com.example.ui.theme.TafsirFontFamily
+import com.example.ui.theme.WarmIvoryText
+import com.example.util.ArabicTextUtils
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun FavoritesAndNotesScreen(
+    viewModel: QuranViewModel,
+    onOpenSurahAyah: (surahNumber: Int, ayahNumber: Int) -> Unit,
+    onOpenGitHub: () -> Unit = {}
+) {
+    val favoritesState by viewModel.favoritesState.collectAsStateWithLifecycle()
+    val notesState by viewModel.notesState.collectAsStateWithLifecycle()
+    val githubState by viewModel.githubState.collectAsStateWithLifecycle()
+
+    var selectedTab by remember { mutableIntStateOf(0) }
+    var filterType by remember { mutableStateOf<BookmarkType?>(null) }
+
+    Box(
+        modifier = Modifier.fillMaxSize(),
+        contentAlignment = Alignment.TopCenter
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .widthIn(max = 620.dp)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = "المفضلة ودفتر التدبر",
+                    fontFamily = CalligraphyFontFamily,
+                    fontSize = 24.sp,
+                    color = SoftGold
+                )
+                OutlinedButton(
+                    onClick = {
+                        if (githubState.connectedUser != null) {
+                            viewModel.backupQuranNotesToGitHubGist()
+                        } else {
+                            onOpenGitHub()
+                        }
+                    },
+                    modifier = Modifier
+                        .height(48.dp)
+                        .testTag("favorites_github_backup_btn"),
+                    border = BorderStroke(0.9.dp, AntiqueGold.copy(alpha = 0.7f))
+                ) {
+                    Icon(Icons.Filled.CloudUpload, contentDescription = null, tint = SoftGold, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.size(6.dp))
+                    Text(
+                        text = if (githubState.connectedUser != null) "نسخ إلى Gist" else "ربط GitHub",
+                        color = SoftGold,
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                }
+            }
+
+            TabRow(
+                selectedTabIndex = selectedTab,
+                containerColor = ObsidianSurface,
+                contentColor = SoftGold
+            ) {
+                Tab(selected = selectedTab == 0, onClick = { selectedTab = 0 }, text = { Text("العلامات المرجعية") })
+                Tab(selected = selectedTab == 1, onClick = { selectedTab = 1 }, text = { Text("دفتر الخواطر") })
+            }
+
+            if (selectedTab == 0) {
+                FlowRow(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilterChip(
+                        selected = filterType == null,
+                        onClick = { filterType = null },
+                        label = { Text("الكل") }
+                    )
+                    BookmarkType.entries.forEach { t ->
+                        FilterChip(
+                            selected = filterType == t,
+                            onClick = { filterType = t },
+                            label = { Text(t.arabicLabel) }
+                        )
+                    }
+                }
+
+                when (val st = favoritesState) {
+                    CloudUiState.Loading -> {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator(color = AntiqueGold)
+                        }
+                    }
+                    is CloudUiState.Error -> {
+                        Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+                            Text(st.message, color = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                    is CloudUiState.Success -> {
+                        val filtered = if (filterType == null) st.data else st.data.filter { it.typeEnum() == filterType }
+                        if (filtered.isEmpty()) {
+                            EmptyStateBox(
+                                icon = Icons.Filled.Bookmark,
+                                title = "لا توجد علامات محفوظة بعد",
+                                subtitle = "اضغط على أي آية داخل المصحف لحفظها في المفضلة أو الورد أو الحفظ."
+                            )
+                        } else {
+                            LazyColumn(
+                                contentPadding = PaddingValues(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                items(filtered, key = { it.id }) { fav ->
+                                    Surface(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable {
+                                                onOpenSurahAyah(fav.surahNumber.toInt(), fav.ayahNumber.toInt())
+                                            },
+                                        shape = RoundedCornerShape(16.dp),
+                                        color = ObsidianSurface,
+                                        border = BorderStroke(0.8.dp, BorderHairline)
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(16.dp),
+                                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Surface(
+                                                    shape = RoundedCornerShape(10.dp),
+                                                    color = ObsidianSurfaceVariant
+                                                ) {
+                                                    Text(
+                                                        text = fav.typeEnum().arabicLabel,
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = SoftGold,
+                                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                                    )
+                                                }
+                                                IconButton(
+                                                    onClick = { viewModel.deleteFavorite(fav.id) },
+                                                    modifier = Modifier.size(48.dp)
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Filled.DeleteOutline,
+                                                        contentDescription = "حذف العلامة",
+                                                        tint = MutedSandText
+                                                    )
+                                                }
+                                            }
+                                            Text(
+                                                text = "﴿${fav.ayahText}﴾",
+                                                fontFamily = QuranFontFamily,
+                                                fontSize = 19.sp,
+                                                lineHeight = 32.sp,
+                                                color = WarmIvoryText
+                                            )
+                                            Text(
+                                                text = "سورة ${fav.surahName} • آية ${ArabicTextUtils.toArabicDigits(fav.ayahNumber.toInt())} • ص ${ArabicTextUtils.toArabicDigits(fav.pageNumber.toInt())}",
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = MutedSandText
+                                            )
+                                        }
+                                    }
+                                }
+                                item { Spacer(Modifier.height(72.dp)) }
+                            }
+                        }
+                    }
+                }
+            } else {
+                when (val st = notesState) {
+                    CloudUiState.Loading -> {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator(color = AntiqueGold)
+                        }
+                    }
+                    is CloudUiState.Error -> {
+                        Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+                            Text(st.message, color = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                    is CloudUiState.Success -> {
+                        if (st.data.isEmpty()) {
+                            EmptyStateBox(
+                                icon = Icons.Filled.EditNote,
+                                title = "دفتر التدبر فارغ",
+                                subtitle = "افتح أي آية في المصحف واختر (خاطرة) لتدوين تأملاتك وحفظها سحابياً."
+                            )
+                        } else {
+                            LazyColumn(
+                                contentPadding = PaddingValues(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                items(st.data, key = { it.id }) { note ->
+                                    Surface(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable {
+                                                onOpenSurahAyah(note.surahNumber.toInt(), note.ayahNumber.toInt())
+                                            },
+                                        shape = RoundedCornerShape(16.dp),
+                                        color = ObsidianSurface,
+                                        border = BorderStroke(0.8.dp, BorderHairline)
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(16.dp),
+                                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text(
+                                                    text = "${note.tag} • سورة ${note.surahName} (${ArabicTextUtils.toArabicDigits(note.ayahNumber.toInt())})",
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    color = SoftGold
+                                                )
+                                                IconButton(
+                                                    onClick = { viewModel.deleteNote(note.id) },
+                                                    modifier = Modifier.size(48.dp)
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Filled.DeleteOutline,
+                                                        contentDescription = "حذف الخاطرة",
+                                                        tint = MutedSandText
+                                                    )
+                                                }
+                                            }
+                                            Text(
+                                                text = "﴿${note.ayahText}﴾",
+                                                fontFamily = QuranFontFamily,
+                                                fontSize = 17.sp,
+                                                color = MutedSandText,
+                                                maxLines = 2
+                                            )
+                                            Text(
+                                                text = note.noteText,
+                                                fontFamily = TafsirFontFamily,
+                                                fontSize = 16.sp,
+                                                lineHeight = 26.sp,
+                                                color = WarmIvoryText
+                                            )
+                                        }
+                                    }
+                                }
+                                item { Spacer(Modifier.height(72.dp)) }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EmptyStateBox(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    subtitle: String
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(28.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = AntiqueGold.copy(alpha = 0.7f),
+                modifier = Modifier.size(48.dp)
+            )
+            Text(title, style = MaterialTheme.typography.titleLarge, color = WarmIvoryText)
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MutedSandText
+            )
+        }
+    }
+}

@@ -1,0 +1,204 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return request.auth.uid == userId;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
+             (!('email' in data) || (data.email is string && data.email.size() <= 160)) &&
+             data.khatmahTargetDays is int && data.khatmahTargetDays >= 1 && data.khatmahTargetDays <= 365 &&
+             data.preferredReciterId is string && data.preferredReciterId.size() >= 1 && data.preferredReciterId.size() <= 60 &&
+             data.readerTheme in ['DARK_LUXURY', 'OLED_BLACK', 'SEPIA_PARCHMENT', 'SOFT_DAYLIGHT'] &&
+             data.fontSizeSp is int && data.fontSizeSp >= 14 && data.fontSizeSp <= 36 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidReadingProgress(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.lastSurahNumber is int && data.lastSurahNumber >= 1 && data.lastSurahNumber <= 114 &&
+             data.lastSurahName is string && data.lastSurahName.size() >= 1 && data.lastSurahName.size() <= 80 &&
+             data.lastAyahNumber is int && data.lastAyahNumber >= 1 && data.lastAyahNumber <= 286 &&
+             data.lastPageNumber is int && data.lastPageNumber >= 1 && data.lastPageNumber <= 604 &&
+             data.khatmahTargetDays is int && data.khatmahTargetDays >= 1 && data.khatmahTargetDays <= 365 &&
+             data.khatmahProgressPercent is int && data.khatmahProgressPercent >= 0 && data.khatmahProgressPercent <= 100 &&
+             data.pagesReadToday is int && data.pagesReadToday >= 0 && data.pagesReadToday <= 604 &&
+             data.totalPagesRead is int && data.totalPagesRead >= 0 && data.totalPagesRead <= 100000 &&
+             data.streakCount is int && data.streakCount >= 0 && data.streakCount <= 10000 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidFavorite(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.surahNumber is int && data.surahNumber >= 1 && data.surahNumber <= 114 &&
+             data.surahName is string && data.surahName.size() >= 1 && data.surahName.size() <= 80 &&
+             data.ayahNumber is int && data.ayahNumber >= 1 && data.ayahNumber <= 286 &&
+             data.pageNumber is int && data.pageNumber >= 1 && data.pageNumber <= 604 &&
+             data.ayahText is string && data.ayahText.size() >= 1 && data.ayahText.size() <= 4000 &&
+             data.bookmarkType in ['FAVORITE', 'WIRD', 'HIFZ', 'TADABBUR'] &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidNote(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.surahNumber is int && data.surahNumber >= 1 && data.surahNumber <= 114 &&
+             data.surahName is string && data.surahName.size() >= 1 && data.surahName.size() <= 80 &&
+             data.ayahNumber is int && data.ayahNumber >= 1 && data.ayahNumber <= 286 &&
+             data.ayahText is string && data.ayahText.size() >= 1 && data.ayahText.size() <= 4000 &&
+             data.noteText is string && data.noteText.size() >= 1 && data.noteText.size() <= 2000 &&
+             data.tag is string && data.tag.size() >= 1 && data.tag.size() <= 50 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    match /users/{userId} {
+      allow get: if isSignedIn() && isOwner(userId) && isValidId(userId);
+      allow list: if isSignedIn() && isOwner(userId);
+      allow create: if isSignedIn() &&
+                       isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'displayName', 'khatmahTargetDays',
+                         'preferredReciterId', 'readerTheme', 'fontSizeSp',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'displayName', 'email', 'khatmahTargetDays',
+                         'preferredReciterId', 'readerTheme', 'fontSizeSp',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidUserProfile(incoming(), userId);
+      allow update: if isSignedIn() &&
+                       isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidUserProfile(incoming(), userId) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'displayName', 'email', 'khatmahTargetDays',
+                         'preferredReciterId', 'readerTheme', 'fontSizeSp', 'updatedAt'
+                       ]);
+      allow delete: if isSignedIn() && isOwner(userId) && isValidId(userId);
+
+      match /favorites/{favoriteId} {
+        allow get: if isSignedIn() && isOwner(userId) && isValidId(favoriteId);
+        allow list: if isSignedIn() && isOwner(userId);
+        allow create: if isSignedIn() &&
+                         isOwner(userId) &&
+                         isValidId(favoriteId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'surahNumber', 'surahName', 'ayahNumber',
+                           'pageNumber', 'ayahText', 'bookmarkType',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'surahNumber', 'surahName', 'ayahNumber',
+                           'pageNumber', 'ayahText', 'bookmarkType',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidFavorite(incoming(), userId);
+        allow update: if isSignedIn() &&
+                         isOwner(userId) &&
+                         isValidId(favoriteId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidFavorite(incoming(), userId) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'bookmarkType', 'ayahText', 'pageNumber', 'updatedAt'
+                         ]);
+        allow delete: if isSignedIn() && isOwner(userId) && isValidId(favoriteId);
+      }
+
+      match /notes/{noteId} {
+        allow get: if isSignedIn() && isOwner(userId) && isValidId(noteId);
+        allow list: if isSignedIn() && isOwner(userId);
+        allow create: if isSignedIn() &&
+                         isOwner(userId) &&
+                         isValidId(noteId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'surahNumber', 'surahName', 'ayahNumber',
+                           'ayahText', 'noteText', 'tag', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'surahNumber', 'surahName', 'ayahNumber',
+                           'ayahText', 'noteText', 'tag', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidNote(incoming(), userId);
+        allow update: if isSignedIn() &&
+                         isOwner(userId) &&
+                         isValidId(noteId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidNote(incoming(), userId) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'noteText', 'tag', 'updatedAt'
+                         ]);
+        allow delete: if isSignedIn() && isOwner(userId) && isValidId(noteId);
+      }
+    }
+
+    match /reading_progress/{userId} {
+      allow get: if isSignedIn() && isOwner(userId) && isValidId(userId);
+      allow list: if isSignedIn() && isOwner(userId);
+      allow create: if isSignedIn() &&
+                       isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'lastSurahNumber', 'lastSurahName', 'lastAyahNumber',
+                         'lastPageNumber', 'khatmahTargetDays', 'khatmahProgressPercent',
+                         'pagesReadToday', 'totalPagesRead', 'streakCount',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'lastSurahNumber', 'lastSurahName', 'lastAyahNumber',
+                         'lastPageNumber', 'khatmahTargetDays', 'khatmahProgressPercent',
+                         'pagesReadToday', 'totalPagesRead', 'streakCount',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidReadingProgress(incoming(), userId);
+      allow update: if isSignedIn() &&
+                       isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidReadingProgress(incoming(), userId) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'lastSurahNumber', 'lastSurahName', 'lastAyahNumber',
+                         'lastPageNumber', 'khatmahTargetDays', 'khatmahProgressPercent',
+                         'pagesReadToday', 'totalPagesRead', 'streakCount', 'updatedAt'
+                       ]);
+      allow delete: if isSignedIn() && isOwner(userId) && isValidId(userId);
+    }
+  }
+}
