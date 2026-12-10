@@ -72,6 +72,9 @@ android {
 
 // Configure the Secrets Gradle Plugin to use .env and .env.example files
 // to match the convention used in Web projects.
+if (!rootProject.file(".env.example").exists() && !rootProject.file(".env").exists()) {
+  rootProject.file(".env.example").writeText("")
+}
 secrets {
   propertiesFileName = ".env"
   defaultPropertiesFileName = ".env.example"
