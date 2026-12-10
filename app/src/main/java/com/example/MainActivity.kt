@@ -60,9 +60,10 @@ import com.example.data.firebase.CloudSyncRepository
 import com.example.data.firebase.QuranAiRepository
 import com.example.data.firebase.configureAppCheck
 import com.example.data.local.UserPreferencesDataStore
+import com.example.data.local.db.LocalQuranStoreRepository
+import com.example.data.local.db.QuranAppDatabase
 import com.example.data.remote.QuranRepository
 import com.example.ui.QuranViewModel
-import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.FavoritesAndNotesScreen
 import com.example.ui.screens.FullAudioPlayerScreen
 import com.example.ui.screens.HomeScreen
@@ -113,58 +114,44 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun AppContent() {
-    var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
+    val viewModel: QuranViewModel = viewModel(
+        factory = viewModelFactory {
+            initializer {
+                val app = checkNotNull(this[APPLICATION_KEY])
+                val databaseId = app.getString(R.string.firestore_database_id)
+                val db = FirebaseFirestore.getInstance(databaseId)
+                val localDb = QuranAppDatabase.getInstance(app)
+                val dao = localDb.quranLocalDao()
+                QuranViewModel(
+                    localStore = LocalQuranStoreRepository(dao),
+                    cloudSync = CloudSyncRepository(db),
+                    quranRepository = QuranRepository(app, dao),
+                    prefs = UserPreferencesDataStore(app),
+                    audioPlayer = QuranAudioPlayer(),
+                    aiRepository = QuranAiRepository()
+                )
+            }
+        }
+    )
 
     DisposableEffect(Unit) {
         val listener = FirebaseAuth.AuthStateListener { auth ->
-            currentUser = auth.currentUser
+            viewModel.refreshAuthState(auth.currentUser)
         }
         Firebase.auth.addAuthStateListener(listener)
         onDispose { Firebase.auth.removeAuthStateListener(listener) }
     }
 
-    val user = currentUser
-    if (user == null) {
-        AuthScreen(
-            onAuthSuccess = {
-                currentUser = Firebase.auth.currentUser
-            }
-        )
-    } else {
-        val uid = user.uid
-        key(uid) {
-            val viewModel: QuranViewModel = viewModel(
-                key = uid,
-                factory = viewModelFactory {
-                    initializer {
-                        val app = checkNotNull(this[APPLICATION_KEY])
-                        val databaseId = app.getString(R.string.firestore_database_id)
-                        val db = FirebaseFirestore.getInstance(databaseId)
-                        QuranViewModel(
-                            currentUserId = uid,
-                            displayName = user.displayName.orEmpty(),
-                            email = user.email.orEmpty(),
-                            cloudSync = CloudSyncRepository(db),
-                            quranRepository = QuranRepository(app),
-                            prefs = UserPreferencesDataStore(app),
-                            audioPlayer = QuranAudioPlayer(),
-                            aiRepository = QuranAiRepository()
-                        )
-                    }
-                }
-            )
-            QuranCompanionScaffold(
-                viewModel = viewModel,
-                onSignedOut = { currentUser = null }
-            )
-        }
-    }
+    QuranCompanionScaffold(
+        viewModel = viewModel,
+        onAuthChanged = { viewModel.refreshAuthState() }
+    )
 }
 
 @Composable
 private fun QuranCompanionScaffold(
     viewModel: QuranViewModel,
-    onSignedOut: () -> Unit
+    onAuthChanged: () -> Unit
 ) {
     var activeTab by remember { mutableStateOf(MainTab.HOME) }
     var searchInitialTab by remember { mutableIntStateOf(0) }
@@ -320,6 +307,10 @@ private fun QuranCompanionScaffold(
                         onOpenSettings = {
                             toolsInitialSection = ToolSection.SOURCES_SETTINGS
                             activeTab = MainTab.MORE
+                        },
+                        onOpenOfflineLibrary = {
+                            toolsInitialSection = ToolSection.OFFLINE_LIBRARY
+                            activeTab = MainTab.MORE
                         }
                     )
 
@@ -358,7 +349,7 @@ private fun QuranCompanionScaffold(
                     MainTab.MORE -> ToolsHubScreen(
                         viewModel = viewModel,
                         initialSection = toolsInitialSection,
-                        onSignedOut = onSignedOut
+                        onSignedOut = onAuthChanged
                     )
                 }
             }

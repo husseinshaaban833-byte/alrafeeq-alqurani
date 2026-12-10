@@ -339,7 +339,7 @@ fun MushafScreen(
                                 textAlign = TextAlign.Center
                             )
                             Text(
-                                text = "هذه السورة لم تُحمّل بالكامل في الذاكرة المحلية بعد. تأكد من الاتصال بالإنترنت ثم أعد المحاولة.",
+                                text = "هذه السورة لم تُحفظ في مكتبة الأوفلاين بعد. يمكنك تحميل المصحف كاملاً للعمل بدون إنترنت من تبويب المزيد > مكتبة العمل أوفلاين.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = palette.textSecondary,
                                 textAlign = TextAlign.Center

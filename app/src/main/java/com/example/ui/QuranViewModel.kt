@@ -12,6 +12,7 @@ import com.example.data.firebase.SemanticVerseResponse
 import com.example.data.local.OfflineQuranData
 import com.example.data.local.QuranCatalog
 import com.example.data.local.UserPreferencesDataStore
+import com.example.data.local.db.LocalQuranStoreRepository
 import com.example.data.model.AudioPlaybackState
 import com.example.data.model.Ayah
 import com.example.data.model.AyahNote
@@ -33,8 +34,12 @@ import com.example.data.remote.GitHubRepository
 import com.example.data.remote.GitHubUser
 import com.example.data.remote.QuranRepository
 import com.example.util.PrayerTimesCalculator
+import com.google.firebase.Firebase
+import com.google.firebase.auth.FirebaseUser
+import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -42,7 +47,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -55,6 +62,12 @@ sealed interface CloudUiState<out T> {
     data class Success<T>(val data: T) : CloudUiState<T>
     data class Error(val message: String) : CloudUiState<Nothing>
 }
+
+data class OfflineDownloadUiState(
+    val isDownloading: Boolean = false,
+    val progress: Float = 0f,
+    val statusMessage: String = ""
+)
 
 data class GitHubUiState(
     val searchQuery: String = "quran android",
@@ -71,10 +84,9 @@ data class GitHubUiState(
     val accountError: String? = null
 )
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class QuranViewModel(
-    private val currentUserId: String,
-    private val displayName: String,
-    private val email: String,
+    private val localStore: LocalQuranStoreRepository,
     private val cloudSync: CloudSyncRepository,
     private val quranRepository: QuranRepository,
     private val prefs: UserPreferencesDataStore,
@@ -83,29 +95,93 @@ class QuranViewModel(
     private val githubRepository: GitHubRepository = GitHubRepository()
 ) : ViewModel() {
 
+    private val _authUser = MutableStateFlow<FirebaseUser?>(Firebase.auth.currentUser)
+    val authUser: StateFlow<FirebaseUser?> = _authUser.asStateFlow()
+
+    val isCloudSignedIn: StateFlow<Boolean> = _authUser
+        .map { it != null }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), Firebase.auth.currentUser != null)
+
     val userProfileState: StateFlow<CloudUiState<UserProfile?>> =
-        cloudSync.observeUserProfile(currentUserId)
-            .map<UserProfile?, CloudUiState<UserProfile?>> { CloudUiState.Success(it) }
-            .catch { err -> emitCloudError("profile", err) }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), CloudUiState.Loading)
+        _authUser.flatMapLatest { user ->
+            if (user == null) {
+                combine(prefs.readerTheme, prefs.fontSizeSp) { theme, fontSize ->
+                    CloudUiState.Success(
+                        UserProfile(
+                            userId = "local_offline",
+                            displayName = "الوضع المحلي (أوفلاين)",
+                            email = "",
+                            khatmahTargetDays = 30L,
+                            preferredReciterId = "ar.alafasy",
+                            readerTheme = theme.name,
+                            fontSizeSp = fontSize.toLong()
+                        )
+                    ) as CloudUiState<UserProfile?>
+                }
+            } else {
+                cloudSync.observeUserProfile(user.uid)
+                    .map<UserProfile?, CloudUiState<UserProfile?>> { CloudUiState.Success(it) }
+                    .catch { err -> emitCloudError("profile", err) }
+            }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), CloudUiState.Loading)
 
     val readingProgressState: StateFlow<CloudUiState<ReadingProgress?>> =
-        cloudSync.observeReadingProgress(currentUserId)
-            .map<ReadingProgress?, CloudUiState<ReadingProgress?>> { CloudUiState.Success(it) }
-            .catch { err -> emitCloudError("reading_progress", err) }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), CloudUiState.Loading)
+        _authUser.flatMapLatest { user ->
+            if (user == null) {
+                localStore.observeReadingProgress()
+                    .map<ReadingProgress, CloudUiState<ReadingProgress?>> { CloudUiState.Success(it) }
+            } else {
+                cloudSync.observeReadingProgress(user.uid)
+                    .map<ReadingProgress?, CloudUiState<ReadingProgress?>> { CloudUiState.Success(it) }
+                    .catch {
+                        // Fall back cleanly to local Room store if network/cloud fails
+                        localStore.observeReadingProgress().collect { local ->
+                            emit(CloudUiState.Success(local))
+                        }
+                    }
+            }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), CloudUiState.Loading)
 
     val favoritesState: StateFlow<CloudUiState<List<FavoriteAyah>>> =
-        cloudSync.observeFavorites(currentUserId)
-            .map<List<FavoriteAyah>, CloudUiState<List<FavoriteAyah>>> { CloudUiState.Success(it) }
-            .catch { err -> emitCloudError("favorites", err) }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), CloudUiState.Loading)
+        _authUser.flatMapLatest { user ->
+            if (user == null) {
+                localStore.observeFavorites()
+                    .map<List<FavoriteAyah>, CloudUiState<List<FavoriteAyah>>> { CloudUiState.Success(it) }
+            } else {
+                cloudSync.observeFavorites(user.uid)
+                    .map<List<FavoriteAyah>, CloudUiState<List<FavoriteAyah>>> { CloudUiState.Success(it) }
+                    .catch {
+                        localStore.observeFavorites().collect { local ->
+                            emit(CloudUiState.Success(local))
+                        }
+                    }
+            }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), CloudUiState.Loading)
 
     val notesState: StateFlow<CloudUiState<List<AyahNote>>> =
-        cloudSync.observeNotes(currentUserId)
-            .map<List<AyahNote>, CloudUiState<List<AyahNote>>> { CloudUiState.Success(it) }
-            .catch { err -> emitCloudError("notes", err) }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), CloudUiState.Loading)
+        _authUser.flatMapLatest { user ->
+            if (user == null) {
+                localStore.observeNotes()
+                    .map<List<AyahNote>, CloudUiState<List<AyahNote>>> { CloudUiState.Success(it) }
+            } else {
+                cloudSync.observeNotes(user.uid)
+                    .map<List<AyahNote>, CloudUiState<List<AyahNote>>> { CloudUiState.Success(it) }
+                    .catch {
+                        localStore.observeNotes().collect { local ->
+                            emit(CloudUiState.Success(local))
+                        }
+                    }
+            }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), CloudUiState.Loading)
+
+    val offlineCachedSurahCount: StateFlow<Int> = quranRepository.observeCachedSurahCount()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), 7)
+
+    val offlineCachedSurahs: StateFlow<Set<Int>> = quranRepository.observeCachedSurahNumbers()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), setOf(1, 97, 103, 108, 112, 113, 114))
+
+    private val _offlineDownloadState = MutableStateFlow(OfflineDownloadUiState())
+    val offlineDownloadState: StateFlow<OfflineDownloadUiState> = _offlineDownloadState.asStateFlow()
 
     val readerTheme: StateFlow<ReaderTheme> = prefs.readerTheme
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), ReaderTheme.DARK_LUXURY)
@@ -180,10 +256,20 @@ class QuranViewModel(
     private var semanticJob: Job? = null
     private var quizJob: Job? = null
     private var githubSearchJob: Job? = null
+    private var offlineDownloadJob: Job? = null
 
     init {
         viewModelScope.launch {
-            cloudSync.ensureUserInitialized(displayName, email)
+            localStore.ensureInitialized()
+            quranRepository.seedBundledOfflineIfNeeded()
+        }
+        viewModelScope.launch {
+            _authUser.value?.let { user ->
+                cloudSync.ensureUserInitialized(
+                    displayName = user.displayName.orEmpty(),
+                    email = user.email.orEmpty()
+                )
+            }
         }
         viewModelScope.launch {
             prefs.selectedCityName.collectLatest { name ->
@@ -212,6 +298,62 @@ class QuranViewModel(
         loadSurah(1)
     }
 
+    fun refreshAuthState(user: FirebaseUser? = Firebase.auth.currentUser) {
+        _authUser.value = user
+        if (user != null) {
+            viewModelScope.launch {
+                cloudSync.ensureUserInitialized(
+                    displayName = user.displayName.orEmpty(),
+                    email = user.email.orEmpty()
+                )
+                syncLocalDataToCloud()
+                _uiMessage.value = "تم تسجيل الدخول ومزامنة البيانات مع حسابك في Google"
+            }
+        }
+    }
+
+    fun syncLocalDataToCloud() {
+        val user = _authUser.value ?: return
+        viewModelScope.launch {
+            cloudSync.ensureUserInitialized(
+                displayName = user.displayName.orEmpty(),
+                email = user.email.orEmpty()
+            )
+            val localProg = localStore.getReadingProgressSnapshot()
+            cloudSync.updateReadingProgress(
+                surahNumber = localProg.lastSurahNumber.toInt(),
+                surahName = localProg.lastSurahName,
+                ayahNumber = localProg.lastAyahNumber.toInt(),
+                pageNumber = localProg.lastPageNumber.toInt(),
+                khatmahTargetDays = localProg.khatmahTargetDays.toInt(),
+                pagesReadToday = localProg.pagesReadToday.toInt(),
+                totalPagesRead = localProg.totalPagesRead.toInt(),
+                streakCount = localProg.streakCount.toInt()
+            )
+            localStore.getFavoritesSnapshot().forEach { fav ->
+                val type = BookmarkType.fromRaw(fav.bookmarkType)
+                cloudSync.saveFavorite(
+                    surahNumber = fav.surahNumber.toInt(),
+                    surahName = fav.surahName,
+                    ayahNumber = fav.ayahNumber.toInt(),
+                    pageNumber = fav.pageNumber.toInt(),
+                    ayahText = fav.ayahText,
+                    bookmarkType = type
+                )
+            }
+            localStore.getNotesSnapshot().forEach { note ->
+                cloudSync.saveNote(
+                    surahNumber = note.surahNumber.toInt(),
+                    surahName = note.surahName,
+                    ayahNumber = note.ayahNumber.toInt(),
+                    ayahText = note.ayahText,
+                    noteText = note.noteText,
+                    tag = note.tag
+                )
+            }
+        }
+    }
+
     fun clearMessage() {
         _uiMessage.value = null
     }
@@ -229,6 +371,76 @@ class QuranViewModel(
         }
     }
 
+    fun downloadFullQuranOffline() {
+        if (_offlineDownloadState.value.isDownloading) return
+        offlineDownloadJob = viewModelScope.launch {
+            _offlineDownloadState.value = OfflineDownloadUiState(
+                isDownloading = true,
+                progress = 0.05f,
+                statusMessage = "جاري بدء تحميل المصحف الشريف كاملاً للعمل أوفلاين..."
+            )
+            val res = quranRepository.downloadFullQuranOffline { msg, pct ->
+                _offlineDownloadState.value = OfflineDownloadUiState(
+                    isDownloading = pct < 1.0f,
+                    progress = pct,
+                    statusMessage = msg
+                )
+            }
+            res.onSuccess { count ->
+                _offlineDownloadState.value = OfflineDownloadUiState(
+                    isDownloading = false,
+                    progress = 1f,
+                    statusMessage = "تم حفظ $count آية للعمل بدون إنترنت"
+                )
+                _uiMessage.value = "اكتمل تحميل المصحف والتفسير الميسر بالكامل للعمل أوفلاين"
+                loadSurah(_selectedSurahNumber.value, _targetAyahHighlight.value)
+            }.onFailure { err ->
+                _offlineDownloadState.value = OfflineDownloadUiState(
+                    isDownloading = false,
+                    progress = 0f,
+                    statusMessage = "تعذر التحميل الآن: تأكد من الاتصال بالإنترنت للمرة الأولى فقط"
+                )
+                Log.w("QuranVM", "Offline download failed", err)
+                _uiMessage.value = "يرجى الاتصال بالإنترنت لإتمام تحميل حزمة الأوفلاين"
+            }
+        }
+    }
+
+    fun downloadJuzAmmaOffline() {
+        if (_offlineDownloadState.value.isDownloading) return
+        offlineDownloadJob = viewModelScope.launch {
+            val juzAmmaSurahs = (78..114).toList()
+            _offlineDownloadState.value = OfflineDownloadUiState(
+                isDownloading = true,
+                progress = 0.05f,
+                statusMessage = "جاري تحميل جزء عم (37 سورة) للعمل أوفلاين..."
+            )
+            val res = quranRepository.downloadSurahsOffline(juzAmmaSurahs) { done, total, name ->
+                val pct = if (total == 0) 1f else done.toFloat() / total.toFloat()
+                _offlineDownloadState.value = OfflineDownloadUiState(
+                    isDownloading = done < total,
+                    progress = pct,
+                    statusMessage = "تم تحميل سورة $name ($done / $total)"
+                )
+            }
+            res.onSuccess {
+                _offlineDownloadState.value = OfflineDownloadUiState(
+                    isDownloading = false,
+                    progress = 1f,
+                    statusMessage = "تم حفظ جزء عم كاملاً للعمل أوفلاين"
+                )
+                _uiMessage.value = "تم تحميل جزء عم بنجاح للاستخدام بدون إنترنت"
+            }.onFailure {
+                _offlineDownloadState.value = OfflineDownloadUiState(
+                    isDownloading = false,
+                    progress = 0f,
+                    statusMessage = "تعذر تحميل جزء عم بدون اتصال بالإنترنت"
+                )
+                _uiMessage.value = "يرجى توفر اتصال بالإنترنت لتحميل السور"
+            }
+        }
+    }
+
     fun saveReadingPosition(ayah: Ayah) {
         viewModelScope.launch {
             val currentProgress = (readingProgressState.value as? CloudUiState.Success)?.data
@@ -236,7 +448,8 @@ class QuranViewModel(
             val prevTotal = (currentProgress?.totalPagesRead ?: 0L).toInt()
             val prevToday = (currentProgress?.pagesReadToday ?: 0L).toInt()
             val streak = (currentProgress?.streakCount ?: 1L).toInt().coerceAtLeast(1)
-            val result = cloudSync.updateReadingProgress(
+
+            localStore.updateReadingProgress(
                 surahNumber = ayah.surahNumber,
                 surahName = ayah.surahName,
                 ayahNumber = ayah.numberInSurah,
@@ -246,11 +459,20 @@ class QuranViewModel(
                 totalPagesRead = prevTotal + 1,
                 streakCount = streak
             )
-            if (result.isSuccess) {
-                _uiMessage.value = "تم حفظ موضع القراءة: سورة ${ayah.surahName} - آية ${ayah.numberInSurah}"
-            } else {
-                _uiMessage.value = "تعذر حفظ موضع القراءة سحابياً"
+
+            if (_authUser.value != null) {
+                cloudSync.updateReadingProgress(
+                    surahNumber = ayah.surahNumber,
+                    surahName = ayah.surahName,
+                    ayahNumber = ayah.numberInSurah,
+                    pageNumber = ayah.page,
+                    khatmahTargetDays = targetDays,
+                    pagesReadToday = (prevToday + 1).coerceAtMost(604),
+                    totalPagesRead = prevTotal + 1,
+                    streakCount = streak
+                )
             }
+            _uiMessage.value = "تم حفظ موضع القراءة: سورة ${ayah.surahName} - آية ${ayah.numberInSurah}"
         }
     }
 
@@ -258,24 +480,45 @@ class QuranViewModel(
         viewModelScope.launch {
             val clamped = days.coerceIn(1, 365)
             val current = (readingProgressState.value as? CloudUiState.Success)?.data
-            cloudSync.updateUserPreferences(khatmahTargetDays = clamped)
-            cloudSync.updateReadingProgress(
-                surahNumber = (current?.lastSurahNumber ?: 1L).toInt(),
-                surahName = current?.lastSurahName ?: "الفاتحة",
-                ayahNumber = (current?.lastAyahNumber ?: 1L).toInt(),
-                pageNumber = (current?.lastPageNumber ?: 1L).toInt(),
+            val surahNum = (current?.lastSurahNumber ?: 1L).toInt()
+            val surahName = current?.lastSurahName ?: "الفاتحة"
+            val ayahNum = (current?.lastAyahNumber ?: 1L).toInt()
+            val pageNum = (current?.lastPageNumber ?: 1L).toInt()
+            val pagesToday = (current?.pagesReadToday ?: 0L).toInt()
+            val totalPages = (current?.totalPagesRead ?: 0L).toInt()
+            val streak = (current?.streakCount ?: 1L).toInt()
+
+            localStore.updateReadingProgress(
+                surahNumber = surahNum,
+                surahName = surahName,
+                ayahNumber = ayahNum,
+                pageNumber = pageNum,
                 khatmahTargetDays = clamped,
-                pagesReadToday = (current?.pagesReadToday ?: 0L).toInt(),
-                totalPagesRead = (current?.totalPagesRead ?: 0L).toInt(),
-                streakCount = (current?.streakCount ?: 1L).toInt()
+                pagesReadToday = pagesToday,
+                totalPagesRead = totalPages,
+                streakCount = streak
             )
+
+            if (_authUser.value != null) {
+                cloudSync.updateUserPreferences(khatmahTargetDays = clamped)
+                cloudSync.updateReadingProgress(
+                    surahNumber = surahNum,
+                    surahName = surahName,
+                    ayahNumber = ayahNum,
+                    pageNumber = pageNum,
+                    khatmahTargetDays = clamped,
+                    pagesReadToday = pagesToday,
+                    totalPagesRead = totalPages,
+                    streakCount = streak
+                )
+            }
             _uiMessage.value = "تم ضبط خطة الختمة الذكية على $clamped يوماً"
         }
     }
 
     fun saveBookmark(ayah: Ayah, type: BookmarkType) {
         viewModelScope.launch {
-            val res = cloudSync.saveFavorite(
+            localStore.saveFavorite(
                 surahNumber = ayah.surahNumber,
                 surahName = ayah.surahName,
                 ayahNumber = ayah.numberInSurah,
@@ -283,46 +526,63 @@ class QuranViewModel(
                 ayahText = ayah.textUthmani,
                 bookmarkType = type
             )
-            _uiMessage.value = if (res.isSuccess) {
-                "تم الحفظ في ${type.arabicLabel}"
-            } else {
-                "تعذر حفظ العلامة المرجعية"
+            if (_authUser.value != null) {
+                cloudSync.saveFavorite(
+                    surahNumber = ayah.surahNumber,
+                    surahName = ayah.surahName,
+                    ayahNumber = ayah.numberInSurah,
+                    pageNumber = ayah.page,
+                    ayahText = ayah.textUthmani,
+                    bookmarkType = type
+                )
             }
+            _uiMessage.value = "تم الحفظ في ${type.arabicLabel}"
         }
     }
 
     fun deleteFavorite(favoriteId: String) {
         viewModelScope.launch {
-            val res = cloudSync.deleteFavorite(favoriteId)
-            if (res.isFailure) {
-                _uiMessage.value = "تعذر حذف العلامة المرجعية"
+            localStore.deleteFavorite(favoriteId)
+            if (_authUser.value != null) {
+                cloudSync.deleteFavorite(favoriteId)
             }
         }
     }
 
     fun saveAyahNote(ayah: Ayah, noteText: String, tag: String) {
         viewModelScope.launch {
-            val res = cloudSync.saveNote(
+            val trimmed = noteText.trim()
+            if (trimmed.isEmpty() || trimmed.length > 2000) {
+                _uiMessage.value = "يرجى كتابة نص الخاطرة بشكل صحيح"
+                return@launch
+            }
+            localStore.saveNote(
                 surahNumber = ayah.surahNumber,
                 surahName = ayah.surahName,
                 ayahNumber = ayah.numberInSurah,
                 ayahText = ayah.textUthmani,
-                noteText = noteText,
+                noteText = trimmed,
                 tag = tag
             )
-            _uiMessage.value = if (res.isSuccess) {
-                "تم حفظ الخاطرة في دفتر التدبر"
-            } else {
-                "يرجى كتابة نص الخاطرة بشكل صحيح"
+            if (_authUser.value != null) {
+                cloudSync.saveNote(
+                    surahNumber = ayah.surahNumber,
+                    surahName = ayah.surahName,
+                    ayahNumber = ayah.numberInSurah,
+                    ayahText = ayah.textUthmani,
+                    noteText = trimmed,
+                    tag = tag
+                )
             }
+            _uiMessage.value = "تم حفظ الخاطرة في دفتر التدبر"
         }
     }
 
     fun deleteNote(noteId: String) {
         viewModelScope.launch {
-            val res = cloudSync.deleteNote(noteId)
-            if (res.isFailure) {
-                _uiMessage.value = "تعذر حذف الخاطرة"
+            localStore.deleteNote(noteId)
+            if (_authUser.value != null) {
+                cloudSync.deleteNote(noteId)
             }
         }
     }
@@ -376,7 +636,9 @@ class QuranViewModel(
     fun setReaderTheme(theme: ReaderTheme) {
         viewModelScope.launch {
             prefs.setReaderTheme(theme)
-            cloudSync.updateUserPreferences(readerTheme = theme)
+            if (_authUser.value != null) {
+                cloudSync.updateUserPreferences(readerTheme = theme)
+            }
         }
     }
 
@@ -387,7 +649,9 @@ class QuranViewModel(
     fun setFontSizeSp(size: Int) {
         viewModelScope.launch {
             prefs.setFontSizeSp(size)
-            cloudSync.updateUserPreferences(fontSizeSp = size)
+            if (_authUser.value != null) {
+                cloudSync.updateUserPreferences(fontSizeSp = size)
+            }
         }
     }
 
@@ -409,8 +673,10 @@ class QuranViewModel(
 
     fun selectReciter(reciter: Reciter) {
         audioPlayer.setReciter(reciter)
-        viewModelScope.launch {
-            cloudSync.updateUserPreferences(preferredReciterId = reciter.id)
+        if (_authUser.value != null) {
+            viewModelScope.launch {
+                cloudSync.updateUserPreferences(preferredReciterId = reciter.id)
+            }
         }
     }
 

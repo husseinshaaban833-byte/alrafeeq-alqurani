@@ -4,13 +4,19 @@ import android.content.Context
 import android.util.Log
 import com.example.data.local.OfflineQuranData
 import com.example.data.local.QuranCatalog
+import com.example.data.local.db.CachedAyahEntity
+import com.example.data.local.db.QuranAppDatabase
+import com.example.data.local.db.QuranLocalDao
 import com.example.data.model.Ayah
 import com.example.data.model.SearchResultItem
 import com.example.data.model.SurahDetail
 import com.example.util.ArabicTextUtils
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
+import okhttp3.ResponseBody
 import org.json.JSONArray
 import org.json.JSONObject
 import retrofit2.Retrofit
@@ -18,17 +24,22 @@ import retrofit2.http.GET
 import retrofit2.http.Path
 import java.io.File
 import java.util.concurrent.TimeUnit
-import okhttp3.ResponseBody
 
 interface AlQuranApi {
     @GET("v1/surah/{surahNumber}/editions/quran-uthmani,ar.muyassar,en.sahih")
     suspend fun getSurahEditions(@Path("surahNumber") surahNumber: Int): ResponseBody
 
+    @GET("v1/quran/{edition}")
+    suspend fun getFullQuranEdition(@Path("edition") edition: String): ResponseBody
+
     @GET("v1/search/{query}/all/ar.muyassar")
     suspend fun searchQuranArabic(@Path("query") query: String): ResponseBody
 }
 
-class QuranRepository(private val context: Context) {
+class QuranRepository(
+    private val context: Context,
+    private val localDao: QuranLocalDao = QuranAppDatabase.getInstance(context).quranLocalDao()
+) {
 
     private val cacheDir: File by lazy {
         File(context.filesDir, "quran_cache").apply { mkdirs() }
@@ -36,8 +47,8 @@ class QuranRepository(private val context: Context) {
 
     private val api: AlQuranApi by lazy {
         val client = OkHttpClient.Builder()
-            .connectTimeout(12, TimeUnit.SECONDS)
-            .readTimeout(15, TimeUnit.SECONDS)
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(40, TimeUnit.SECONDS)
             .build()
         Retrofit.Builder()
             .baseUrl("https://api.alquran.cloud/")
@@ -46,16 +57,54 @@ class QuranRepository(private val context: Context) {
             .create(AlQuranApi::class.java)
     }
 
+    fun observeCachedSurahCount(): Flow<Int> =
+        localDao.observeCachedSurahNumbers().map { list ->
+            val bundledCompleteSurahs = setOf(1, 97, 103, 108, 112, 113, 114)
+            (list.toSet() + bundledCompleteSurahs).size.coerceAtMost(114)
+        }
+
+    fun observeCachedSurahNumbers(): Flow<Set<Int>> =
+        localDao.observeCachedSurahNumbers().map { list ->
+            val bundledCompleteSurahs = setOf(1, 97, 103, 108, 112, 113, 114)
+            list.toSet() + bundledCompleteSurahs
+        }
+
+    suspend fun seedBundledOfflineIfNeeded() = withContext(Dispatchers.IO) {
+        try {
+            if (localDao.countCachedAyahs() == 0) {
+                val initialEntities = OfflineQuranData.getAllOfflineAyahs().map { a -> a.toEntity() }
+                localDao.upsertAyahs(initialEntities)
+            }
+        } catch (e: Exception) {
+            Log.w("QuranRepo", "Failed seeding initial offline ayahs", e)
+        }
+    }
+
     suspend fun getSurah(surahNumber: Int): SurahDetail = withContext(Dispatchers.IO) {
         val safeNumber = surahNumber.coerceIn(1, 114)
         val info = QuranCatalog.getSurah(safeNumber)
 
-        // 1. Check local JSON cache first for instant offline full-surah access
+        // 1. Check Room SQLite database first (covers full downloaded Mushaf & individual cached Surahs)
+        try {
+            val roomRows = localDao.getSurahAyahs(safeNumber)
+            if (roomRows.size >= info.ayahCount) {
+                return@withContext SurahDetail(
+                    info = info,
+                    ayahs = roomRows.map { it.toAyah() },
+                    isFromNetwork = true
+                )
+            }
+        } catch (e: Exception) {
+            Log.w("QuranRepo", "Room read failed for surah $safeNumber", e)
+        }
+
+        // 2. Check legacy local JSON cache and migrate it into Room
         val cachedFile = File(cacheDir, "surah_$safeNumber.json")
         if (cachedFile.exists()) {
             try {
                 val cachedAyahs = parseCachedSurah(cachedFile.readText(), info.arabicName)
                 if (cachedAyahs.isNotEmpty()) {
+                    localDao.upsertAyahs(cachedAyahs.map { it.toEntity() })
                     return@withContext SurahDetail(info = info, ayahs = cachedAyahs, isFromNetwork = true)
                 }
             } catch (e: Exception) {
@@ -63,30 +112,123 @@ class QuranRepository(private val context: Context) {
             }
         }
 
-        // 2. Fetch full Surah (Uthmani + Tafsir Muyassar + Sahih En) from AlQuran Cloud API
+        // 3. Fetch full Surah (Uthmani + Tafsir Muyassar + Sahih En) from AlQuran Cloud API if online
         try {
             val rawJson = api.getSurahEditions(safeNumber).string()
             val parsed = parseApiEditions(rawJson, safeNumber, info.arabicName)
             if (parsed.isNotEmpty()) {
                 saveCache(cachedFile, parsed)
+                localDao.upsertAyahs(parsed.map { it.toEntity() })
                 return@withContext SurahDetail(info = info, ayahs = parsed, isFromNetwork = true)
             }
         } catch (e: Exception) {
             Log.w("QuranRepo", "Network fetch failed for surah $safeNumber; falling back to offline", e)
         }
 
-        // 3. Fallback to bundled offline Quran dataset
+        // 4. Fallback to bundled offline Quran dataset
         val offline = OfflineQuranData.getOfflineSurahAyahs(safeNumber)
         if (offline.isNotEmpty()) {
             return@withContext SurahDetail(info = info, ayahs = offline, isFromNetwork = false)
         }
 
-        // 4. Placeholder summary notice if a large surah wasn't cached yet while offline
         SurahDetail(
             info = info,
             ayahs = emptyList(),
             isFromNetwork = false
         )
+    }
+
+    suspend fun downloadSurahsOffline(
+        surahNumbers: List<Int>,
+        onProgress: (completed: Int, total: Int, currentSurahName: String) -> Unit
+    ): Result<Int> = withContext(Dispatchers.IO) {
+        try {
+            var downloaded = 0
+            val total = surahNumbers.size
+            surahNumbers.forEachIndexed { index, surahNum ->
+                val info = QuranCatalog.getSurah(surahNum)
+                onProgress(index, total, info.arabicName)
+                val existing = localDao.getSurahAyahs(surahNum)
+                if (existing.size >= info.ayahCount) {
+                    downloaded++
+                } else {
+                    val rawJson = api.getSurahEditions(surahNum).string()
+                    val parsed = parseApiEditions(rawJson, surahNum, info.arabicName)
+                    if (parsed.isNotEmpty()) {
+                        localDao.upsertAyahs(parsed.map { it.toEntity() })
+                        saveCache(File(cacheDir, "surah_$surahNum.json"), parsed)
+                        downloaded++
+                    }
+                }
+                onProgress(index + 1, total, info.arabicName)
+            }
+            Result.success(downloaded)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun downloadFullQuranOffline(
+        onStatus: (message: String, progress: Float) -> Unit
+    ): Result<Int> = withContext(Dispatchers.IO) {
+        try {
+            onStatus("جاري تحميل النص العثماني الكامل (114 سورة)...", 0.15f)
+            val uthmaniRoot = JSONObject(api.getFullQuranEdition("quran-uthmani").string())
+            val uthmaniSurahs = uthmaniRoot.getJSONObject("data").getJSONArray("surahs")
+
+            onStatus("جاري تحميل التفسير الميسر كاملاً...", 0.45f)
+            val tafsirRoot = JSONObject(api.getFullQuranEdition("ar.muyassar").string())
+            val tafsirSurahs = tafsirRoot.getJSONObject("data").getJSONArray("surahs")
+
+            onStatus("جاري تحميل الترجمة الإنجليزية المعتمدة...", 0.72f)
+            val enRoot = JSONObject(api.getFullQuranEdition("en.sahih").string())
+            val enSurahs = enRoot.getJSONObject("data").getJSONArray("surahs")
+
+            onStatus("جاري حفظ 6,236 آية في قاعدة البيانات المحلية للعمل أوفلاين...", 0.88f)
+            val allEntities = ArrayList<CachedAyahEntity>(6236)
+            for (sIdx in 0 until uthmaniSurahs.length()) {
+                val uSurah = uthmaniSurahs.getJSONObject(sIdx)
+                val tSurah = tafsirSurahs.optJSONObject(sIdx)
+                val eSurah = enSurahs.optJSONObject(sIdx)
+
+                val surahNum = uSurah.optInt("number", sIdx + 1)
+                val surahName = QuranCatalog.getSurah(surahNum).arabicName
+
+                val uAyahs = uSurah.getJSONArray("ayahs")
+                val tAyahs = tSurah?.optJSONArray("ayahs")
+                val eAyahs = eSurah?.optJSONArray("ayahs")
+
+                for (aIdx in 0 until uAyahs.length()) {
+                    val u = uAyahs.getJSONObject(aIdx)
+                    val t = tAyahs?.optJSONObject(aIdx)
+                    val e = eAyahs?.optJSONObject(aIdx)
+                    val numberInSurah = u.optInt("numberInSurah", aIdx + 1)
+                    allEntities.add(
+                        CachedAyahEntity(
+                            globalNumber = u.optInt("number", QuranCatalog.getGlobalAyahNumber(surahNum, numberInSurah)),
+                            surahNumber = surahNum,
+                            surahName = surahName,
+                            numberInSurah = numberInSurah,
+                            page = u.optInt("page", 1),
+                            juz = u.optInt("juz", 1),
+                            textUthmani = u.optString("text", ""),
+                            tafsirMuyassar = t?.optString("text", "").orEmpty(),
+                            translationEn = e?.optString("text", "").orEmpty(),
+                            wordMeaning = ""
+                        )
+                    )
+                }
+            }
+
+            if (allEntities.isNotEmpty()) {
+                localDao.upsertAyahs(allEntities)
+            }
+            onStatus("اكتمل تحميل المصحف الشريف كاملاً للعمل بدون إنترنت", 1.0f)
+            Result.success(allEntities.size)
+        } catch (e: Exception) {
+            Log.w("QuranRepo", "Full Quran download failed", e)
+            Result.failure(e)
+        }
     }
 
     suspend fun searchVerses(query: String): List<SearchResultItem> = withContext(Dispatchers.IO) {
@@ -95,9 +237,36 @@ class QuranRepository(private val context: Context) {
 
         val results = mutableListOf<SearchResultItem>()
         val seenKeys = HashSet<String>()
-
-        // 1. Instant local search across offline + cached Surahs (Tashkeel-insensitive)
         val normQuery = ArabicTextUtils.normalizeForSearch(trimmed)
+
+        // 1. Search full Room offline database (supports Tashkeel-insensitive Arabic search across all cached Surahs)
+        try {
+            localDao.getAllCachedAyahs().forEach { entity ->
+                if (ArabicTextUtils.normalizeForSearch(entity.textUthmani).contains(normQuery) ||
+                    ArabicTextUtils.normalizeForSearch(entity.tafsirMuyassar).contains(normQuery) ||
+                    entity.translationEn.contains(trimmed, ignoreCase = true)
+                ) {
+                    val key = "${entity.surahNumber}_${entity.numberInSurah}"
+                    if (seenKeys.add(key)) {
+                        results.add(
+                            SearchResultItem(
+                                surahNumber = entity.surahNumber,
+                                surahName = entity.surahName,
+                                ayahNumber = entity.numberInSurah,
+                                pageNumber = entity.page,
+                                ayahText = entity.textUthmani,
+                                tafsirSnippet = entity.tafsirMuyassar
+                            )
+                        )
+                    }
+                    if (results.size >= 40) return@withContext results
+                }
+            }
+        } catch (e: Exception) {
+            Log.w("QuranRepo", "Room search error", e)
+        }
+
+        // 2. Bundled offline dataset fallback
         OfflineQuranData.searchOffline(trimmed).forEach { ayah ->
             val key = "${ayah.surahNumber}_${ayah.numberInSurah}"
             if (seenKeys.add(key)) {
@@ -114,36 +283,10 @@ class QuranRepository(private val context: Context) {
             }
         }
 
-        cacheDir.listFiles()?.forEach { file ->
-            try {
-                val surahNum = file.nameWithoutExtension.removePrefix("surah_").toIntOrNull() ?: return@forEach
-                val surahName = QuranCatalog.getSurah(surahNum).arabicName
-                parseCachedSurah(file.readText(), surahName).forEach { ayah ->
-                    if (ArabicTextUtils.normalizeForSearch(ayah.textUthmani).contains(normQuery) ||
-                        ArabicTextUtils.normalizeForSearch(ayah.tafsirMuyassar).contains(normQuery)
-                    ) {
-                        val key = "${ayah.surahNumber}_${ayah.numberInSurah}"
-                        if (seenKeys.add(key)) {
-                            results.add(
-                                SearchResultItem(
-                                    surahNumber = ayah.surahNumber,
-                                    surahName = ayah.surahName,
-                                    ayahNumber = ayah.numberInSurah,
-                                    pageNumber = ayah.page,
-                                    ayahText = ayah.textUthmani,
-                                    tafsirSnippet = ayah.tafsirMuyassar
-                                )
-                            )
-                        }
-                    }
-                }
-            } catch (_: Exception) {
-            }
-        }
-
-        // 2. Also match Surah names directly
+        // 3. Match Surah names & themes directly (100% offline)
         QuranCatalog.surahs.filter {
             ArabicTextUtils.normalizeForSearch(it.arabicName).contains(normQuery) ||
+                ArabicTextUtils.normalizeForSearch(it.themeSummary).contains(normQuery) ||
                 it.englishName.contains(trimmed, ignoreCase = true)
         }.forEach { surah ->
             val key = "${surah.number}_1"
@@ -233,4 +376,30 @@ class QuranRepository(private val context: Context) {
             )
         }
     }
+
+    private fun CachedAyahEntity.toAyah(): Ayah = Ayah(
+        globalNumber = globalNumber,
+        surahNumber = surahNumber,
+        surahName = surahName,
+        numberInSurah = numberInSurah,
+        page = page,
+        juz = juz,
+        textUthmani = textUthmani,
+        tafsirMuyassar = tafsirMuyassar,
+        translationEn = translationEn,
+        wordMeaning = wordMeaning
+    )
+
+    private fun Ayah.toEntity(): CachedAyahEntity = CachedAyahEntity(
+        globalNumber = globalNumber,
+        surahNumber = surahNumber,
+        surahName = surahName,
+        numberInSurah = numberInSurah,
+        page = page,
+        juz = juz,
+        textUthmani = textUthmani,
+        tafsirMuyassar = tafsirMuyassar,
+        translationEn = translationEn,
+        wordMeaning = wordMeaning
+    )
 }

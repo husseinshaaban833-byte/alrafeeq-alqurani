@@ -20,11 +20,13 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Mosque
 import androidx.compose.material.icons.filled.NotificationsNone
+import androidx.compose.material.icons.filled.OfflinePin
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Spa
@@ -85,18 +87,20 @@ fun HomeScreen(
     onOpenAdhkar: () -> Unit,
     onOpenKhatmah: () -> Unit,
     onOpenSemanticMood: (query: String) -> Unit,
-    onOpenSettings: () -> Unit
+    onOpenSettings: () -> Unit,
+    onOpenOfflineLibrary: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val progressState by viewModel.readingProgressState.collectAsStateWithLifecycle()
     val prayerTimes by viewModel.prayerTimes.collectAsStateWithLifecycle()
+    val offlineCachedCount by viewModel.offlineCachedSurahCount.collectAsStateWithLifecycle()
     val dailyVerse = viewModel.dailyVerse
 
     val progress: ReadingProgress? = (progressState as? CloudUiState.Success)?.data
-    val lastSurahNum = (progress?.lastSurahNumber ?: 2L).toInt()
+    val lastSurahNum = (progress?.lastSurahNumber ?: 1L).toInt()
     val lastSurahName = progress?.lastSurahName ?: QuranCatalog.getSurah(lastSurahNum).arabicName
-    val lastAyahNum = (progress?.lastAyahNumber ?: 286L).toInt()
-    val khatmahPercent = (progress?.khatmahProgressPercent ?: 65L).toInt()
+    val lastAyahNum = (progress?.lastAyahNumber ?: 1L).toInt()
+    val khatmahPercent = (progress?.khatmahProgressPercent ?: 1L).toInt()
     val streakDays = (progress?.streakCount ?: 1L).toInt()
     val pagesToday = (progress?.pagesReadToday ?: 0L).toInt()
 
@@ -258,6 +262,61 @@ fun HomeScreen(
                             icon = Icons.Filled.CalendarMonth,
                             testTag = "quick_khatmah_btn",
                             onClick = onOpenKhatmah
+                        )
+                    }
+                }
+            }
+
+            // Offline-first status pill
+            item {
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onOpenOfflineLibrary() }
+                        .testTag("home_offline_library_banner"),
+                    shape = RoundedCornerShape(16.dp),
+                    color = ObsidianSurface,
+                    border = BorderStroke(0.9.dp, AntiqueGold.copy(alpha = 0.4f))
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.OfflinePin,
+                                contentDescription = "حالة العمل أوفلاين",
+                                tint = SoftGold,
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Column {
+                                Text(
+                                    text = "العمل بدون إنترنت (أوفلاين)",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = SoftGold
+                                )
+                                Text(
+                                    text = if (offlineCachedCount >= 114) {
+                                        "المصحف والتفسير كاملاً متاحان أوفلاين"
+                                    } else {
+                                        "متاح الآن ${ArabicTextUtils.toArabicDigits(offlineCachedCount)} / ١١٤ سورة • اضغط لتحميل المصحف كاملاً"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MutedSandText
+                                )
+                            }
+                        }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                            contentDescription = "فتح مكتبة الأوفلاين",
+                            tint = SoftGold
                         )
                     }
                 }

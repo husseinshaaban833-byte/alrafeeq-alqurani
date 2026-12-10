@@ -31,9 +31,15 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.CloudDownload
+import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.Code
+import androidx.compose.material.icons.filled.DownloadForOffline
 import androidx.compose.material.icons.filled.Fingerprint
+import androidx.compose.material.icons.filled.Login
 import androidx.compose.material.icons.filled.Mosque
+import androidx.compose.material.icons.filled.OfflinePin
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Spa
@@ -44,10 +50,12 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import com.example.data.firebase.onGoogleSignInClicked
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -96,6 +104,7 @@ enum class ToolSection(val title: String) {
     ADHKAR("حصن المسلم والأذكار"),
     KHATMAH("الختمة الذكية والإحصائيات"),
     HIFZ_QUIZ("اختبارات الحفظ الذكية"),
+    OFFLINE_LIBRARY("مكتبة الأوفلاين والتحميل"),
     GITHUB("مستودعات ومزامنة GitHub"),
     SOURCES_SETTINGS("المصادر والحساب")
 }
@@ -220,6 +229,16 @@ fun ToolsHubScreen(
                         )
                     }
                     item {
+                        val cachedCount by viewModel.offlineCachedSurahCount.collectAsStateWithLifecycle()
+                        ToolTileCard(
+                            icon = Icons.Filled.DownloadForOffline,
+                            title = "مكتبة العمل أوفلاين بدون إنترنت",
+                            subtitle = "جاهز حالياً: ${ArabicTextUtils.toArabicDigits(cachedCount)} / ١١٤ سورة • تحميل المصحف والتفسير كاملاً",
+                            testTag = "tool_offline_card",
+                            onClick = { activeSection = ToolSection.OFFLINE_LIBRARY }
+                        )
+                    }
+                    item {
                         ToolTileCard(
                             icon = Icons.Filled.Code,
                             title = "مستودعات ومزامنة GitHub",
@@ -231,8 +250,8 @@ fun ToolsHubScreen(
                     item {
                         ToolTileCard(
                             icon = Icons.Filled.VerifiedUser,
-                            title = "المصادر والاعتماد وإدارة الحساب",
-                            subtitle = "توثيق المصادر القرآنية، التفسير، التلاوات، وتسجيل الخروج",
+                            title = "المصادر والحساب الاختياري",
+                            subtitle = "العمل محلياً أو ربط حساب Google للمزامنة السحابية لاحقاً",
                             testTag = "tool_sources_card",
                             onClick = { activeSection = ToolSection.SOURCES_SETTINGS }
                         )
@@ -257,6 +276,10 @@ fun ToolsHubScreen(
 
                 ToolSection.HIFZ_QUIZ -> {
                     item { HifzQuizSection(viewModel) }
+                }
+
+                ToolSection.OFFLINE_LIBRARY -> {
+                    item { OfflineLibrarySection(viewModel) }
                 }
 
                 ToolSection.GITHUB -> {
@@ -667,6 +690,141 @@ private fun HifzQuizSection(viewModel: QuranViewModel) {
 }
 
 @Composable
+private fun OfflineLibrarySection(viewModel: QuranViewModel) {
+    val cachedCount by viewModel.offlineCachedSurahCount.collectAsStateWithLifecycle()
+    val cachedSurahs by viewModel.offlineCachedSurahs.collectAsStateWithLifecycle()
+    val downloadState by viewModel.offlineDownloadState.collectAsStateWithLifecycle()
+    val pct = ((cachedCount / 114.0) * 100.0).toInt().coerceIn(0, 100)
+
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        LuxuryHeroGradientCard {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("جاهزية العمل بدون إنترنت (Offline)", style = MaterialTheme.typography.titleLarge, color = SoftGold)
+                        Text(
+                            text = "${ArabicTextUtils.toArabicDigits(cachedCount)} من ١١٤ سورة محفوظة محلياً",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = WarmIvoryText
+                        )
+                        Text(
+                            text = "تشمل النص العثماني، التفسير الميسر، والبحث المحلي السريع دون أي حاجة للاتصال أو تسجيل حساب.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MutedSandText
+                        )
+                    }
+                    GoldCircularProgressRing(progressPercent = pct, size = 76.dp)
+                }
+
+                if (downloadState.isDownloading || downloadState.statusMessage.isNotBlank()) {
+                    LinearProgressIndicator(
+                        progress = { downloadState.progress.coerceIn(0f, 1f) },
+                        modifier = Modifier.fillMaxWidth(),
+                        color = AntiqueGold,
+                        trackColor = ObsidianSurfaceVariant
+                    )
+                    Text(
+                        text = downloadState.statusMessage,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = SoftGold
+                    )
+                }
+
+                Button(
+                    onClick = { viewModel.downloadFullQuranOffline() },
+                    enabled = !downloadState.isDownloading && cachedCount < 114,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp)
+                        .testTag("download_full_quran_button"),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = AntiqueGold, contentColor = DarkGoldText)
+                ) {
+                    Icon(Icons.Filled.CloudDownload, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = if (cachedCount >= 114) "المصحف كاملاً متاح أوفلاين" else "تحميل المصحف والتفسير كاملاً (١١٤ سورة)",
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+
+                OutlinedButton(
+                    onClick = { viewModel.downloadJuzAmmaOffline() },
+                    enabled = !downloadState.isDownloading,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("download_juz_amma_button"),
+                    border = BorderStroke(1.dp, AntiqueGold.copy(alpha = 0.6f))
+                ) {
+                    Text("تحميل جزء عمّ أوفلاين (٣٧ سورة)", color = SoftGold)
+                }
+            }
+        }
+
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            color = ObsidianSurface,
+            border = BorderStroke(0.8.dp, BorderHairline)
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text("حالة السور المحفوظة محلياً", style = MaterialTheme.typography.titleMedium, color = SoftGold)
+                QuranCatalog.surahs.take(30).forEach { surah ->
+                    val availableOffline = cachedSurahs.contains(surah.number)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "${ArabicTextUtils.toArabicDigits(surah.number)}. سورة ${surah.arabicName}",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = WarmIvoryText
+                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (availableOffline) Icons.Filled.OfflinePin else Icons.Filled.CloudDownload,
+                                contentDescription = null,
+                                tint = if (availableOffline) AntiqueGold else MutedSandText,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = if (availableOffline) "جاهزة أوفلاين" else "غير محمّلة",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (availableOffline) SoftGold else MutedSandText
+                            )
+                        }
+                    }
+                }
+                if (cachedCount < 114) {
+                    Text(
+                        text = "ملاحظة: يتم حفظ أي سورة تفتحها تلقائياً في قاعدة البيانات المحلية للعمل بدون إنترنت في المرات القادمة.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MutedSandText
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun SourcesAndAccountSection(
     viewModel: QuranViewModel,
     onSignedOut: () -> Unit
@@ -675,7 +833,12 @@ private fun SourcesAndAccountSection(
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
     val profileState by viewModel.userProfileState.collectAsStateWithLifecycle()
+    val isCloudSignedIn by viewModel.isCloudSignedIn.collectAsStateWithLifecycle()
+    val authUser by viewModel.authUser.collectAsStateWithLifecycle()
     val profile = (profileState as? CloudUiState.Success)?.data
+
+    var isSigningIn by remember { mutableStateOf(false) }
+    var authError by remember { mutableStateOf<String?>(null) }
 
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Surface(
@@ -693,7 +856,7 @@ private fun SourcesAndAccountSection(
                 Text("• التفسير المعتمد: التفسير الميسر - مجمع الملك فهد لطباعة المصحف الشريف.", style = MaterialTheme.typography.bodyMedium)
                 Text("• التلاوات الصوتية: تلاوات مرتلة ومجودة معتمدة لكبار القراء عبر شبكة التلاوات الإسلامية.", style = MaterialTheme.typography.bodyMedium)
                 Text("• الأحاديث والأذكار: مخرّجة من الصحيحين والسنن وكتاب حصن المسلم.", style = MaterialTheme.typography.bodyMedium)
-                Text("• خصوصية وأمان: التطبيق خالٍ تماماً من الإعلانات وتُحفظ بياناتك بمزامنة سحابية خاصة.", style = MaterialTheme.typography.bodyMedium)
+                Text("• الخصوصية والعمل أوفلاين: التطبيق يعمل بالكامل دون الحاجة لتسجيل حساب، وتُحفظ بياناتك محلياً مع خيار المزامنة السحابية وقتما تشاء.", style = MaterialTheme.typography.bodyMedium)
             }
         }
 
@@ -707,33 +870,101 @@ private fun SourcesAndAccountSection(
                 modifier = Modifier.padding(18.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text("الحساب السحابي المتصل", style = MaterialTheme.typography.titleMedium, color = SoftGold)
-                Text(
-                    text = profile?.displayName ?: "قارئ القرآن",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = WarmIvoryText
-                )
-                if (!profile?.email.isNullOrBlank()) {
-                    Text(profile?.email.orEmpty(), style = MaterialTheme.typography.bodyMedium, color = MutedSandText)
-                }
-                Spacer(Modifier.height(4.dp))
-                OutlinedButton(
-                    onClick = {
-                        signOut(
-                            credentialManager = credentialManager,
-                            scope = scope,
-                            onSignOutComplete = onSignedOut
-                        )
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .testTag("sign_out_button"),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.7f))
-                ) {
-                    Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, tint = MaterialTheme.colorScheme.error)
-                    Spacer(Modifier.width(8.dp))
-                    Text("تسجيل الخروج", color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center)
+                if (!isCloudSignedIn) {
+                    Text("وضع العمل المحلي (أوفلاين)", style = MaterialTheme.typography.titleMedium, color = SoftGold)
+                    Text(
+                        text = "التطبيق يعمل الآن بدون تسجيل حساب؛ يتم حفظ تقدم الختمة، العلامات المرجعية، وخواطر التدبر مباشرة في ذاكرة الجهاز.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MutedSandText
+                    )
+                    if (!authError.isNullOrBlank()) {
+                        Text(authError.orEmpty(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Button(
+                        onClick = {
+                            authError = null
+                            isSigningIn = true
+                            onGoogleSignInClicked(
+                                context = context,
+                                credentialManager = credentialManager,
+                                onAuthSuccess = {
+                                    isSigningIn = false
+                                    viewModel.refreshAuthState()
+                                },
+                                onAuthError = { msg ->
+                                    isSigningIn = false
+                                    authError = msg
+                                },
+                                scope = scope,
+                                onAuthCancelled = {
+                                    isSigningIn = false
+                                }
+                            )
+                        },
+                        enabled = !isSigningIn,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("optional_google_signin_button"),
+                        colors = ButtonDefaults.buttonColors(containerColor = AntiqueGold, contentColor = DarkGoldText)
+                    ) {
+                        if (isSigningIn) {
+                            CircularProgressIndicator(modifier = Modifier.size(20.dp), color = DarkGoldText, strokeWidth = 2.dp)
+                        } else {
+                            Icon(Icons.Filled.Login, contentDescription = null)
+                            Spacer(Modifier.width(8.dp))
+                            Text("تسجيل التطبيق على حساب Google (اختياري)", fontWeight = FontWeight.Bold)
+                        }
+                    }
+                } else {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(Icons.Filled.CloudDone, contentDescription = null, tint = SoftGold)
+                        Text("الحساب السحابي المتصل", style = MaterialTheme.typography.titleMedium, color = SoftGold)
+                    }
+                    Text(
+                        text = authUser?.displayName?.ifBlank { profile?.displayName } ?: profile?.displayName ?: "قارئ القرآن",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = WarmIvoryText
+                    )
+                    val emailText = authUser?.email?.ifBlank { profile?.email }.orEmpty()
+                    if (emailText.isNotBlank()) {
+                        Text(emailText, style = MaterialTheme.typography.bodyMedium, color = MutedSandText)
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Button(
+                        onClick = { viewModel.syncLocalDataToCloud() },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("sync_local_to_cloud_button"),
+                        colors = ButtonDefaults.buttonColors(containerColor = AntiqueGold, contentColor = DarkGoldText)
+                    ) {
+                        Icon(Icons.Filled.CloudSync, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("مزامنة البيانات المحلية إلى السحابة", fontWeight = FontWeight.Bold)
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            signOut(
+                                credentialManager = credentialManager,
+                                scope = scope,
+                                onSignOutComplete = onSignedOut
+                            )
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("sign_out_button"),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.7f))
+                    ) {
+                        Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, tint = MaterialTheme.colorScheme.error)
+                        Spacer(Modifier.width(8.dp))
+                        Text("العودة للوضع المحلي (تسجيل الخروج)", color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center)
+                    }
                 }
             }
         }
