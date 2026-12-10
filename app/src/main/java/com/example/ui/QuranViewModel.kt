@@ -28,10 +28,6 @@ import com.example.data.model.RepeatMode
 import com.example.data.model.SearchResultItem
 import com.example.data.model.SurahDetail
 import com.example.data.model.UserProfile
-import com.example.data.remote.GitHubGist
-import com.example.data.remote.GitHubRepo
-import com.example.data.remote.GitHubRepository
-import com.example.data.remote.GitHubUser
 import com.example.data.remote.QuranRepository
 import com.example.util.PrayerTimesCalculator
 import com.google.firebase.Firebase
@@ -48,14 +44,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import org.json.JSONArray
-import org.json.JSONObject
 
 sealed interface CloudUiState<out T> {
     data object Loading : CloudUiState<Nothing>
@@ -69,21 +61,6 @@ data class OfflineDownloadUiState(
     val statusMessage: String = ""
 )
 
-data class GitHubUiState(
-    val searchQuery: String = "quran android",
-    val isLoadingRepos: Boolean = false,
-    val publicRepos: List<GitHubRepo> = emptyList(),
-    val reposError: String? = null,
-    val isConnectingAccount: Boolean = false,
-    val hasSavedToken: Boolean = false,
-    val connectedUser: GitHubUser? = null,
-    val userRepos: List<GitHubRepo> = emptyList(),
-    val userGists: List<GitHubGist> = emptyList(),
-    val isBackingUpGist: Boolean = false,
-    val lastCreatedGist: GitHubGist? = null,
-    val accountError: String? = null
-)
-
 @OptIn(ExperimentalCoroutinesApi::class)
 class QuranViewModel(
     private val localStore: LocalQuranStoreRepository,
@@ -92,7 +69,6 @@ class QuranViewModel(
     private val prefs: UserPreferencesDataStore,
     val audioPlayer: QuranAudioPlayer,
     private val aiRepository: QuranAiRepository,
-    private val githubRepository: GitHubRepository = GitHubRepository(),
     initialAuthUser: FirebaseUser? = null
 ) : ViewModel() {
 
@@ -247,16 +223,12 @@ class QuranViewModel(
     private val _uiMessage = MutableStateFlow<String?>(null)
     val uiMessage: StateFlow<String?> = _uiMessage.asStateFlow()
 
-    private val _githubState = MutableStateFlow(GitHubUiState())
-    val githubState: StateFlow<GitHubUiState> = _githubState.asStateFlow()
-
     val dailyVerse: Ayah = OfflineQuranData.dailyVerses.first()
 
     private var surahLoadJob: Job? = null
     private var aiJob: Job? = null
     private var semanticJob: Job? = null
     private var quizJob: Job? = null
-    private var githubSearchJob: Job? = null
     private var offlineDownloadJob: Job? = null
 
     init {
@@ -277,23 +249,6 @@ class QuranViewModel(
                 val city = QuranCatalog.cities.firstOrNull { it.nameArabic == name } ?: QuranCatalog.cities.first()
                 _selectedCity.value = city
                 _prayerTimes.value = PrayerTimesCalculator.calculate(city)
-            }
-        }
-        viewModelScope.launch {
-            prefs.githubToken.collectLatest { token ->
-                if (token.isNotBlank()) {
-                    _githubState.update { it.copy(hasSavedToken = true) }
-                    refreshGitHubAccount(token)
-                } else {
-                    _githubState.update {
-                        it.copy(
-                            hasSavedToken = false,
-                            connectedUser = null,
-                            userRepos = emptyList(),
-                            userGists = emptyList()
-                        )
-                    }
-                }
             }
         }
         loadSurah(1)
@@ -724,194 +679,6 @@ class QuranViewModel(
         val customCity = CityLocation("موقعك الحالي", "", lat, lon, tzOffset)
         _selectedCity.value = customCity
         _prayerTimes.value = PrayerTimesCalculator.calculate(customCity)
-    }
-
-    fun searchGitHubRepositories(query: String = _githubState.value.searchQuery) {
-        val cleanQuery = query.trim().ifBlank { "quran android" }
-        _githubState.update { it.copy(searchQuery = cleanQuery, isLoadingRepos = true, reposError = null) }
-        githubSearchJob?.cancel()
-        githubSearchJob = viewModelScope.launch {
-            val token = prefs.githubToken.first()
-            val res = githubRepository.searchRepositories(cleanQuery, token.ifBlank { null })
-            res.onSuccess { repos ->
-                _githubState.update { it.copy(isLoadingRepos = false, publicRepos = repos, reposError = null) }
-            }.onFailure { err ->
-                _githubState.update {
-                    it.copy(
-                        isLoadingRepos = false,
-                        reposError = err.message ?: "تعذر الاتصال بخدمة GitHub، يرجى المحاولة لاحقاً"
-                    )
-                }
-            }
-        }
-    }
-
-    fun connectGitHubToken(tokenInput: String) {
-        val clean = tokenInput.trim()
-        if (clean.isEmpty()) {
-            _githubState.update { it.copy(accountError = "يرجى إدخال رمز الوصول الشخصي الصالح") }
-            return
-        }
-        viewModelScope.launch {
-            _githubState.update { it.copy(isConnectingAccount = true, accountError = null) }
-            val profileRes = githubRepository.fetchUserProfile(clean)
-            profileRes.onSuccess { user ->
-                prefs.setGitHubToken(clean)
-                val repos = githubRepository.fetchUserRepos(clean).getOrDefault(emptyList())
-                val gists = githubRepository.fetchUserGists(clean).getOrDefault(emptyList())
-                _githubState.update {
-                    it.copy(
-                        isConnectingAccount = false,
-                        hasSavedToken = true,
-                        connectedUser = user,
-                        userRepos = repos,
-                        userGists = gists,
-                        accountError = null
-                    )
-                }
-                _uiMessage.value = "تم ربط حساب GitHub بنجاح (@${user.login})"
-            }.onFailure { err ->
-                _githubState.update {
-                    it.copy(
-                        isConnectingAccount = false,
-                        accountError = "تعذر التحقق من رمز الوصول: ${err.message ?: "رمز غير صالح"}"
-                    )
-                }
-            }
-        }
-    }
-
-    fun disconnectGitHub() {
-        viewModelScope.launch {
-            prefs.clearGitHubToken()
-            _githubState.update {
-                it.copy(
-                    hasSavedToken = false,
-                    connectedUser = null,
-                    userRepos = emptyList(),
-                    userGists = emptyList(),
-                    lastCreatedGist = null,
-                    accountError = null
-                )
-            }
-            _uiMessage.value = "تم فصل حساب GitHub"
-        }
-    }
-
-    private suspend fun refreshGitHubAccount(token: String) {
-        _githubState.update { it.copy(isConnectingAccount = true, accountError = null) }
-        val profileRes = githubRepository.fetchUserProfile(token)
-        profileRes.onSuccess { user ->
-            val repos = githubRepository.fetchUserRepos(token).getOrDefault(emptyList())
-            val gists = githubRepository.fetchUserGists(token).getOrDefault(emptyList())
-            _githubState.update {
-                it.copy(
-                    isConnectingAccount = false,
-                    connectedUser = user,
-                    userRepos = repos,
-                    userGists = gists,
-                    accountError = null
-                )
-            }
-        }.onFailure { err ->
-            _githubState.update {
-                it.copy(
-                    isConnectingAccount = false,
-                    accountError = err.message ?: "تعذر تحديث بيانات حساب GitHub"
-                )
-            }
-        }
-    }
-
-    fun backupQuranNotesToGitHubGist(isPublic: Boolean = false) {
-        viewModelScope.launch {
-            val token = prefs.githubToken.first()
-            if (token.isBlank()) {
-                _uiMessage.value = "يرجى ربط حساب GitHub أولاً باستخدام رمز الوصول الشخصي"
-                return@launch
-            }
-            val favorites = (favoritesState.value as? CloudUiState.Success)?.data.orEmpty()
-            val notes = (notesState.value as? CloudUiState.Success)?.data.orEmpty()
-            if (favorites.isEmpty() && notes.isEmpty()) {
-                _uiMessage.value = "لا توجد علامات مرجعية أو خواطر محفوظة للنسخ الاحتياطي"
-                return@launch
-            }
-
-            _githubState.update { it.copy(isBackingUpGist = true, accountError = null) }
-
-            val md = buildString {
-                appendLine("# نسخة احتياطية - الرفيق القرآني")
-                appendLine()
-                appendLine("## العلامات المرجعية (${favorites.size})")
-                favorites.forEach { fav ->
-                    appendLine("- **سورة ${fav.surahName} (${fav.ayahNumber})** [${fav.bookmarkType}]: ${fav.ayahText}")
-                }
-                appendLine()
-                appendLine("## دفتر الخواطر والتدبر (${notes.size})")
-                notes.forEach { n ->
-                    appendLine("### سورة ${n.surahName} - آية ${n.ayahNumber} [${n.tag}]")
-                    appendLine("> ${n.ayahText}")
-                    appendLine()
-                    appendLine(n.noteText)
-                    appendLine()
-                }
-            }
-
-            val jsonObj = JSONObject().apply {
-                put("app", "الرفيق القرآني")
-                put("favorites", JSONArray().apply {
-                    favorites.forEach { f ->
-                        put(JSONObject().apply {
-                            put("surahNumber", f.surahNumber)
-                            put("surahName", f.surahName)
-                            put("ayahNumber", f.ayahNumber)
-                            put("pageNumber", f.pageNumber)
-                            put("bookmarkType", f.bookmarkType)
-                            put("ayahText", f.ayahText)
-                        })
-                    }
-                })
-                put("notes", JSONArray().apply {
-                    notes.forEach { n ->
-                        put(JSONObject().apply {
-                            put("surahNumber", n.surahNumber)
-                            put("surahName", n.surahName)
-                            put("ayahNumber", n.ayahNumber)
-                            put("tag", n.tag)
-                            put("ayahText", n.ayahText)
-                            put("noteText", n.noteText)
-                        })
-                    }
-                })
-            }.toString(2)
-
-            val res = githubRepository.createBackupGist(
-                token = token,
-                description = "الرفيق القرآني - نسخة احتياطية للمفضلة وخواطر التدبر",
-                markdownContent = md,
-                jsonContent = jsonObj,
-                isPublic = isPublic
-            )
-            res.onSuccess { gist ->
-                val updatedGists = githubRepository.fetchUserGists(token).getOrDefault(_githubState.value.userGists)
-                _githubState.update {
-                    it.copy(
-                        isBackingUpGist = false,
-                        lastCreatedGist = gist,
-                        userGists = updatedGists
-                    )
-                }
-                _uiMessage.value = "تم رفع النسخة الاحتياطية إلى GitHub Gist بنجاح"
-            }.onFailure { err ->
-                _githubState.update {
-                    it.copy(
-                        isBackingUpGist = false,
-                        accountError = err.message ?: "تعذر رفع النسخة الاحتياطية إلى GitHub"
-                    )
-                }
-                _uiMessage.value = "تعذر رفع النسخة الاحتياطية إلى GitHub"
-            }
-        }
     }
 
     private suspend fun <T> kotlinx.coroutines.flow.FlowCollector<CloudUiState<T>>.emitCloudError(

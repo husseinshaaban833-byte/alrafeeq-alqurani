@@ -35,7 +35,6 @@ import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.CloudSync
-import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.DownloadForOffline
 import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Mosque
@@ -105,7 +104,6 @@ enum class ToolSection(val title: String) {
     KHATMAH("الختمة الذكية والإحصائيات"),
     HIFZ_QUIZ("اختبارات الحفظ الذكية"),
     OFFLINE_LIBRARY("مكتبة الأوفلاين والتحميل"),
-    GITHUB("مستودعات ومزامنة GitHub"),
     SOURCES_SETTINGS("المصادر والحساب")
 }
 
@@ -240,15 +238,6 @@ fun ToolsHubScreen(
                     }
                     item {
                         ToolTileCard(
-                            icon = Icons.Filled.Code,
-                            title = "مستودعات ومزامنة GitHub",
-                            subtitle = "استكشاف مشاريع القرآن مفتوحة المصدر والنسخ الاحتياطي إلى Gist",
-                            testTag = "tool_github_card",
-                            onClick = { activeSection = ToolSection.GITHUB }
-                        )
-                    }
-                    item {
-                        ToolTileCard(
                             icon = Icons.Filled.VerifiedUser,
                             title = "المصادر والحساب الاختياري",
                             subtitle = "العمل محلياً أو ربط حساب Google للمزامنة السحابية لاحقاً",
@@ -280,10 +269,6 @@ fun ToolsHubScreen(
 
                 ToolSection.OFFLINE_LIBRARY -> {
                     item { OfflineLibrarySection(viewModel) }
-                }
-
-                ToolSection.GITHUB -> {
-                    item { GitHubSection(viewModel) }
                 }
 
                 ToolSection.SOURCES_SETTINGS -> {

@@ -360,10 +360,6 @@ private fun QuranCompanionScaffold(
                         onOpenSurahAyah = { surah, ayah ->
                             viewModel.loadSurah(surah, ayah)
                             activeTab = MainTab.MUSHAF
-                        },
-                        onOpenGitHub = {
-                            toolsInitialSection = ToolSection.GITHUB
-                            activeTab = MainTab.MORE
                         }
                     )
 

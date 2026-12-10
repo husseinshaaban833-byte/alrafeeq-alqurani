@@ -31,7 +31,6 @@ class UserPreferencesDataStore(private val context: Context) {
         val SHOW_TRANSLATION = booleanPreferencesKey("show_translation")
         val KEEP_SCREEN_ON = booleanPreferencesKey("keep_screen_on")
         val ZEN_MODE = booleanPreferencesKey("zen_mode")
-        val GITHUB_TOKEN = stringPreferencesKey("github_token")
     }
 
     val tasbihCount: Flow<Int> = context.dataStore.data.map { it[Keys.TASBIH_COUNT] ?: 0 }
@@ -53,7 +52,6 @@ class UserPreferencesDataStore(private val context: Context) {
     val showTajweed: Flow<Boolean> = context.dataStore.data.map { it[Keys.SHOW_TAJWEED] ?: true }
     val showTranslation: Flow<Boolean> = context.dataStore.data.map { it[Keys.SHOW_TRANSLATION] ?: false }
     val keepScreenOn: Flow<Boolean> = context.dataStore.data.map { it[Keys.KEEP_SCREEN_ON] ?: true }
-    val githubToken: Flow<String> = context.dataStore.data.map { it[Keys.GITHUB_TOKEN].orEmpty() }
 
     suspend fun incrementTasbih() {
         context.dataStore.edit { prefs ->
@@ -105,13 +103,5 @@ class UserPreferencesDataStore(private val context: Context) {
 
     suspend fun setKeepScreenOn(enabled: Boolean) {
         context.dataStore.edit { it[Keys.KEEP_SCREEN_ON] = enabled }
-    }
-
-    suspend fun setGitHubToken(token: String) {
-        context.dataStore.edit { it[Keys.GITHUB_TOKEN] = token.trim() }
-    }
-
-    suspend fun clearGitHubToken() {
-        context.dataStore.edit { it.remove(Keys.GITHUB_TOKEN) }
     }
 }

@@ -21,10 +21,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
-import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.EditNote
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -65,12 +63,10 @@ import com.example.util.ArabicTextUtils
 @Composable
 fun FavoritesAndNotesScreen(
     viewModel: QuranViewModel,
-    onOpenSurahAyah: (surahNumber: Int, ayahNumber: Int) -> Unit,
-    onOpenGitHub: () -> Unit = {}
+    onOpenSurahAyah: (surahNumber: Int, ayahNumber: Int) -> Unit
 ) {
     val favoritesState by viewModel.favoritesState.collectAsStateWithLifecycle()
     val notesState by viewModel.notesState.collectAsStateWithLifecycle()
-    val githubState by viewModel.githubState.collectAsStateWithLifecycle()
 
     var selectedTab by remember { mutableIntStateOf(0) }
     var filterType by remember { mutableStateOf<BookmarkType?>(null) }
@@ -84,41 +80,13 @@ fun FavoritesAndNotesScreen(
                 .fillMaxSize()
                 .widthIn(max = 620.dp)
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = "المفضلة ودفتر التدبر",
-                    fontFamily = CalligraphyFontFamily,
-                    fontSize = 24.sp,
-                    color = SoftGold
-                )
-                OutlinedButton(
-                    onClick = {
-                        if (githubState.connectedUser != null) {
-                            viewModel.backupQuranNotesToGitHubGist()
-                        } else {
-                            onOpenGitHub()
-                        }
-                    },
-                    modifier = Modifier
-                        .height(48.dp)
-                        .testTag("favorites_github_backup_btn"),
-                    border = BorderStroke(0.9.dp, AntiqueGold.copy(alpha = 0.7f))
-                ) {
-                    Icon(Icons.Filled.CloudUpload, contentDescription = null, tint = SoftGold, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.size(6.dp))
-                    Text(
-                        text = if (githubState.connectedUser != null) "نسخ إلى Gist" else "ربط GitHub",
-                        color = SoftGold,
-                        style = MaterialTheme.typography.labelLarge
-                    )
-                }
-            }
+            Text(
+                text = "المفضلة ودفتر التدبر",
+                fontFamily = CalligraphyFontFamily,
+                fontSize = 24.sp,
+                color = SoftGold,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+            )
 
             TabRow(
                 selectedTabIndex = selectedTab,
