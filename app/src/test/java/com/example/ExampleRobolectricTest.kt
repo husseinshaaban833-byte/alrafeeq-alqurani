@@ -94,4 +94,49 @@ class ExampleRobolectricTest {
       db.close()
     }
   }
+
+  @Test
+  fun `ai repository semantic search tadabbur and hifz quiz work offline without firebase initialization`() = runBlocking {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val db = Room.inMemoryDatabaseBuilder(context, QuranAppDatabase::class.java)
+      .allowMainThreadQueries()
+      .build()
+    try {
+      val dao = db.quranLocalDao()
+      val quranRepo = QuranRepository(context, dao)
+      quranRepo.seedBundledOfflineIfNeeded()
+
+      // context = null exercises the exact uninitialized-FirebaseApp fallback path
+      val aiRepo = com.example.data.firebase.QuranAiRepository(context = null, localDao = dao)
+
+      val semanticStates = mutableListOf<com.example.data.firebase.AiUiState<com.example.data.firebase.SemanticVerseResponse>>()
+      aiRepo.findVersesByMoodOrQuery("آيات تمنح السكينة والطمأنينة عند القلق والتوتر").collect {
+        semanticStates.add(it)
+      }
+      val semanticLast = semanticStates.last()
+      assertTrue(semanticLast is com.example.data.firebase.AiUiState.Success)
+      val semanticData = (semanticLast as com.example.data.firebase.AiUiState.Success).data
+      assertTrue(semanticData.verses.isNotEmpty())
+      assertTrue(semanticData.verses.any { it.surahNumber == 13 && it.ayahNumber == 28 })
+
+      val fatiha = quranRepo.getSurah(1)
+      val tadabburStates = mutableListOf<com.example.data.firebase.AiUiState<String>>()
+      aiRepo.streamAyahTadabbur(fatiha.ayahs.first()).collect {
+        tadabburStates.add(it)
+      }
+      val tadabburLast = tadabburStates.last()
+      assertTrue(tadabburLast is com.example.data.firebase.AiUiState.Success)
+      assertTrue((tadabburLast as com.example.data.firebase.AiUiState.Success).data.contains("الفاتحة"))
+
+      val quizStates = mutableListOf<com.example.data.firebase.AiUiState<com.example.data.firebase.HifzQuizResponse>>()
+      aiRepo.generateHifzQuiz("الفاتحة", 1).collect {
+        quizStates.add(it)
+      }
+      val quizLast = quizStates.last()
+      assertTrue(quizLast is com.example.data.firebase.AiUiState.Success)
+      assertTrue((quizLast as com.example.data.firebase.AiUiState.Success).data.questions.isNotEmpty())
+    } finally {
+      db.close()
+    }
+  }
 }

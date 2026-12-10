@@ -142,7 +142,7 @@ private fun AppContent() {
                     quranRepository = QuranRepository(app, dao),
                     prefs = UserPreferencesDataStore(app),
                     audioPlayer = QuranAudioPlayer(),
-                    aiRepository = QuranAiRepository(),
+                    aiRepository = QuranAiRepository(context = app, localDao = dao),
                     initialAuthUser = initialUser
                 )
             }

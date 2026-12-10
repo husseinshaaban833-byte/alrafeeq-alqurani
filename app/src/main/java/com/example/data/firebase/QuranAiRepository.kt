@@ -1,8 +1,12 @@
 package com.example.data.firebase
 
+import android.content.Context
 import android.util.Log
+import com.example.data.local.OfflineQuranAssistant
+import com.example.data.local.db.QuranLocalDao
 import com.example.data.model.Ayah
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.ai.GenerativeModel
 import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.QuotaExceededException
@@ -57,7 +61,10 @@ data class HifzQuizResponse(
     val questions: List<HifzQuizQuestion>
 )
 
-class QuranAiRepository {
+class QuranAiRepository(
+    private val context: Context? = null,
+    private val localDao: QuranLocalDao? = null
+) {
 
     companion object {
         private const val TAG = "QuranAiRepo"
@@ -232,8 +239,36 @@ class QuranAiRepository {
         return withTimeout(FALLBACK_TIMEOUT_MS) { block(fallback) }
     }
 
+    private fun isFirebaseReady(): Boolean {
+        val ctx = context ?: return false
+        return try {
+            FirebaseApp.getApps(ctx).isNotEmpty()
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun friendlyArabicAiError(e: Exception?, fallback: String): String {
+        val raw = e?.message.orEmpty().lowercase()
+        return when {
+            "firebaseapp" in raw -> "المساعد السحابي غير مفعّل في هذا الإصدار؛ تم التحويل للعمل أوفلاين."
+            "unknownhost" in raw || "unable to resolve" in raw || "network" in raw || "connect" in raw ->
+                "لا يوجد اتصال بالإنترنت حالياً."
+            "app check" in raw || "403" in raw || "401" in raw ->
+                "تعذر التحقق من صلاحية الخدمة السحابية."
+            "quota" in raw || "429" in raw || "resource" in raw ->
+                "الخدمة السحابية مشغولة مؤقتاً. حاول لاحقاً أو استخدم الوضع أوفلاين."
+            else -> fallback
+        }
+    }
+
     fun streamAyahTadabbur(ayah: Ayah): Flow<AiUiState<String>> = flow {
         emit(AiUiState.Loading)
+        if (!isFirebaseReady()) {
+            emit(AiUiState.Success(OfflineQuranAssistant.buildOfflineTadabbur(ayah)))
+            return@flow
+        }
+
         val prompt = """
             قدّم بطاقة تدبر مختصرة وموثوقة للآية التالية من سورة ${ayah.surahName} (الآية ${ayah.numberInSurah}):
             ﴿${ayah.textUthmani}﴾
@@ -260,21 +295,26 @@ class QuranAiRepository {
             if (fullText.isNotBlank()) {
                 emit(AiUiState.Success(fullText))
             } else {
-                emit(AiUiState.Error("لم يتم استلام استجابة من خدمة التدبر."))
+                emit(AiUiState.Success(OfflineQuranAssistant.buildOfflineTadabbur(ayah)))
             }
         } catch (e: TimeoutCancellationException) {
-            Log.e(TAG, "Tadabbur timed out", e)
-            emit(AiUiState.Error("انتهت مهلة الاتصال بخدمة التدبر. يرجى المحاولة مرة أخرى."))
+            Log.w(TAG, "Tadabbur timed out; falling back to local Tafsir", e)
+            emit(AiUiState.Success(OfflineQuranAssistant.buildOfflineTadabbur(ayah)))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.e(TAG, "Tadabbur failed", e)
-            emit(AiUiState.Error(e.localizedMessage ?: "تعذر تحميل التدبر الذكي."))
+            Log.w(TAG, "Tadabbur cloud call failed; falling back to local Tafsir", e)
+            emit(AiUiState.Success(OfflineQuranAssistant.buildOfflineTadabbur(ayah)))
         }
     }
 
     fun findVersesByMoodOrQuery(query: String): Flow<AiUiState<SemanticVerseResponse>> = flow {
         emit(AiUiState.Loading)
+        if (!isFirebaseReady()) {
+            emit(AiUiState.Success(OfflineQuranAssistant.searchSemanticOffline(query, localDao)))
+            return@flow
+        }
+
         val prompt = """
             يبحث المستخدم في القرآن الكريم عن: "$query"
             اختر أدق 3 آيات قرآنية تعالج هذا المعنى أو الشعور، مع ذكر رقم السورة واسمها ورقم الآية بدقة ونصها المشكول، وومضة تفسيرية وتطبيق عملي.
@@ -289,7 +329,7 @@ class QuranAiRepository {
                 buffer.toString()
             }
             if (jsonString.isBlank()) {
-                emit(AiUiState.Error("لم يتم استلام نتائج للبحث الدلالي."))
+                emit(AiUiState.Success(OfflineQuranAssistant.searchSemanticOffline(query, localDao)))
                 return@flow
             }
             val root = JSONObject(jsonString)
@@ -312,20 +352,38 @@ class QuranAiRepository {
                     }
                 }
             }
-            emit(AiUiState.Success(SemanticVerseResponse(summary, verses)))
+            if (verses.isNotEmpty()) {
+                emit(AiUiState.Success(SemanticVerseResponse(summary, verses)))
+            } else {
+                emit(AiUiState.Success(OfflineQuranAssistant.searchSemanticOffline(query, localDao)))
+            }
         } catch (e: TimeoutCancellationException) {
-            Log.e(TAG, "Semantic search timed out", e)
-            emit(AiUiState.Error("انتهت مهلة البحث الدلالي. يرجى المحاولة مجدداً."))
+            Log.w(TAG, "Semantic search timed out; falling back to offline index", e)
+            emit(AiUiState.Success(OfflineQuranAssistant.searchSemanticOffline(query, localDao)))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.e(TAG, "Semantic search failed", e)
-            emit(AiUiState.Error(e.localizedMessage ?: "تعذر تنفيذ البحث الدلالي."))
+            Log.w(TAG, "Semantic search cloud call failed; falling back to offline index", e)
+            emit(AiUiState.Success(OfflineQuranAssistant.searchSemanticOffline(query, localDao)))
         }
     }
 
     fun generateHifzQuiz(surahName: String, surahNumber: Int): Flow<AiUiState<HifzQuizResponse>> = flow {
         emit(AiUiState.Loading)
+        if (!isFirebaseReady()) {
+            val offlineQuiz = OfflineQuranAssistant.buildOfflineHifzQuiz(surahName, surahNumber, localDao)
+            if (offlineQuiz != null) {
+                emit(AiUiState.Success(offlineQuiz))
+            } else {
+                emit(
+                    AiUiState.Error(
+                        "لإنشاء اختبار حفظ لهذه السورة دون إنترنت، يرجى تحميل السور أولاً من تبويب المزيد > مكتبة العمل أوفلاين."
+                    )
+                )
+            }
+            return@flow
+        }
+
         val prompt = """
             أنشئ اختبار حفظ تفاعلي من 3 أسئلة دقيقة في سورة $surahName (رقم السورة $surahNumber).
             نوّع بين: إكمال الآية، تحديد الآية التالية، أو تمييز موضع متشابه، مع 4 خيارات لكل سؤال وشرح مختصر للتثبيت.
@@ -340,7 +398,12 @@ class QuranAiRepository {
                 buffer.toString()
             }
             if (jsonString.isBlank()) {
-                emit(AiUiState.Error("لم يتم استلام أسئلة الاختبار."))
+                val offlineQuiz = OfflineQuranAssistant.buildOfflineHifzQuiz(surahName, surahNumber, localDao)
+                if (offlineQuiz != null) {
+                    emit(AiUiState.Success(offlineQuiz))
+                } else {
+                    emit(AiUiState.Error("لم يتم استلام أسئلة الاختبار. يرجى المحاولة مرة أخرى."))
+                }
                 return@flow
             }
             val root = JSONObject(jsonString)
@@ -371,15 +434,41 @@ class QuranAiRepository {
                     }
                 }
             }
-            emit(AiUiState.Success(HifzQuizResponse(root.optString("surahName", surahName), questions)))
+            if (questions.isNotEmpty()) {
+                emit(AiUiState.Success(HifzQuizResponse(root.optString("surahName", surahName), questions)))
+            } else {
+                val offlineQuiz = OfflineQuranAssistant.buildOfflineHifzQuiz(surahName, surahNumber, localDao)
+                if (offlineQuiz != null) {
+                    emit(AiUiState.Success(offlineQuiz))
+                } else {
+                    emit(AiUiState.Error("تعذر توليد أسئلة لهذه السورة حالياً."))
+                }
+            }
         } catch (e: TimeoutCancellationException) {
-            Log.e(TAG, "Hifz quiz timed out", e)
-            emit(AiUiState.Error("انتهت مهلة إنشاء الاختبار. حاول مرة أخرى."))
+            Log.w(TAG, "Hifz quiz timed out; trying offline quiz builder", e)
+            val offlineQuiz = OfflineQuranAssistant.buildOfflineHifzQuiz(surahName, surahNumber, localDao)
+            if (offlineQuiz != null) {
+                emit(AiUiState.Success(offlineQuiz))
+            } else {
+                emit(AiUiState.Error("انتهت مهلة الاتصال. حمّل السور من مكتبة أوفلاين لإنشاء الاختبار دون إنترنت."))
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.e(TAG, "Hifz quiz failed", e)
-            emit(AiUiState.Error(e.localizedMessage ?: "تعذر إنشاء اختبار الحفظ."))
+            Log.w(TAG, "Hifz quiz cloud call failed; trying offline quiz builder", e)
+            val offlineQuiz = OfflineQuranAssistant.buildOfflineHifzQuiz(surahName, surahNumber, localDao)
+            if (offlineQuiz != null) {
+                emit(AiUiState.Success(offlineQuiz))
+            } else {
+                emit(
+                    AiUiState.Error(
+                        friendlyArabicAiError(
+                            e,
+                            "تعذر إنشاء اختبار الحفظ. تأكد من الاتصال أو حمّل السورة من مكتبة العمل أوفلاين."
+                        )
+                    )
+                )
+            }
         }
     }
 }
