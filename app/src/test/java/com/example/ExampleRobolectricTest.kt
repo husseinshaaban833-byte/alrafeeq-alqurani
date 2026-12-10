@@ -128,13 +128,16 @@ class ExampleRobolectricTest {
       assertTrue(tadabburLast is com.example.data.firebase.AiUiState.Success)
       assertTrue((tadabburLast as com.example.data.firebase.AiUiState.Success).data.contains("الفاتحة"))
 
-      val quizStates = mutableListOf<com.example.data.firebase.AiUiState<com.example.data.firebase.HifzQuizResponse>>()
-      aiRepo.generateHifzQuiz("الفاتحة", 1).collect {
-        quizStates.add(it)
+      val featuredSurahs = listOf(18 to "الكهف", 55 to "الرحمن", 67 to "الملك", 78 to "النبأ", 87 to "الأعلى", 93 to "الضحى")
+      for ((surahNum, surahName) in listOf(1 to "الفاتحة") + featuredSurahs) {
+        val quizStates = mutableListOf<com.example.data.firebase.AiUiState<com.example.data.firebase.HifzQuizResponse>>()
+        aiRepo.generateHifzQuiz(surahName, surahNum).collect {
+          quizStates.add(it)
+        }
+        val quizLast = quizStates.last()
+        assertTrue("Expected Success for surah $surahName ($surahNum), got $quizLast", quizLast is com.example.data.firebase.AiUiState.Success)
+        assertTrue((quizLast as com.example.data.firebase.AiUiState.Success).data.questions.isNotEmpty())
       }
-      val quizLast = quizStates.last()
-      assertTrue(quizLast is com.example.data.firebase.AiUiState.Success)
-      assertTrue((quizLast as com.example.data.firebase.AiUiState.Success).data.questions.isNotEmpty())
     } finally {
       db.close()
     }

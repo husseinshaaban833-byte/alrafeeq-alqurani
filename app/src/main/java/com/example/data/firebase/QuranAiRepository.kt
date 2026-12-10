@@ -5,6 +5,7 @@ import android.util.Log
 import com.example.data.local.OfflineQuranAssistant
 import com.example.data.local.db.QuranLocalDao
 import com.example.data.model.Ayah
+import com.example.data.remote.QuranRepository
 import com.google.firebase.Firebase
 import com.google.firebase.FirebaseApp
 import com.google.firebase.ai.GenerativeModel
@@ -63,7 +64,8 @@ data class HifzQuizResponse(
 
 class QuranAiRepository(
     private val context: Context? = null,
-    private val localDao: QuranLocalDao? = null
+    private val localDao: QuranLocalDao? = null,
+    private val quranRepository: QuranRepository? = null
 ) {
 
     companion object {
@@ -368,10 +370,29 @@ class QuranAiRepository(
         }
     }
 
+    private suspend fun buildOfflineQuizWithAutoFetch(
+        surahName: String,
+        surahNumber: Int
+    ): HifzQuizResponse? {
+        val localQuiz = OfflineQuranAssistant.buildOfflineHifzQuiz(surahName, surahNumber, localDao)
+        if (localQuiz != null) return localQuiz
+        if (quranRepository != null) {
+            try {
+                quranRepository.getSurah(surahNumber)
+                return OfflineQuranAssistant.buildOfflineHifzQuiz(surahName, surahNumber, localDao)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Network unavailable
+            }
+        }
+        return null
+    }
+
     fun generateHifzQuiz(surahName: String, surahNumber: Int): Flow<AiUiState<HifzQuizResponse>> = flow {
         emit(AiUiState.Loading)
         if (!isFirebaseReady()) {
-            val offlineQuiz = OfflineQuranAssistant.buildOfflineHifzQuiz(surahName, surahNumber, localDao)
+            val offlineQuiz = buildOfflineQuizWithAutoFetch(surahName, surahNumber)
             if (offlineQuiz != null) {
                 emit(AiUiState.Success(offlineQuiz))
             } else {
@@ -398,7 +419,7 @@ class QuranAiRepository(
                 buffer.toString()
             }
             if (jsonString.isBlank()) {
-                val offlineQuiz = OfflineQuranAssistant.buildOfflineHifzQuiz(surahName, surahNumber, localDao)
+                val offlineQuiz = buildOfflineQuizWithAutoFetch(surahName, surahNumber)
                 if (offlineQuiz != null) {
                     emit(AiUiState.Success(offlineQuiz))
                 } else {
@@ -437,7 +458,7 @@ class QuranAiRepository(
             if (questions.isNotEmpty()) {
                 emit(AiUiState.Success(HifzQuizResponse(root.optString("surahName", surahName), questions)))
             } else {
-                val offlineQuiz = OfflineQuranAssistant.buildOfflineHifzQuiz(surahName, surahNumber, localDao)
+                val offlineQuiz = buildOfflineQuizWithAutoFetch(surahName, surahNumber)
                 if (offlineQuiz != null) {
                     emit(AiUiState.Success(offlineQuiz))
                 } else {
@@ -446,7 +467,7 @@ class QuranAiRepository(
             }
         } catch (e: TimeoutCancellationException) {
             Log.w(TAG, "Hifz quiz timed out; trying offline quiz builder", e)
-            val offlineQuiz = OfflineQuranAssistant.buildOfflineHifzQuiz(surahName, surahNumber, localDao)
+            val offlineQuiz = buildOfflineQuizWithAutoFetch(surahName, surahNumber)
             if (offlineQuiz != null) {
                 emit(AiUiState.Success(offlineQuiz))
             } else {
@@ -456,7 +477,7 @@ class QuranAiRepository(
             throw e
         } catch (e: Exception) {
             Log.w(TAG, "Hifz quiz cloud call failed; trying offline quiz builder", e)
-            val offlineQuiz = OfflineQuranAssistant.buildOfflineHifzQuiz(surahName, surahNumber, localDao)
+            val offlineQuiz = buildOfflineQuizWithAutoFetch(surahName, surahNumber)
             if (offlineQuiz != null) {
                 emit(AiUiState.Success(offlineQuiz))
             } else {

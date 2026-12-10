@@ -371,28 +371,38 @@ object OfflineQuranAssistant {
         localDao: QuranLocalDao?
     ): HifzQuizResponse? {
         val fromRoom = try {
-            localDao?.getSurahAyahs(surahNumber).orEmpty().map { it.toAyah() }
+            localDao?.getSurahAyahs(surahNumber).orEmpty()
+                .map { it.toAyah() }
+                .sortedBy { it.numberInSurah }
         } catch (_: Exception) {
             emptyList()
         }
-        val surahAyahs = if (fromRoom.size >= 2) {
+        val bundled = OfflineQuranData.getOfflineSurahAyahs(surahNumber)
+        val surahAyahs = if (fromRoom.size >= bundled.size && fromRoom.size >= 2) {
             fromRoom
         } else {
-            OfflineQuranData.getOfflineSurahAyahs(surahNumber)
+            bundled
         }
         if (surahAyahs.size < 2) return null
 
+        val surahInfo = QuranCatalog.getSurah(surahNumber)
         val fallbackDistractors = OfflineQuranData.getAllOfflineAyahs()
             .filter { it.surahNumber != surahNumber }
             .map { it.textUthmani }
 
         val questions = mutableListOf<HifzQuizQuestion>()
 
-        // Question 1: Next Ayah in sequence
+        // Question 1: Next Ayah in sequence (prefer consecutive verse pairs)
+        val consecutiveIndices = (0 until surahAyahs.lastIndex).filter { idx ->
+            surahAyahs[idx + 1].numberInSurah == surahAyahs[idx].numberInSurah + 1
+        }
+        val anchorIdx = if (consecutiveIndices.isNotEmpty()) consecutiveIndices.random() else 0
         if (surahAyahs.size >= 2) {
-            val anchor = surahAyahs[0]
-            val next = surahAyahs[1]
-            val pool = (surahAyahs.drop(2).map { it.textUthmani } + fallbackDistractors)
+            val anchor = surahAyahs[anchorIdx]
+            val next = surahAyahs[anchorIdx + 1]
+            val pool = (surahAyahs.filter { it.numberInSurah != next.numberInSurah && it.numberInSurah != anchor.numberInSurah }
+                .shuffled()
+                .map { it.textUthmani } + fallbackDistractors.shuffled())
                 .filter { it != next.textUthmani }
                 .distinct()
                 .take(3)
@@ -411,13 +421,16 @@ object OfflineQuranAssistant {
         }
 
         // Question 2: Ayah completion from another verse in the Surah
-        val completionTarget = surahAyahs.firstOrNull { it.textUthmani.split(" ").size >= 4 }
+        val completionTarget = surahAyahs
+            .filter { it.textUthmani.split(" ").size >= 4 }
+            .ifEmpty { surahAyahs.filter { it.textUthmani.split(" ").size >= 3 } }
+            .randomOrNull()
         if (completionTarget != null) {
             val words = completionTarget.textUthmani.split(" ")
-            val splitPoint = (words.size / 2).coerceAtLeast(2)
+            val splitPoint = (words.size / 2).coerceIn(1, (words.size - 1).coerceAtLeast(1))
             val prefix = words.take(splitPoint).joinToString(" ")
             val suffix = words.drop(splitPoint).joinToString(" ")
-            val otherSuffixes = (surahAyahs + OfflineQuranData.getAllOfflineAyahs())
+            val otherSuffixes = (surahAyahs + OfflineQuranData.getAllOfflineAyahs().shuffled())
                 .filter { it.globalNumber != completionTarget.globalNumber }
                 .mapNotNull { candidate ->
                     val w = candidate.textUthmani.split(" ")
@@ -440,15 +453,20 @@ object OfflineQuranAssistant {
             }
         }
 
-        // Question 3: Verse number identification
-        val numberedTarget = surahAyahs.last()
-        val correctLabel = "الآية ${ArabicTextUtils.toArabicDigits(numberedTarget.numberInSurah)}"
-        val candidateNums = listOf(
-            numberedTarget.numberInSurah,
-            (numberedTarget.numberInSurah - 1).coerceAtLeast(1),
-            numberedTarget.numberInSurah + 1,
-            numberedTarget.numberInSurah + 2
-        ).distinct().take(4).map { "الآية ${ArabicTextUtils.toArabicDigits(it)}" }
+        // Question 3: Verse number identification (within valid surah ayah bounds)
+        val numberedTarget = surahAyahs.random()
+        val correctNum = numberedTarget.numberInSurah
+        val correctLabel = "الآية ${ArabicTextUtils.toArabicDigits(correctNum)}"
+        val maxAyah = surahInfo.ayahCount.coerceAtLeast(4)
+        val distractorNums = (1..maxAyah)
+            .filter { it != correctNum }
+            .sortedBy { kotlin.math.abs(it - correctNum) }
+            .take(5)
+            .shuffled()
+            .take(3)
+        val candidateNums = (listOf(correctNum) + distractorNums)
+            .distinct()
+            .map { "الآية ${ArabicTextUtils.toArabicDigits(it)}" }
 
         if (candidateNums.size >= 3) {
             val options = candidateNums.shuffled()
@@ -458,7 +476,7 @@ object OfflineQuranAssistant {
                     prompt = "ما رقم هذه الآية في سورة $surahName: ﴿${numberedTarget.textUthmani}﴾؟",
                     options = options,
                     correctIndex = options.indexOf(correctLabel).coerceAtLeast(0),
-                    explanation = "تقع في سورة $surahName بالرقم ${ArabicTextUtils.toArabicDigits(numberedTarget.numberInSurah)}."
+                    explanation = "تقع في سورة $surahName بالرقم ${ArabicTextUtils.toArabicDigits(correctNum)}."
                 )
             )
         }

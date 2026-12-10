@@ -136,13 +136,14 @@ private fun AppContent() {
                 }
                 val localDb = QuranAppDatabase.getInstance(app)
                 val dao = localDb.quranLocalDao()
+                val quranRepo = QuranRepository(app, dao)
                 QuranViewModel(
                     localStore = LocalQuranStoreRepository(dao),
                     cloudSync = cloudSync,
-                    quranRepository = QuranRepository(app, dao),
+                    quranRepository = quranRepo,
                     prefs = UserPreferencesDataStore(app),
                     audioPlayer = QuranAudioPlayer(),
-                    aiRepository = QuranAiRepository(context = app, localDao = dao),
+                    aiRepository = QuranAiRepository(context = app, localDao = dao, quranRepository = quranRepo),
                     initialAuthUser = initialUser
                 )
             }
@@ -363,6 +364,30 @@ private fun QuranCompanionScaffold(
                         onSelectSurahAyah = { surah, ayah ->
                             viewModel.loadSurah(surah, ayah)
                             activeTab = MainTab.MUSHAF
+                        },
+                        onOpenReadingLog = {
+                            favoritesInitialTab = 1
+                            activeTab = MainTab.FAVORITES
+                        },
+                        onOpenBookmarks = {
+                            favoritesInitialTab = 0
+                            activeTab = MainTab.FAVORITES
+                        },
+                        onOpenHifzQuiz = {
+                            toolsInitialSection = ToolSection.HIFZ_QUIZ
+                            activeTab = MainTab.MORE
+                        },
+                        onOpenKhatmah = {
+                            toolsInitialSection = ToolSection.KHATMAH
+                            activeTab = MainTab.MORE
+                        },
+                        onOpenOfflineLibrary = {
+                            toolsInitialSection = ToolSection.OFFLINE_LIBRARY
+                            activeTab = MainTab.MORE
+                        },
+                        onOpenSettings = {
+                            toolsInitialSection = ToolSection.SOURCES_SETTINGS
+                            activeTab = MainTab.MORE
                         }
                     )
 

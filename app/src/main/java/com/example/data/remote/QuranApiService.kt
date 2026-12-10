@@ -59,13 +59,13 @@ class QuranRepository(
 
     fun observeCachedSurahCount(): Flow<Int> =
         localDao.observeCachedSurahNumbers().map { list ->
-            val bundledCompleteSurahs = setOf(1, 97, 103, 108, 112, 113, 114)
+            val bundledCompleteSurahs = setOf(1, 93, 97, 103, 108, 112, 113, 114)
             (list.toSet() + bundledCompleteSurahs).size.coerceAtMost(114)
         }
 
     fun observeCachedSurahNumbers(): Flow<Set<Int>> =
         localDao.observeCachedSurahNumbers().map { list ->
-            val bundledCompleteSurahs = setOf(1, 97, 103, 108, 112, 113, 114)
+            val bundledCompleteSurahs = setOf(1, 93, 97, 103, 108, 112, 113, 114)
             list.toSet() + bundledCompleteSurahs
         }
 

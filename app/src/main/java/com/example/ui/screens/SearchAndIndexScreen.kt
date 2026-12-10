@@ -22,7 +22,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -30,7 +31,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
@@ -44,6 +44,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -69,7 +71,13 @@ import com.example.util.ArabicTextUtils
 fun SearchAndIndexScreen(
     viewModel: QuranViewModel,
     initialTab: Int = 0,
-    onSelectSurahAyah: (surahNumber: Int, ayahNumber: Int?) -> Unit
+    onSelectSurahAyah: (surahNumber: Int, ayahNumber: Int?) -> Unit,
+    onOpenReadingLog: () -> Unit = {},
+    onOpenBookmarks: () -> Unit = {},
+    onOpenHifzQuiz: () -> Unit = {},
+    onOpenKhatmah: () -> Unit = {},
+    onOpenOfflineLibrary: () -> Unit = {},
+    onOpenSettings: () -> Unit = {}
 ) {
     val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
     val searchResults by viewModel.searchResults.collectAsStateWithLifecycle()
@@ -77,6 +85,26 @@ fun SearchAndIndexScreen(
 
     var selectedTab by remember(initialTab) { mutableIntStateOf(initialTab) }
     var pageInput by remember { mutableStateOf("") }
+    var showIndexMenu by remember { mutableStateOf(false) }
+    val searchFocusRequester = remember { FocusRequester() }
+
+    if (showIndexMenu) {
+        IndexOptionsMenuDialog(
+            viewModel = viewModel,
+            onDismiss = { showIndexMenu = false },
+            onOpenMushafPosition = { surah, ayah -> onSelectSurahAyah(surah, ayah) },
+            onOpenReadingLog = onOpenReadingLog,
+            onOpenBookmarks = onOpenBookmarks,
+            onFocusSearch = {
+                selectedTab = 0
+                searchFocusRequester.requestFocus()
+            },
+            onOpenHifzQuiz = onOpenHifzQuiz,
+            onOpenKhatmah = onOpenKhatmah,
+            onOpenOfflineLibrary = onOpenOfflineLibrary,
+            onOpenSettings = onOpenSettings
+        )
+    }
 
     Box(
         modifier = Modifier.fillMaxSize(),
@@ -87,16 +115,49 @@ fun SearchAndIndexScreen(
                 .fillMaxSize()
                 .widthIn(max = 620.dp)
         ) {
-            // Header
-            Text(
-                text = "الفهرس والبحث الذكي",
-                fontFamily = CalligraphyFontFamily,
-                fontSize = 26.sp,
-                color = SoftGold,
+            // Top Header with title on right and vertical 3-dots menu + history icon on top-left (in RTL)
+            Row(
                 modifier = Modifier
-                    .align(Alignment.CenterHorizontally)
-                    .padding(top = 12.dp, bottom = 8.dp)
-            )
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = "الفهرس والبحث الذكي",
+                    fontFamily = CalligraphyFontFamily,
+                    fontSize = 24.sp,
+                    color = SoftGold,
+                    modifier = Modifier.padding(start = 8.dp)
+                )
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(
+                        onClick = onOpenReadingLog,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("index_reading_log_quick_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.History,
+                            contentDescription = "سجل القراءة",
+                            tint = SoftGold
+                        )
+                    }
+                    IconButton(
+                        onClick = { showIndexMenu = true },
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("index_overflow_menu_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.MoreVert,
+                            contentDescription = "قائمة الفهرس والأدوات",
+                            tint = SoftGold
+                        )
+                    }
+                }
+            }
 
             // Search bar
             OutlinedTextField(
@@ -119,6 +180,7 @@ fun SearchAndIndexScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp)
+                    .focusRequester(searchFocusRequester)
                     .testTag("quran_search_input")
             )
 
