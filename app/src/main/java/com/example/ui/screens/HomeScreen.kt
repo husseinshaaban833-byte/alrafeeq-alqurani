@@ -5,6 +5,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -13,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -23,7 +26,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Mosque
 import androidx.compose.material.icons.filled.NotificationsNone
 import androidx.compose.material.icons.filled.OfflinePin
@@ -35,6 +40,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -78,6 +84,7 @@ private val MOOD_PROMPTS = listOf(
     "طلب هداية" to "آيات عن الثبات والهداية وصلاح القلب"
 )
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun HomeScreen(
     viewModel: QuranViewModel,
@@ -88,12 +95,16 @@ fun HomeScreen(
     onOpenKhatmah: () -> Unit,
     onOpenSemanticMood: (query: String) -> Unit,
     onOpenSettings: () -> Unit,
-    onOpenOfflineLibrary: () -> Unit = {}
+    onOpenOfflineLibrary: () -> Unit = {},
+    onOpenReadingLog: () -> Unit = {},
+    onOpenWirdBookmarks: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val progressState by viewModel.readingProgressState.collectAsStateWithLifecycle()
     val prayerTimes by viewModel.prayerTimes.collectAsStateWithLifecycle()
     val offlineCachedCount by viewModel.offlineCachedSurahCount.collectAsStateWithLifecycle()
+    val activeWird by viewModel.activeWirdBookmark.collectAsStateWithLifecycle()
+    val sessions by viewModel.readingSessions.collectAsStateWithLifecycle()
     val dailyVerse = viewModel.dailyVerse
 
     val progress: ReadingProgress? = (progressState as? CloudUiState.Success)?.data
@@ -194,27 +205,73 @@ fun HomeScreen(
                                 color = WarmIvoryText.copy(alpha = 0.85f)
                             )
                             Text(
-                                text = "سلسلة الالتزام: ${ArabicTextUtils.toArabicDigits(streakDays)} أيام • صفحات اليوم: ${ArabicTextUtils.toArabicDigits(pagesToday)}",
+                                text = "سلسلة الالتزام: ${ArabicTextUtils.toArabicDigits(streakDays)} أيام • صفحات اليوم: ${ArabicTextUtils.toArabicDigits(pagesToday)} • جلسات: ${ArabicTextUtils.toArabicDigits(sessions.size)}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MutedSandText
                             )
+                            activeWird?.let { wird ->
+                                Surface(
+                                    modifier = Modifier
+                                        .clickable {
+                                            onOpenMushaf(wird.surahNumber.toInt(), wird.ayahNumber.toInt())
+                                        }
+                                        .testTag("home_wird_bookmark_chip"),
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = ObsidianSurface.copy(alpha = 0.72f),
+                                    border = BorderStroke(0.7.dp, AntiqueGold.copy(alpha = 0.5f))
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        Icon(Icons.Filled.Bookmark, contentDescription = null, tint = SoftGold, modifier = Modifier.size(14.dp))
+                                        Text(
+                                            text = "علامة الورد: ${wird.surahName} (${ArabicTextUtils.toArabicDigits(wird.ayahNumber.toInt())})",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = SoftGold
+                                        )
+                                    }
+                                }
+                            }
                             Spacer(modifier = Modifier.height(6.dp))
-                            Button(
-                                onClick = { onOpenMushaf(lastSurahNum, lastAyahNum) },
-                                modifier = Modifier
-                                    .height(48.dp)
-                                    .testTag("resume_reading_button"),
-                                shape = RoundedCornerShape(14.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = AntiqueGold,
-                                    contentColor = DarkGoldText
-                                )
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Text(
-                                    text = "استئناف التلاوة",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.Bold
-                                )
+                                Button(
+                                    onClick = { onOpenMushaf(lastSurahNum, lastAyahNum) },
+                                    modifier = Modifier
+                                        .height(48.dp)
+                                        .testTag("resume_reading_button"),
+                                    shape = RoundedCornerShape(14.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = AntiqueGold,
+                                        contentColor = DarkGoldText
+                                    )
+                                ) {
+                                    Text(
+                                        text = "استئناف التلاوة",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                                OutlinedButton(
+                                    onClick = onOpenReadingLog,
+                                    modifier = Modifier
+                                        .height(48.dp)
+                                        .testTag("home_reading_log_btn"),
+                                    shape = RoundedCornerShape(14.dp),
+                                    border = BorderStroke(1.dp, AntiqueGold.copy(alpha = 0.65f))
+                                ) {
+                                    Icon(Icons.Filled.History, contentDescription = null, tint = SoftGold, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(
+                                        text = "سجل القراءة",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = SoftGold
+                                    )
+                                }
                             }
                         }
 

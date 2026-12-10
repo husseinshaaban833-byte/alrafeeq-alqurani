@@ -59,3 +59,23 @@ data class CachedAyahEntity(
     val translationEn: String,
     val wordMeaning: String = ""
 )
+
+@Entity(tableName = "reading_sessions")
+data class ReadingSessionEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val startedAtMillis: Long,
+    val endedAtMillis: Long,
+    val durationSeconds: Long,
+    val startSurahNumber: Int,
+    val startSurahName: String,
+    val startAyahNumber: Int,
+    val startJuzNumber: Int,
+    val startPageNumber: Int,
+    val startAyahText: String,
+    val endSurahNumber: Int,
+    val endSurahName: String,
+    val endAyahNumber: Int,
+    val endJuzNumber: Int,
+    val endPageNumber: Int,
+    val endAyahText: String
+)

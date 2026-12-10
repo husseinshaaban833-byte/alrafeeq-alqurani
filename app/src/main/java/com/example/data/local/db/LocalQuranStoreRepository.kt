@@ -5,6 +5,7 @@ import com.example.data.model.AyahNote
 import com.example.data.model.BookmarkType
 import com.example.data.model.FavoriteAyah
 import com.example.data.model.ReadingProgress
+import com.example.data.model.ReadingSession
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -231,4 +232,59 @@ class LocalQuranStoreRepository(
             }
         )
     }
+
+    fun observeReadingSessions(): Flow<List<ReadingSession>> =
+        dao.observeReadingSessions().map { rows -> rows.map { it.toDomain() } }
+
+    suspend fun getReadingSessionsSnapshot(): List<ReadingSession> =
+        dao.getReadingSessionsOnce().map { it.toDomain() }
+
+    suspend fun saveReadingSession(session: ReadingSession): Long =
+        dao.insertReadingSession(
+            ReadingSessionEntity(
+                id = session.id,
+                startedAtMillis = session.startedAtMillis,
+                endedAtMillis = session.endedAtMillis,
+                durationSeconds = session.durationSeconds.coerceAtLeast(1L),
+                startSurahNumber = session.startSurahNumber,
+                startSurahName = session.startSurahName,
+                startAyahNumber = session.startAyahNumber,
+                startJuzNumber = session.startJuzNumber,
+                startPageNumber = session.startPageNumber,
+                startAyahText = session.startAyahText,
+                endSurahNumber = session.endSurahNumber,
+                endSurahName = session.endSurahName,
+                endAyahNumber = session.endAyahNumber,
+                endJuzNumber = session.endJuzNumber,
+                endPageNumber = session.endPageNumber,
+                endAyahText = session.endAyahText
+            )
+        )
+
+    suspend fun deleteReadingSession(sessionId: Long) {
+        dao.deleteReadingSessionById(sessionId)
+    }
+
+    suspend fun clearReadingSessions() {
+        dao.clearReadingSessions()
+    }
+
+    private fun ReadingSessionEntity.toDomain(): ReadingSession = ReadingSession(
+        id = id,
+        startedAtMillis = startedAtMillis,
+        endedAtMillis = endedAtMillis,
+        durationSeconds = durationSeconds,
+        startSurahNumber = startSurahNumber,
+        startSurahName = startSurahName,
+        startAyahNumber = startAyahNumber,
+        startJuzNumber = startJuzNumber,
+        startPageNumber = startPageNumber,
+        startAyahText = startAyahText,
+        endSurahNumber = endSurahNumber,
+        endSurahName = endSurahName,
+        endAyahNumber = endAyahNumber,
+        endJuzNumber = endJuzNumber,
+        endPageNumber = endPageNumber,
+        endAyahText = endAyahText
+    )
 }

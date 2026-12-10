@@ -23,6 +23,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.EditNote
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -41,15 +43,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.model.BookmarkType
 import com.example.ui.CloudUiState
 import com.example.ui.QuranViewModel
+import com.example.ui.components.LuxuryHeroGradientCard
 import com.example.ui.theme.AntiqueGold
 import com.example.ui.theme.BorderHairline
 import com.example.ui.theme.CalligraphyFontFamily
+import com.example.ui.theme.DarkGoldText
 import com.example.ui.theme.MutedSandText
 import com.example.ui.theme.ObsidianSurface
 import com.example.ui.theme.ObsidianSurfaceVariant
@@ -63,12 +68,14 @@ import com.example.util.ArabicTextUtils
 @Composable
 fun FavoritesAndNotesScreen(
     viewModel: QuranViewModel,
+    initialTab: Int = 0,
     onOpenSurahAyah: (surahNumber: Int, ayahNumber: Int) -> Unit
 ) {
     val favoritesState by viewModel.favoritesState.collectAsStateWithLifecycle()
     val notesState by viewModel.notesState.collectAsStateWithLifecycle()
+    val activeWird by viewModel.activeWirdBookmark.collectAsStateWithLifecycle()
 
-    var selectedTab by remember { mutableIntStateOf(0) }
+    var selectedTab by remember(initialTab) { mutableIntStateOf(initialTab.coerceIn(0, 2)) }
     var filterType by remember { mutableStateOf<BookmarkType?>(null) }
 
     Box(
@@ -81,7 +88,7 @@ fun FavoritesAndNotesScreen(
                 .widthIn(max = 620.dp)
         ) {
             Text(
-                text = "المفضلة ودفتر التدبر",
+                text = "الإشارات المرجعية والسجل",
                 fontFamily = CalligraphyFontFamily,
                 fontSize = 24.sp,
                 color = SoftGold,
@@ -93,13 +100,78 @@ fun FavoritesAndNotesScreen(
                 containerColor = ObsidianSurface,
                 contentColor = SoftGold
             ) {
-                Tab(selected = selectedTab == 0, onClick = { selectedTab = 0 }, text = { Text("العلامات المرجعية") })
-                Tab(selected = selectedTab == 1, onClick = { selectedTab = 1 }, text = { Text("دفتر الخواطر") })
+                Tab(
+                    selected = selectedTab == 0,
+                    onClick = { selectedTab = 0 },
+                    modifier = Modifier.testTag("tab_bookmarks"),
+                    text = { Text("الإشارات المرجعية") }
+                )
+                Tab(
+                    selected = selectedTab == 1,
+                    onClick = { selectedTab = 1 },
+                    modifier = Modifier.testTag("tab_reading_log"),
+                    text = { Text("سجل القراءة") }
+                )
+                Tab(
+                    selected = selectedTab == 2,
+                    onClick = { selectedTab = 2 },
+                    modifier = Modifier.testTag("tab_notes"),
+                    text = { Text("دفتر الخواطر") }
+                )
             }
 
             if (selectedTab == 0) {
+                activeWird?.let { wird ->
+                    Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                        LuxuryHeroGradientCard {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    Text(
+                                        text = "علامة متابعة الورد اليومي",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = SoftGold
+                                    )
+                                    Text(
+                                        text = "سورة ${wird.surahName} • آية ${ArabicTextUtils.toArabicDigits(wird.ayahNumber.toInt())}",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = WarmIvoryText,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = "صفحة ${ArabicTextUtils.toArabicDigits(wird.pageNumber.toInt())}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MutedSandText
+                                    )
+                                }
+                                Button(
+                                    onClick = {
+                                        onOpenSurahAyah(wird.surahNumber.toInt(), wird.ayahNumber.toInt())
+                                    },
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = AntiqueGold,
+                                        contentColor = DarkGoldText
+                                    ),
+                                    modifier = Modifier
+                                        .height(44.dp)
+                                        .testTag("resume_wird_bookmark_btn")
+                                ) {
+                                    Text("استئناف الورد", fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+                }
                 FlowRow(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     FilterChip(
@@ -202,6 +274,11 @@ fun FavoritesAndNotesScreen(
                         }
                     }
                 }
+            } else if (selectedTab == 1) {
+                ReadingLogContent(
+                    viewModel = viewModel,
+                    onOpenSurahAyah = onOpenSurahAyah
+                )
             } else {
                 when (val st = notesState) {
                     CloudUiState.Loading -> {

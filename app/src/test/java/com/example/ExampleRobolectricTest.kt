@@ -139,4 +139,48 @@ class ExampleRobolectricTest {
       db.close()
     }
   }
+
+  @Test
+  fun `reading sessions persist with start end boundaries and arabic formatters`() = runBlocking {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val db = Room.inMemoryDatabaseBuilder(context, QuranAppDatabase::class.java)
+      .allowMainThreadQueries()
+      .build()
+    try {
+      val repo = LocalQuranStoreRepository(db.quranLocalDao())
+      val startMillis = 1796886720000L
+      val endMillis = startMillis + 131_000L // 2m 11s
+
+      repo.saveReadingSession(
+        com.example.data.model.ReadingSession(
+          startedAtMillis = startMillis,
+          endedAtMillis = endMillis,
+          durationSeconds = 131L,
+          startSurahNumber = 9,
+          startSurahName = "التوبة",
+          startAyahNumber = 84,
+          startJuzNumber = 10,
+          startPageNumber = 200,
+          startAyahText = "وَلَا تُصَلِّ عَلَىٰ أَحَدٍ مِّنْهُم مَّاتَ أَبَدًا",
+          endSurahNumber = 9,
+          endSurahName = "التوبة",
+          endAyahNumber = 93,
+          endJuzNumber = 11,
+          endPageNumber = 202,
+          endAyahText = "إِنَّمَا السَّبِيلُ عَلَى الَّذِينَ يَسْتَأْذِنُونَكَ"
+        )
+      )
+
+      val sessions = repo.getReadingSessionsSnapshot()
+      assertEquals(1, sessions.size)
+      assertEquals("التوبة", sessions.first().startSurahName)
+      assertEquals(84, sessions.first().startAyahNumber)
+      assertEquals(93, sessions.first().endAyahNumber)
+      assertEquals(11, sessions.first().endJuzNumber)
+      assertEquals("00:02:11", com.example.util.PrayerTimesCalculator.formatDurationHms(sessions.first().durationSeconds))
+      assertTrue(com.example.util.PrayerTimesCalculator.formatHijriDateWithDay(endMillis).isNotBlank())
+    } finally {
+      db.close()
+    }
+  }
 }

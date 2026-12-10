@@ -27,6 +27,11 @@ object PrayerTimesCalculator {
         "رمضان", "شوال", "ذو القعدة", "ذو الحجة"
     )
 
+    private val ARABIC_WEEKDAYS = arrayOf(
+        "الأحد", "الإثنين", "الثلاثاء", "الأربعاء",
+        "الخميس", "الجمعة", "السبت"
+    )
+
     fun calculate(city: CityLocation, calendar: Calendar = Calendar.getInstance()): PrayerTimesResult {
         val year = calendar.get(Calendar.YEAR)
         val month = calendar.get(Calendar.MONTH) + 1
@@ -100,9 +105,9 @@ object PrayerTimesCalculator {
         return (earthRadiusKm * c).roundToInt()
     }
 
-    fun formatHijriDate(): String {
+    fun formatHijriDate(timeMillis: Long = System.currentTimeMillis()): String {
         return try {
-            val cal = IslamicCalendar()
+            val cal = IslamicCalendar().apply { this.timeInMillis = timeMillis }
             val d = cal.get(IslamicCalendar.DAY_OF_MONTH)
             val m = cal.get(IslamicCalendar.MONTH).coerceIn(0, 11)
             val y = cal.get(IslamicCalendar.YEAR)
@@ -110,6 +115,49 @@ object PrayerTimesCalculator {
         } catch (_: Exception) {
             ""
         }
+    }
+
+    fun formatHijriDateWithDay(timeMillis: Long): String {
+        return try {
+            val greg = Calendar.getInstance().apply { this.timeInMillis = timeMillis }
+            val dayIdx = (greg.get(Calendar.DAY_OF_WEEK) - Calendar.SUNDAY).coerceIn(0, 6)
+            val hijri = IslamicCalendar().apply { this.timeInMillis = timeMillis }
+            val d = hijri.get(IslamicCalendar.DAY_OF_MONTH)
+            val m = hijri.get(IslamicCalendar.MONTH).coerceIn(0, 11)
+            val y = hijri.get(IslamicCalendar.YEAR)
+            "${ARABIC_WEEKDAYS[dayIdx]} $d ${HIJRI_MONTHS[m]} $y"
+        } catch (_: Exception) {
+            formatGregorianDate(timeMillis)
+        }
+    }
+
+    fun formatGregorianDate(timeMillis: Long): String {
+        val cal = Calendar.getInstance().apply { this.timeInMillis = timeMillis }
+        val y = cal.get(Calendar.YEAR)
+        val m = cal.get(Calendar.MONTH) + 1
+        val d = cal.get(Calendar.DAY_OF_MONTH)
+        return String.format(Locale.US, "%04d/%d/%d", y, m, d)
+    }
+
+    fun formatTimeArabic(timeMillis: Long): String {
+        val cal = Calendar.getInstance().apply { this.timeInMillis = timeMillis }
+        val hour24 = cal.get(Calendar.HOUR_OF_DAY)
+        val minute = cal.get(Calendar.MINUTE)
+        val suffix = if (hour24 < 12) "ص" else "م"
+        val hour12 = when {
+            hour24 == 0 -> 12
+            hour24 > 12 -> hour24 - 12
+            else -> hour24
+        }
+        return String.format(Locale.US, "%d:%02d %s", hour12, minute, suffix)
+    }
+
+    fun formatDurationHms(durationSeconds: Long): String {
+        val safe = durationSeconds.coerceAtLeast(0L)
+        val hours = safe / 3600L
+        val minutes = (safe % 3600L) / 60L
+        val seconds = safe % 60L
+        return String.format(Locale.US, "%02d:%02d:%02d", hours, minutes, seconds)
     }
 
     private fun toEntry(name: String, hoursDecimal: Double): PrayerTimeEntry {

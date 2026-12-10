@@ -23,6 +23,8 @@ import com.example.data.model.PrayerTimesResult
 import com.example.data.model.ReaderTheme
 import com.example.data.model.ReadingDisplayMode
 import com.example.data.model.ReadingProgress
+import com.example.data.model.ReadingSession
+import com.example.data.model.ActiveReadingSession
 import com.example.data.model.Reciter
 import com.example.data.model.RepeatMode
 import com.example.data.model.SearchResultItem
@@ -37,6 +39,7 @@ import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -47,7 +50,9 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 
 sealed interface CloudUiState<out T> {
     data object Loading : CloudUiState<Nothing>
@@ -220,6 +225,24 @@ class QuranViewModel(
     private val _prayerTimes = MutableStateFlow(PrayerTimesCalculator.calculate(QuranCatalog.cities.first()))
     val prayerTimes: StateFlow<PrayerTimesResult> = _prayerTimes.asStateFlow()
 
+    val readingSessions: StateFlow<List<ReadingSession>> = localStore.observeReadingSessions()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val dailyWirdBookmarks: StateFlow<List<FavoriteAyah>> = favoritesState
+        .map { state ->
+            (state as? CloudUiState.Success)?.data
+                ?.filter { it.typeEnum() == BookmarkType.WIRD }
+                .orEmpty()
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val activeWirdBookmark: StateFlow<FavoriteAyah?> = dailyWirdBookmarks
+        .map { it.firstOrNull() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), null)
+
+    private val _activeReadingSession = MutableStateFlow<ActiveReadingSession?>(null)
+    val activeReadingSession: StateFlow<ActiveReadingSession?> = _activeReadingSession.asStateFlow()
+
     private val _uiMessage = MutableStateFlow<String?>(null)
     val uiMessage: StateFlow<String?> = _uiMessage.asStateFlow()
 
@@ -230,6 +253,7 @@ class QuranViewModel(
     private var semanticJob: Job? = null
     private var quizJob: Job? = null
     private var offlineDownloadJob: Job? = null
+    private var sessionTickerJob: Job? = null
 
     init {
         viewModelScope.launch {
@@ -509,6 +533,179 @@ class QuranViewModel(
         }
     }
 
+    fun startReadingSession(initialAyah: Ayah) {
+        val current = _activeReadingSession.value
+        if (current != null) {
+            _activeReadingSession.value = current.copy(lastAyah = initialAyah)
+            return
+        }
+        val startedAt = System.currentTimeMillis()
+        _activeReadingSession.value = ActiveReadingSession(
+            startedAtMillis = startedAt,
+            startAyah = initialAyah,
+            lastAyah = initialAyah,
+            elapsedSeconds = 0L
+        )
+        sessionTickerJob?.cancel()
+        sessionTickerJob = viewModelScope.launch {
+            while (isActive) {
+                delay(1000L)
+                val active = _activeReadingSession.value ?: break
+                val elapsed = ((System.currentTimeMillis() - active.startedAtMillis) / 1000L).coerceAtLeast(0L)
+                _activeReadingSession.value = active.copy(elapsedSeconds = elapsed)
+            }
+        }
+    }
+
+    fun updateReadingSessionAyah(ayah: Ayah) {
+        val current = _activeReadingSession.value
+        if (current == null) {
+            startReadingSession(ayah)
+        } else {
+            _activeReadingSession.value = current.copy(lastAyah = ayah)
+        }
+    }
+
+    fun saveActiveReadingSession(
+        minDurationSeconds: Long = 1L,
+        showToast: Boolean = true,
+        restartAfter: Boolean = false
+    ) {
+        val active = _activeReadingSession.value ?: return
+        sessionTickerJob?.cancel()
+        sessionTickerJob = null
+        _activeReadingSession.value = null
+
+        val endedAt = System.currentTimeMillis()
+        val durationSec = ((endedAt - active.startedAtMillis) / 1000L).coerceAtLeast(1L)
+
+        if (durationSec >= minDurationSeconds) {
+            viewModelScope.launch {
+                val startJuz = if (active.startAyah.juz > 0) {
+                    active.startAyah.juz
+                } else {
+                    QuranCatalog.getSurah(active.startAyah.surahNumber).juzNumber
+                }
+                val endJuz = if (active.lastAyah.juz > 0) {
+                    active.lastAyah.juz
+                } else {
+                    QuranCatalog.getSurah(active.lastAyah.surahNumber).juzNumber
+                }
+                localStore.saveReadingSession(
+                    ReadingSession(
+                        startedAtMillis = active.startedAtMillis,
+                        endedAtMillis = endedAt,
+                        durationSeconds = durationSec,
+                        startSurahNumber = active.startAyah.surahNumber,
+                        startSurahName = active.startAyah.surahName,
+                        startAyahNumber = active.startAyah.numberInSurah,
+                        startJuzNumber = startJuz,
+                        startPageNumber = active.startAyah.page,
+                        startAyahText = active.startAyah.textUthmani,
+                        endSurahNumber = active.lastAyah.surahNumber,
+                        endSurahName = active.lastAyah.surahName,
+                        endAyahNumber = active.lastAyah.numberInSurah,
+                        endJuzNumber = endJuz,
+                        endPageNumber = active.lastAyah.page,
+                        endAyahText = active.lastAyah.textUthmani
+                    )
+                )
+
+                val pagesDelta = (abs(active.lastAyah.page - active.startAyah.page) + 1).coerceAtLeast(1)
+                val currentProgress = (readingProgressState.value as? CloudUiState.Success)?.data
+                val targetDays = (currentProgress?.khatmahTargetDays ?: 30L).toInt()
+                val prevTotal = (currentProgress?.totalPagesRead ?: 0L).toInt()
+                val prevToday = (currentProgress?.pagesReadToday ?: 0L).toInt()
+                val streak = (currentProgress?.streakCount ?: 1L).toInt().coerceAtLeast(1)
+
+                localStore.updateReadingProgress(
+                    surahNumber = active.lastAyah.surahNumber,
+                    surahName = active.lastAyah.surahName,
+                    ayahNumber = active.lastAyah.numberInSurah,
+                    pageNumber = active.lastAyah.page,
+                    khatmahTargetDays = targetDays,
+                    pagesReadToday = (prevToday + pagesDelta).coerceAtMost(604),
+                    totalPagesRead = prevTotal + pagesDelta,
+                    streakCount = streak
+                )
+                if (_authUser.value != null) {
+                    cloudSync?.updateReadingProgress(
+                        surahNumber = active.lastAyah.surahNumber,
+                        surahName = active.lastAyah.surahName,
+                        ayahNumber = active.lastAyah.numberInSurah,
+                        pageNumber = active.lastAyah.page,
+                        khatmahTargetDays = targetDays,
+                        pagesReadToday = (prevToday + pagesDelta).coerceAtMost(604),
+                        totalPagesRead = prevTotal + pagesDelta,
+                        streakCount = streak
+                    )
+                }
+
+                if (showToast) {
+                    _uiMessage.value = "تم حفظ جلسة القراءة في السجل (${PrayerTimesCalculator.formatDurationHms(durationSec)})"
+                }
+            }
+        }
+
+        if (restartAfter) {
+            startReadingSession(active.lastAyah)
+        }
+    }
+
+    fun markDailyWirdBookmark(ayah: Ayah) {
+        viewModelScope.launch {
+            localStore.saveFavorite(
+                surahNumber = ayah.surahNumber,
+                surahName = ayah.surahName,
+                ayahNumber = ayah.numberInSurah,
+                pageNumber = ayah.page,
+                ayahText = ayah.textUthmani,
+                bookmarkType = BookmarkType.WIRD
+            )
+            if (_authUser.value != null) {
+                cloudSync?.saveFavorite(
+                    surahNumber = ayah.surahNumber,
+                    surahName = ayah.surahName,
+                    ayahNumber = ayah.numberInSurah,
+                    pageNumber = ayah.page,
+                    ayahText = ayah.textUthmani,
+                    bookmarkType = BookmarkType.WIRD
+                )
+            }
+
+            val currentProgress = (readingProgressState.value as? CloudUiState.Success)?.data
+            val targetDays = (currentProgress?.khatmahTargetDays ?: 30L).toInt()
+            val prevTotal = (currentProgress?.totalPagesRead ?: 0L).toInt()
+            val prevToday = (currentProgress?.pagesReadToday ?: 0L).toInt()
+            val streak = (currentProgress?.streakCount ?: 1L).toInt().coerceAtLeast(1)
+            localStore.updateReadingProgress(
+                surahNumber = ayah.surahNumber,
+                surahName = ayah.surahName,
+                ayahNumber = ayah.numberInSurah,
+                pageNumber = ayah.page,
+                khatmahTargetDays = targetDays,
+                pagesReadToday = prevToday.coerceAtLeast(1),
+                totalPagesRead = prevTotal.coerceAtLeast(1),
+                streakCount = streak
+            )
+            _uiMessage.value = "تم تعيين علامة الورد اليومي: سورة ${ayah.surahName} - آية ${ayah.numberInSurah}"
+        }
+    }
+
+    fun deleteReadingSession(sessionId: Long) {
+        viewModelScope.launch {
+            localStore.deleteReadingSession(sessionId)
+            _uiMessage.value = "تم حذف جلسة القراءة"
+        }
+    }
+
+    fun clearReadingSessions() {
+        viewModelScope.launch {
+            localStore.clearReadingSessions()
+            _uiMessage.value = "تم مسح سجل القراءة"
+        }
+    }
+
     fun saveAyahNote(ayah: Ayah, noteText: String, tag: String) {
         viewModelScope.launch {
             val trimmed = noteText.trim()
@@ -696,6 +893,7 @@ class QuranViewModel(
 
     override fun onCleared() {
         super.onCleared()
+        sessionTickerJob?.cancel()
         audioPlayer.release()
     }
 }

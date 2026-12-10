@@ -41,6 +41,7 @@ import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.AlertDialog
@@ -84,6 +85,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -94,6 +96,7 @@ import com.example.data.model.Ayah
 import com.example.data.model.BookmarkType
 import com.example.data.model.ReaderTheme
 import com.example.data.model.ReadingDisplayMode
+import com.example.ui.CloudUiState
 import com.example.ui.QuranViewModel
 import com.example.ui.components.AyahRosetteBadge
 import com.example.ui.components.SurahHeaderCartouche
@@ -106,6 +109,7 @@ import com.example.ui.theme.SoftGold
 import com.example.ui.theme.TafsirFontFamily
 import com.example.ui.theme.toPalette
 import com.example.util.ArabicTextUtils
+import com.example.util.PrayerTimesCalculator
 import com.example.util.ShareCardHelper
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -130,12 +134,26 @@ fun MushafScreen(
     val keepScreenOn by viewModel.keepScreenOn.collectAsStateWithLifecycle()
     val zenMode by viewModel.zenMode.collectAsStateWithLifecycle()
     val tadabburState by viewModel.tadabburState.collectAsStateWithLifecycle()
+    val activeSession by viewModel.activeReadingSession.collectAsStateWithLifecycle()
+    val activeWird by viewModel.activeWirdBookmark.collectAsStateWithLifecycle()
+    val favoritesState by viewModel.favoritesState.collectAsStateWithLifecycle()
+
+    val bookmarkedTypesByAyah = remember(favoritesState) {
+        val list = (favoritesState as? CloudUiState.Success)?.data.orEmpty()
+        list.associate { "${it.surahNumber}_${it.ayahNumber}" to it.typeEnum() }
+    }
 
     val palette = readerTheme.toPalette()
 
     DisposableEffect(keepScreenOn) {
         view.keepScreenOn = keepScreenOn
         onDispose { view.keepScreenOn = false }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            viewModel.saveActiveReadingSession(minDurationSeconds = 5L, showToast = false)
+        }
     }
 
     var selectedAyah by remember { mutableStateOf<Ayah?>(null) }
@@ -145,11 +163,31 @@ fun MushafScreen(
 
     LaunchedEffect(surahDetail?.info?.number, targetAyah) {
         val ayahs = surahDetail?.ayahs.orEmpty()
+        if (ayahs.isNotEmpty()) {
+            val anchor = targetAyah?.let { t -> ayahs.firstOrNull { it.numberInSurah == t } } ?: ayahs.first()
+            viewModel.startReadingSession(anchor)
+        }
         if (targetAyah != null && ayahs.isNotEmpty()) {
             val idx = ayahs.indexOfFirst { it.numberInSurah == targetAyah }
             if (idx >= 0) {
                 listState.animateScrollToItem(idx + 1)
             }
+        }
+    }
+
+    LaunchedEffect(listState.firstVisibleItemIndex, surahDetail?.ayahs, displayMode) {
+        val ayahs = surahDetail?.ayahs.orEmpty()
+        if (ayahs.isEmpty()) return@LaunchedEffect
+        val itemIdx = listState.firstVisibleItemIndex
+        val currentAyah = if (displayMode == ReadingDisplayMode.FLOW_LIST) {
+            ayahs.getOrNull((itemIdx - 1).coerceIn(0, ayahs.lastIndex))
+        } else {
+            val pageList = ayahs.groupBy { it.page }.toSortedMap().values.toList()
+            val pageIdx = (itemIdx - 1).coerceIn(0, (pageList.size - 1).coerceAtLeast(0))
+            pageList.getOrNull(pageIdx)?.lastOrNull()
+        }
+        if (currentAyah != null) {
+            viewModel.updateReadingSessionAyah(currentAyah)
         }
     }
 
@@ -267,6 +305,101 @@ fun MushafScreen(
                                     imageVector = Icons.Filled.CenterFocusStrong,
                                     contentDescription = "وضع التركيز الكامل",
                                     tint = palette.textSecondary
+                                )
+                            }
+                        }
+                    }
+
+                    // Daily Wird Bookmark & Live Reading Session Strip
+                    HorizontalDivider(color = palette.border.copy(alpha = 0.5f))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Timer,
+                                contentDescription = null,
+                                tint = palette.accent,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = PrayerTimesCalculator.formatDurationHms(activeSession?.elapsedSeconds ?: 0L),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = palette.textPrimary,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Surface(
+                                modifier = Modifier
+                                    .clickable {
+                                        viewModel.saveActiveReadingSession(
+                                            minDurationSeconds = 1L,
+                                            showToast = true,
+                                            restartAfter = true
+                                        )
+                                    }
+                                    .testTag("mushaf_save_session_btn"),
+                                shape = RoundedCornerShape(10.dp),
+                                color = palette.accent.copy(alpha = 0.16f),
+                                border = BorderStroke(0.7.dp, palette.accent.copy(alpha = 0.5f))
+                            ) {
+                                Text(
+                                    text = "حفظ الجلسة",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = palette.accent,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+
+                        val wirdLabel = activeWird?.let {
+                            "الورد: ${it.surahName} (${ArabicTextUtils.toArabicDigits(it.ayahNumber.toInt())})"
+                        } ?: "تعيين علامة الورد"
+                        Surface(
+                            modifier = Modifier
+                                .clickable {
+                                    val currentWird = activeWird
+                                    if (currentWird != null) {
+                                        viewModel.loadSurah(
+                                            currentWird.surahNumber.toInt(),
+                                            currentWird.ayahNumber.toInt()
+                                        )
+                                    } else {
+                                        val anchor = activeSession?.lastAyah ?: surahDetail?.ayahs?.firstOrNull()
+                                        if (anchor != null) {
+                                            viewModel.markDailyWirdBookmark(anchor)
+                                        }
+                                    }
+                                }
+                                .testTag("mushaf_wird_pill"),
+                            shape = RoundedCornerShape(10.dp),
+                            color = palette.background.copy(alpha = 0.55f),
+                            border = BorderStroke(0.7.dp, palette.border)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Bookmark,
+                                    contentDescription = "علامة الورد اليومي",
+                                    tint = palette.accent,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = wirdLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = palette.textPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
@@ -504,11 +637,15 @@ fun MushafScreen(
                                     audioState.surahNumber == ayah.surahNumber &&
                                     audioState.currentAyahNumber == ayah.numberInSurah
                                 val isFocused = targetAyah == ayah.numberInSurah
+                                val bookmarkType = bookmarkedTypesByAyah["${ayah.surahNumber}_${ayah.numberInSurah}"]
 
                                 Surface(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clickable { selectedAyah = ayah },
+                                        .clickable {
+                                            viewModel.updateReadingSessionAyah(ayah)
+                                            selectedAyah = ayah
+                                        },
                                     shape = RoundedCornerShape(16.dp),
                                     color = if (isPlayingThis || isFocused) palette.highlightAyahBg else palette.surface,
                                     border = BorderStroke(
@@ -525,11 +662,41 @@ fun MushafScreen(
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.SpaceBetween
                                         ) {
-                                            AyahRosetteBadge(
-                                                number = ayah.numberInSurah,
-                                                accentColor = palette.accent,
-                                                textColor = palette.textPrimary
-                                            )
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                AyahRosetteBadge(
+                                                    number = ayah.numberInSurah,
+                                                    accentColor = palette.accent,
+                                                    textColor = palette.textPrimary
+                                                )
+                                                bookmarkType?.let { bType ->
+                                                    Surface(
+                                                        shape = RoundedCornerShape(8.dp),
+                                                        color = palette.accent.copy(alpha = 0.18f),
+                                                        border = BorderStroke(0.6.dp, palette.accent.copy(alpha = 0.55f))
+                                                    ) {
+                                                        Row(
+                                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                                            verticalAlignment = Alignment.CenterVertically,
+                                                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                                        ) {
+                                                            Icon(
+                                                                imageVector = Icons.Filled.Bookmark,
+                                                                contentDescription = bType.arabicLabel,
+                                                                tint = palette.accent,
+                                                                modifier = Modifier.size(12.dp)
+                                                            )
+                                                            Text(
+                                                                text = bType.arabicLabel,
+                                                                style = MaterialTheme.typography.labelSmall,
+                                                                color = palette.accent
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            }
                                             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                                 Text(
                                                     text = "ص ${ArabicTextUtils.toArabicDigits(ayah.page)}",
@@ -845,12 +1012,14 @@ private fun AyahDetailBottomSheet(
                     Text("تكرار 5×")
                 }
                 OutlinedButton(
-                    onClick = { viewModel.saveReadingPosition(ayah) },
-                    modifier = Modifier.height(44.dp)
+                    onClick = { viewModel.markDailyWirdBookmark(ayah) },
+                    modifier = Modifier
+                        .height(44.dp)
+                        .testTag("sheet_mark_wird_btn")
                 ) {
                     Icon(Icons.Filled.Bookmark, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("موضع القراءة")
+                    Text("علامة الورد اليومي")
                 }
                 OutlinedButton(
                     onClick = onShareCard,

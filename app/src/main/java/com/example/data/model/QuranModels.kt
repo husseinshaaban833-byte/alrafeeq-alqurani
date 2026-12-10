@@ -165,3 +165,31 @@ data class SearchResultItem(
     val ayahText: String,
     val tafsirSnippet: String
 )
+
+@Immutable
+data class ReadingSession(
+    val id: Long = 0,
+    val startedAtMillis: Long,
+    val endedAtMillis: Long,
+    val durationSeconds: Long,
+    val startSurahNumber: Int,
+    val startSurahName: String,
+    val startAyahNumber: Int,
+    val startJuzNumber: Int,
+    val startPageNumber: Int,
+    val startAyahText: String,
+    val endSurahNumber: Int,
+    val endSurahName: String,
+    val endAyahNumber: Int,
+    val endJuzNumber: Int,
+    val endPageNumber: Int,
+    val endAyahText: String
+)
+
+@Immutable
+data class ActiveReadingSession(
+    val startedAtMillis: Long,
+    val startAyah: Ayah,
+    val lastAyah: Ayah,
+    val elapsedSeconds: Long = 0L
+)

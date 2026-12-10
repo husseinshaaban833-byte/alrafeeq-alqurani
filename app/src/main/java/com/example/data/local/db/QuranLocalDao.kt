@@ -66,4 +66,20 @@ interface QuranLocalDao {
 
     @Query("DELETE FROM cached_ayahs")
     suspend fun clearCachedAyahs()
+
+    // Reading Log Sessions
+    @Query("SELECT * FROM reading_sessions ORDER BY endedAtMillis DESC")
+    fun observeReadingSessions(): Flow<List<ReadingSessionEntity>>
+
+    @Query("SELECT * FROM reading_sessions ORDER BY endedAtMillis DESC")
+    suspend fun getReadingSessionsOnce(): List<ReadingSessionEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertReadingSession(session: ReadingSessionEntity): Long
+
+    @Query("DELETE FROM reading_sessions WHERE id = :sessionId")
+    suspend fun deleteReadingSessionById(sessionId: Long)
+
+    @Query("DELETE FROM reading_sessions")
+    suspend fun clearReadingSessions()
 }

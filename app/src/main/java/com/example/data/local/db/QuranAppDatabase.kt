@@ -4,15 +4,18 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [
         LocalReadingProgressEntity::class,
         LocalFavoriteEntity::class,
         LocalNoteEntity::class,
-        CachedAyahEntity::class
+        CachedAyahEntity::class,
+        ReadingSessionEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class QuranAppDatabase : RoomDatabase() {
@@ -22,6 +25,33 @@ abstract class QuranAppDatabase : RoomDatabase() {
         @Volatile
         private var INSTANCE: QuranAppDatabase? = null
 
+        private val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS reading_sessions (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        startedAtMillis INTEGER NOT NULL,
+                        endedAtMillis INTEGER NOT NULL,
+                        durationSeconds INTEGER NOT NULL,
+                        startSurahNumber INTEGER NOT NULL,
+                        startSurahName TEXT NOT NULL,
+                        startAyahNumber INTEGER NOT NULL,
+                        startJuzNumber INTEGER NOT NULL,
+                        startPageNumber INTEGER NOT NULL,
+                        startAyahText TEXT NOT NULL,
+                        endSurahNumber INTEGER NOT NULL,
+                        endSurahName TEXT NOT NULL,
+                        endAyahNumber INTEGER NOT NULL,
+                        endJuzNumber INTEGER NOT NULL,
+                        endPageNumber INTEGER NOT NULL,
+                        endAyahText TEXT NOT NULL
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getInstance(context: Context): QuranAppDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -29,6 +59,7 @@ abstract class QuranAppDatabase : RoomDatabase() {
                     QuranAppDatabase::class.java,
                     "quran_companion_offline.db"
                 )
+                    .addMigrations(MIGRATION_1_2)
                     .fallbackToDestructiveMigration(dropAllTables = true)
                     .build()
                     .also { INSTANCE = it }

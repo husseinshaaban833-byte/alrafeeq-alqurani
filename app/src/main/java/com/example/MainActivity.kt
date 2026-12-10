@@ -176,6 +176,7 @@ private fun QuranCompanionScaffold(
 ) {
     var activeTab by remember { mutableStateOf(MainTab.HOME) }
     var searchInitialTab by remember { mutableIntStateOf(0) }
+    var favoritesInitialTab by remember { mutableIntStateOf(0) }
     var toolsInitialSection by remember { mutableStateOf(ToolSection.HUB) }
     var showFullAudioPlayer by remember { mutableStateOf(false) }
 
@@ -237,6 +238,7 @@ private fun QuranCompanionScaffold(
                                 onClick = {
                                     if (tab == MainTab.MORE) toolsInitialSection = ToolSection.HUB
                                     if (tab == MainTab.SEARCH) searchInitialTab = 0
+                                    if (tab == MainTab.FAVORITES) favoritesInitialTab = 0
                                     activeTab = tab
                                 },
                                 icon = {
@@ -274,6 +276,7 @@ private fun QuranCompanionScaffold(
                             onClick = {
                                 if (tab == MainTab.MORE) toolsInitialSection = ToolSection.HUB
                                 if (tab == MainTab.SEARCH) searchInitialTab = 0
+                                if (tab == MainTab.FAVORITES) favoritesInitialTab = 0
                                 activeTab = tab
                             },
                             icon = {
@@ -332,6 +335,14 @@ private fun QuranCompanionScaffold(
                         onOpenOfflineLibrary = {
                             toolsInitialSection = ToolSection.OFFLINE_LIBRARY
                             activeTab = MainTab.MORE
+                        },
+                        onOpenReadingLog = {
+                            favoritesInitialTab = 1
+                            activeTab = MainTab.FAVORITES
+                        },
+                        onOpenWirdBookmarks = {
+                            favoritesInitialTab = 0
+                            activeTab = MainTab.FAVORITES
                         }
                     )
 
@@ -357,6 +368,7 @@ private fun QuranCompanionScaffold(
 
                     MainTab.FAVORITES -> FavoritesAndNotesScreen(
                         viewModel = viewModel,
+                        initialTab = favoritesInitialTab,
                         onOpenSurahAyah = { surah, ayah ->
                             viewModel.loadSurah(surah, ayah)
                             activeTab = MainTab.MUSHAF
@@ -366,6 +378,10 @@ private fun QuranCompanionScaffold(
                     MainTab.MORE -> ToolsHubScreen(
                         viewModel = viewModel,
                         initialSection = toolsInitialSection,
+                        onOpenSurahAyah = { surah, ayah ->
+                            viewModel.loadSurah(surah, ayah)
+                            activeTab = MainTab.MUSHAF
+                        },
                         onSignedOut = onAuthChanged
                     )
                 }

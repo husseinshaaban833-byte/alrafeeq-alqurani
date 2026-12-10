@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.DownloadForOffline
 import androidx.compose.material.icons.filled.Fingerprint
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Mosque
 import androidx.compose.material.icons.filled.OfflinePin
 import androidx.compose.material.icons.filled.Psychology
@@ -102,6 +103,7 @@ enum class ToolSection(val title: String) {
     TASBIH("السبحة الإلكترونية"),
     ADHKAR("حصن المسلم والأذكار"),
     KHATMAH("الختمة الذكية والإحصائيات"),
+    READING_LOG("سجل القراءة والورد"),
     HIFZ_QUIZ("اختبارات الحفظ الذكية"),
     OFFLINE_LIBRARY("مكتبة الأوفلاين والتحميل"),
     SOURCES_SETTINGS("المصادر والحساب")
@@ -111,6 +113,7 @@ enum class ToolSection(val title: String) {
 fun ToolsHubScreen(
     viewModel: QuranViewModel,
     initialSection: ToolSection = ToolSection.HUB,
+    onOpenSurahAyah: (surahNumber: Int, ayahNumber: Int) -> Unit = { _, _ -> },
     onSignedOut: () -> Unit
 ) {
     var activeSection by remember(initialSection) { mutableStateOf(initialSection) }
@@ -218,6 +221,16 @@ fun ToolsHubScreen(
                         )
                     }
                     item {
+                        val sessionCount by viewModel.readingSessions.collectAsStateWithLifecycle()
+                        ToolTileCard(
+                            icon = Icons.Filled.History,
+                            title = "سجل القراءة والورد اليومي",
+                            subtitle = "تاريخ ومدة كل جلسة مع آية البداية والنهاية (${ArabicTextUtils.toArabicDigits(sessionCount.size)} جلسات)",
+                            testTag = "tool_reading_log_card",
+                            onClick = { activeSection = ToolSection.READING_LOG }
+                        )
+                    }
+                    item {
                         ToolTileCard(
                             icon = Icons.Filled.Psychology,
                             title = "اختبارات الحفظ التفاعلية (AI)",
@@ -261,6 +274,17 @@ fun ToolsHubScreen(
 
                 ToolSection.KHATMAH -> {
                     item { KhatmahSection(viewModel) }
+                }
+
+                ToolSection.READING_LOG -> {
+                    item {
+                        Box(modifier = Modifier.height(540.dp)) {
+                            ReadingLogContent(
+                                viewModel = viewModel,
+                                onOpenSurahAyah = onOpenSurahAyah
+                            )
+                        }
+                    }
                 }
 
                 ToolSection.HIFZ_QUIZ -> {
