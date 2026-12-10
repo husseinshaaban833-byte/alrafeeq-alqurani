@@ -1,0 +1,158 @@
+{
+  "project_info": {
+    "project_number": "25125746788",
+    "project_id": "gen-lang-client-0362429793",
+    "storage_bucket": "gen-lang-client-0362429793.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:25125746788:android:750f0769a1b1e8001d4771",
+        "android_client_info": {
+          "package_name": "com.aistudio.alquran.kmzqp"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "25125746788-1oicac8n7v7fsbn8achlgbcmet1b6r57.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.aistudio.alquran.kmzqp",
+            "certificate_hash": "a785accf134dd75a4eaa05b1aeb9ce28b3bc7807"
+          }
+        },
+        {
+          "client_id": "25125746788-1ngoht9nshrsh21fceubrc8gpc536pf8.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyA3fhrnI9OkxgHaDrUTM4X68H1TJLyOUgQ"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "25125746788-1ngoht9nshrsh21fceubrc8gpc536pf8.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:25125746788:android:3190a987178945751d4771",
+        "android_client_info": {
+          "package_name": "com.aistudio.nooralquran.kxmrpq"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "25125746788-m14i42de9npcgjp7qlaced4pl1k9nsam.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.aistudio.nooralquran.kxmrpq",
+            "certificate_hash": "1056afe040bea34490879de09c5a091bd55ce501"
+          }
+        },
+        {
+          "client_id": "25125746788-1ngoht9nshrsh21fceubrc8gpc536pf8.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyA3fhrnI9OkxgHaDrUTM4X68H1TJLyOUgQ"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "25125746788-1ngoht9nshrsh21fceubrc8gpc536pf8.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:25125746788:android:1f1c5e508c1a82791d4771",
+        "android_client_info": {
+          "package_name": "com.aistudio.nooralquran.qrmzkw"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "25125746788-7c1d2c7faqis3udpvodntj57m790hmpi.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.aistudio.nooralquran.qrmzkw",
+            "certificate_hash": "6cc5763db157e70850f3c998abf21b88a136b671"
+          }
+        },
+        {
+          "client_id": "25125746788-1ngoht9nshrsh21fceubrc8gpc536pf8.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyA3fhrnI9OkxgHaDrUTM4X68H1TJLyOUgQ"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "25125746788-1ngoht9nshrsh21fceubrc8gpc536pf8.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:25125746788:android:239dce2b2b50b83d1d4771",
+        "android_client_info": {
+          "package_name": "com.aistudio.qurancompanion.rkqmpz"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "25125746788-nkn9pufr7epgb3fs1nt5o4e7ai7st7ht.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.aistudio.qurancompanion.rkqmpz",
+            "certificate_hash": "e9291ef35bc2b1a763ae705029ff009a9cf7fff5"
+          }
+        },
+        {
+          "client_id": "25125746788-1ngoht9nshrsh21fceubrc8gpc536pf8.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyA3fhrnI9OkxgHaDrUTM4X68H1TJLyOUgQ"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "25125746788-1ngoht9nshrsh21fceubrc8gpc536pf8.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
