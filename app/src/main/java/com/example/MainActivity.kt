@@ -48,6 +48,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -80,6 +81,7 @@ import com.example.ui.theme.ObsidianSurfaceVariant
 import com.example.ui.theme.QuranCompanionTheme
 import com.example.ui.theme.SoftGold
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
@@ -114,27 +116,43 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun AppContent() {
+    val context = LocalContext.current
+    val isFirebaseReady = remember(context) { FirebaseApp.getApps(context).isNotEmpty() }
+
     val viewModel: QuranViewModel = viewModel(
         factory = viewModelFactory {
             initializer {
                 val app = checkNotNull(this[APPLICATION_KEY])
-                val databaseId = app.getString(R.string.firestore_database_id)
-                val db = FirebaseFirestore.getInstance(databaseId)
+                val cloudSync = if (FirebaseApp.getApps(app).isNotEmpty()) {
+                    val databaseId = app.getString(R.string.firestore_database_id)
+                    CloudSyncRepository(FirebaseFirestore.getInstance(databaseId))
+                } else {
+                    null
+                }
+                val initialUser = if (FirebaseApp.getApps(app).isNotEmpty()) {
+                    runCatching { Firebase.auth.currentUser }.getOrNull()
+                } else {
+                    null
+                }
                 val localDb = QuranAppDatabase.getInstance(app)
                 val dao = localDb.quranLocalDao()
                 QuranViewModel(
                     localStore = LocalQuranStoreRepository(dao),
-                    cloudSync = CloudSyncRepository(db),
+                    cloudSync = cloudSync,
                     quranRepository = QuranRepository(app, dao),
                     prefs = UserPreferencesDataStore(app),
                     audioPlayer = QuranAudioPlayer(),
-                    aiRepository = QuranAiRepository()
+                    aiRepository = QuranAiRepository(),
+                    initialAuthUser = initialUser
                 )
             }
         }
     )
 
-    DisposableEffect(Unit) {
+    DisposableEffect(isFirebaseReady) {
+        if (!isFirebaseReady) {
+            return@DisposableEffect onDispose {}
+        }
         val listener = FirebaseAuth.AuthStateListener { auth ->
             viewModel.refreshAuthState(auth.currentUser)
         }
@@ -144,7 +162,10 @@ private fun AppContent() {
 
     QuranCompanionScaffold(
         viewModel = viewModel,
-        onAuthChanged = { viewModel.refreshAuthState() }
+        onAuthChanged = {
+            val user = if (isFirebaseReady) runCatching { Firebase.auth.currentUser }.getOrNull() else null
+            viewModel.refreshAuthState(user)
+        }
     )
 }
 

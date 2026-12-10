@@ -9,6 +9,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.ResponseBody
 import org.json.JSONArray
 import org.json.JSONObject
+import retrofit2.HttpException
 import retrofit2.Retrofit
 import retrofit2.http.Body
 import retrofit2.http.GET
@@ -111,6 +112,20 @@ class GitHubRepository {
         return if (clean.isNotEmpty()) "Bearer $clean" else null
     }
 
+    private fun mapGitHubError(e: Exception): Exception {
+        if (e is HttpException) {
+            val msg = when (e.code()) {
+                401 -> "رمز الوصول الشخصي غير صالح أو منتهي الصلاحية"
+                403 -> "تم رفض الطلب أو تجاوز حد طلبات GitHub (Rate Limit)"
+                404 -> "المورد المطلوب غير موجود على GitHub"
+                422 -> "بيانات البحث أو الطلب غير صالحة"
+                else -> "خطأ من خادم GitHub (${e.code()})"
+            }
+            return IllegalStateException(msg, e)
+        }
+        return e
+    }
+
     suspend fun searchRepositories(
         query: String,
         token: String? = null
@@ -124,7 +139,7 @@ class GitHubRepository {
             val items = JSONObject(raw).optJSONArray("items") ?: JSONArray()
             Result.success(parseRepoArray(items))
         } catch (e: Exception) {
-            Result.failure(e)
+            Result.failure(mapGitHubError(e))
         }
     }
 
@@ -146,7 +161,7 @@ class GitHubRepository {
                 )
             )
         } catch (e: Exception) {
-            Result.failure(e)
+            Result.failure(mapGitHubError(e))
         }
     }
 
@@ -156,7 +171,7 @@ class GitHubRepository {
             val raw = api.getUserRepositories(auth).string()
             Result.success(parseRepoArray(JSONArray(raw)))
         } catch (e: Exception) {
-            Result.failure(e)
+            Result.failure(mapGitHubError(e))
         }
     }
 
@@ -170,7 +185,7 @@ class GitHubRepository {
             }
             Result.success(list)
         } catch (e: Exception) {
-            Result.failure(e)
+            Result.failure(mapGitHubError(e))
         }
     }
 
@@ -200,7 +215,7 @@ class GitHubRepository {
             val raw = api.createGist(auth, body).string()
             Result.success(parseGist(JSONObject(raw)))
         } catch (e: Exception) {
-            Result.failure(e)
+            Result.failure(mapGitHubError(e))
         }
     }
 

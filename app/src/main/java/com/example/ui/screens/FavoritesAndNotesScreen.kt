@@ -251,7 +251,7 @@ fun FavoritesAndNotesScreen(
                             EmptyStateBox(
                                 icon = Icons.Filled.EditNote,
                                 title = "دفتر التدبر فارغ",
-                                subtitle = "افتح أي آية في المصحف واختر (خاطرة) لتدوين تأملاتك وحفظها سحابياً."
+                                subtitle = "افتح أي آية في المصحف واختر (خاطرة) لتدوين تأملاتك وحفظها في جهازك."
                             )
                         } else {
                             LazyColumn(

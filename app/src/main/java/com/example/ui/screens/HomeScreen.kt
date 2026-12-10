@@ -21,9 +21,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Mosque
 import androidx.compose.material.icons.filled.NotificationsNone
 import androidx.compose.material.icons.filled.OfflinePin
@@ -241,7 +241,7 @@ fun HomeScreen(
                     ) {
                         QuickAccessCircleItem(
                             label = "فهرس\nالقرآن",
-                            icon = Icons.Filled.MenuBook,
+                            icon = Icons.AutoMirrored.Filled.MenuBook,
                             testTag = "quick_index_btn",
                             onClick = onOpenIndex
                         )

@@ -6,6 +6,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.example.data.local.db.LocalQuranStoreRepository
 import com.example.data.local.db.QuranAppDatabase
 import com.example.data.model.BookmarkType
+import com.example.data.remote.QuranRepository
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -69,6 +70,26 @@ class ExampleRobolectricTest {
       assertEquals("الكهف", progress.lastSurahName)
       assertEquals(1, favorites.size)
       assertTrue(notes.any { it.noteText.contains("الفتية") })
+    } finally {
+      db.close()
+    }
+  }
+
+  @Test
+  fun `offline quran repository seeds bundled surahs and supports tashkeel insensitive search`() = runBlocking {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val db = Room.inMemoryDatabaseBuilder(context, QuranAppDatabase::class.java)
+      .allowMainThreadQueries()
+      .build()
+    try {
+      val quranRepo = QuranRepository(context, db.quranLocalDao())
+      quranRepo.seedBundledOfflineIfNeeded()
+
+      val fatiha = quranRepo.getSurah(1)
+      assertEquals(7, fatiha.ayahs.size)
+
+      val results = quranRepo.searchVerses("العالمين")
+      assertTrue(results.any { it.surahNumber == 1 && it.ayahNumber == 2 })
     } finally {
       db.close()
     }

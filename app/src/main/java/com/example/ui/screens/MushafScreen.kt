@@ -27,6 +27,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ListAlt
+import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.automirrored.filled.NoteAdd
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkAdd
@@ -34,9 +37,6 @@ import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.FormatSize
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.ListAlt
-import androidx.compose.material.icons.filled.MenuBook
-import androidx.compose.material.icons.filled.NoteAdd
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Repeat
@@ -210,9 +210,9 @@ fun MushafScreen(
                             ) {
                                 Icon(
                                     imageVector = if (displayMode == ReadingDisplayMode.MUSHAF_PAGE) {
-                                        Icons.Filled.ListAlt
+                                        Icons.AutoMirrored.Filled.ListAlt
                                     } else {
-                                        Icons.Filled.MenuBook
+                                        Icons.AutoMirrored.Filled.MenuBook
                                     },
                                     contentDescription = "تبديل نمط العرض",
                                     tint = palette.accent
@@ -870,9 +870,9 @@ private fun AyahDetailBottomSheet(
                 }
             }
 
-            // Categorized Cloud Bookmarks
+            // Categorized Bookmarks
             Text(
-                text = "حفظ علامة مرجعية سحابية:",
+                text = "حفظ علامة مرجعية:",
                 style = MaterialTheme.typography.labelLarge,
                 color = SoftGold
             )
@@ -1004,9 +1004,9 @@ private fun AyahDetailBottomSheet(
                         colors = ButtonDefaults.buttonColors(containerColor = AntiqueGold, contentColor = DarkGoldText),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Icon(Icons.Filled.NoteAdd, contentDescription = null)
+                        Icon(Icons.AutoMirrored.Filled.NoteAdd, contentDescription = null)
                         Spacer(Modifier.width(6.dp))
-                        Text("حفظ في دفتر التدبر السحابي")
+                        Text("حفظ في دفتر التدبر")
                     }
                 }
             }

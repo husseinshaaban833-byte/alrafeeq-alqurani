@@ -87,24 +87,25 @@ data class GitHubUiState(
 @OptIn(ExperimentalCoroutinesApi::class)
 class QuranViewModel(
     private val localStore: LocalQuranStoreRepository,
-    private val cloudSync: CloudSyncRepository,
+    private val cloudSync: CloudSyncRepository?,
     private val quranRepository: QuranRepository,
     private val prefs: UserPreferencesDataStore,
     val audioPlayer: QuranAudioPlayer,
     private val aiRepository: QuranAiRepository,
-    private val githubRepository: GitHubRepository = GitHubRepository()
+    private val githubRepository: GitHubRepository = GitHubRepository(),
+    initialAuthUser: FirebaseUser? = null
 ) : ViewModel() {
 
-    private val _authUser = MutableStateFlow<FirebaseUser?>(Firebase.auth.currentUser)
+    private val _authUser = MutableStateFlow<FirebaseUser?>(initialAuthUser)
     val authUser: StateFlow<FirebaseUser?> = _authUser.asStateFlow()
 
     val isCloudSignedIn: StateFlow<Boolean> = _authUser
         .map { it != null }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), Firebase.auth.currentUser != null)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), initialAuthUser != null)
 
     val userProfileState: StateFlow<CloudUiState<UserProfile?>> =
         _authUser.flatMapLatest { user ->
-            if (user == null) {
+            if (user == null || cloudSync == null) {
                 combine(prefs.readerTheme, prefs.fontSizeSp) { theme, fontSize ->
                     CloudUiState.Success(
                         UserProfile(
@@ -127,7 +128,7 @@ class QuranViewModel(
 
     val readingProgressState: StateFlow<CloudUiState<ReadingProgress?>> =
         _authUser.flatMapLatest { user ->
-            if (user == null) {
+            if (user == null || cloudSync == null) {
                 localStore.observeReadingProgress()
                     .map<ReadingProgress, CloudUiState<ReadingProgress?>> { CloudUiState.Success(it) }
             } else {
@@ -144,7 +145,7 @@ class QuranViewModel(
 
     val favoritesState: StateFlow<CloudUiState<List<FavoriteAyah>>> =
         _authUser.flatMapLatest { user ->
-            if (user == null) {
+            if (user == null || cloudSync == null) {
                 localStore.observeFavorites()
                     .map<List<FavoriteAyah>, CloudUiState<List<FavoriteAyah>>> { CloudUiState.Success(it) }
             } else {
@@ -160,7 +161,7 @@ class QuranViewModel(
 
     val notesState: StateFlow<CloudUiState<List<AyahNote>>> =
         _authUser.flatMapLatest { user ->
-            if (user == null) {
+            if (user == null || cloudSync == null) {
                 localStore.observeNotes()
                     .map<List<AyahNote>, CloudUiState<List<AyahNote>>> { CloudUiState.Success(it) }
             } else {
@@ -265,7 +266,7 @@ class QuranViewModel(
         }
         viewModelScope.launch {
             _authUser.value?.let { user ->
-                cloudSync.ensureUserInitialized(
+                cloudSync?.ensureUserInitialized(
                     displayName = user.displayName.orEmpty(),
                     email = user.email.orEmpty()
                 )
@@ -298,9 +299,9 @@ class QuranViewModel(
         loadSurah(1)
     }
 
-    fun refreshAuthState(user: FirebaseUser? = Firebase.auth.currentUser) {
+    fun refreshAuthState(user: FirebaseUser? = runCatching { Firebase.auth.currentUser }.getOrNull()) {
         _authUser.value = user
-        if (user != null) {
+        if (user != null && cloudSync != null) {
             viewModelScope.launch {
                 cloudSync.ensureUserInitialized(
                     displayName = user.displayName.orEmpty(),
@@ -314,13 +315,14 @@ class QuranViewModel(
 
     fun syncLocalDataToCloud() {
         val user = _authUser.value ?: return
+        val syncRepo = cloudSync ?: return
         viewModelScope.launch {
-            cloudSync.ensureUserInitialized(
+            syncRepo.ensureUserInitialized(
                 displayName = user.displayName.orEmpty(),
                 email = user.email.orEmpty()
             )
             val localProg = localStore.getReadingProgressSnapshot()
-            cloudSync.updateReadingProgress(
+            syncRepo.updateReadingProgress(
                 surahNumber = localProg.lastSurahNumber.toInt(),
                 surahName = localProg.lastSurahName,
                 ayahNumber = localProg.lastAyahNumber.toInt(),
@@ -332,7 +334,7 @@ class QuranViewModel(
             )
             localStore.getFavoritesSnapshot().forEach { fav ->
                 val type = BookmarkType.fromRaw(fav.bookmarkType)
-                cloudSync.saveFavorite(
+                syncRepo.saveFavorite(
                     surahNumber = fav.surahNumber.toInt(),
                     surahName = fav.surahName,
                     ayahNumber = fav.ayahNumber.toInt(),
@@ -342,7 +344,7 @@ class QuranViewModel(
                 )
             }
             localStore.getNotesSnapshot().forEach { note ->
-                cloudSync.saveNote(
+                syncRepo.saveNote(
                     surahNumber = note.surahNumber.toInt(),
                     surahName = note.surahName,
                     ayahNumber = note.ayahNumber.toInt(),
@@ -430,6 +432,9 @@ class QuranViewModel(
                     statusMessage = "تم حفظ جزء عم كاملاً للعمل أوفلاين"
                 )
                 _uiMessage.value = "تم تحميل جزء عم بنجاح للاستخدام بدون إنترنت"
+                if (_currentSurahDetail.value?.ayahs.isNullOrEmpty()) {
+                    loadSurah(_selectedSurahNumber.value, _targetAyahHighlight.value)
+                }
             }.onFailure {
                 _offlineDownloadState.value = OfflineDownloadUiState(
                     isDownloading = false,
@@ -461,7 +466,7 @@ class QuranViewModel(
             )
 
             if (_authUser.value != null) {
-                cloudSync.updateReadingProgress(
+                cloudSync?.updateReadingProgress(
                     surahNumber = ayah.surahNumber,
                     surahName = ayah.surahName,
                     ayahNumber = ayah.numberInSurah,
@@ -500,8 +505,8 @@ class QuranViewModel(
             )
 
             if (_authUser.value != null) {
-                cloudSync.updateUserPreferences(khatmahTargetDays = clamped)
-                cloudSync.updateReadingProgress(
+                cloudSync?.updateUserPreferences(khatmahTargetDays = clamped)
+                cloudSync?.updateReadingProgress(
                     surahNumber = surahNum,
                     surahName = surahName,
                     ayahNumber = ayahNum,
@@ -527,7 +532,7 @@ class QuranViewModel(
                 bookmarkType = type
             )
             if (_authUser.value != null) {
-                cloudSync.saveFavorite(
+                cloudSync?.saveFavorite(
                     surahNumber = ayah.surahNumber,
                     surahName = ayah.surahName,
                     ayahNumber = ayah.numberInSurah,
@@ -544,7 +549,7 @@ class QuranViewModel(
         viewModelScope.launch {
             localStore.deleteFavorite(favoriteId)
             if (_authUser.value != null) {
-                cloudSync.deleteFavorite(favoriteId)
+                cloudSync?.deleteFavorite(favoriteId)
             }
         }
     }
@@ -565,7 +570,7 @@ class QuranViewModel(
                 tag = tag
             )
             if (_authUser.value != null) {
-                cloudSync.saveNote(
+                cloudSync?.saveNote(
                     surahNumber = ayah.surahNumber,
                     surahName = ayah.surahName,
                     ayahNumber = ayah.numberInSurah,
@@ -582,7 +587,7 @@ class QuranViewModel(
         viewModelScope.launch {
             localStore.deleteNote(noteId)
             if (_authUser.value != null) {
-                cloudSync.deleteNote(noteId)
+                cloudSync?.deleteNote(noteId)
             }
         }
     }
@@ -637,7 +642,7 @@ class QuranViewModel(
         viewModelScope.launch {
             prefs.setReaderTheme(theme)
             if (_authUser.value != null) {
-                cloudSync.updateUserPreferences(readerTheme = theme)
+                cloudSync?.updateUserPreferences(readerTheme = theme)
             }
         }
     }
@@ -650,7 +655,7 @@ class QuranViewModel(
         viewModelScope.launch {
             prefs.setFontSizeSp(size)
             if (_authUser.value != null) {
-                cloudSync.updateUserPreferences(fontSizeSp = size)
+                cloudSync?.updateUserPreferences(fontSizeSp = size)
             }
         }
     }
@@ -675,7 +680,7 @@ class QuranViewModel(
         audioPlayer.setReciter(reciter)
         if (_authUser.value != null) {
             viewModelScope.launch {
-                cloudSync.updateUserPreferences(preferredReciterId = reciter.id)
+                cloudSync?.updateUserPreferences(preferredReciterId = reciter.id)
             }
         }
     }

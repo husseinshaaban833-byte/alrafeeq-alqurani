@@ -166,6 +166,8 @@ fun PrayerTimesAndQiblaSection(viewModel: QuranViewModel) {
                                     if (loc != null) {
                                         viewModel.updateLocationCoordinates(loc.latitude, loc.longitude)
                                         locationStatus = "تم تحديث المواقيت حسب موقعك"
+                                    } else {
+                                        locationStatus = "تعذر الحصول على الموقع الحالي؛ يمكنك اختيار المدينة يدوياً"
                                     }
                                 }
                             } else {

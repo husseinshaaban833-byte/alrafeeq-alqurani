@@ -28,6 +28,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.Login
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CalendarMonth
@@ -37,7 +38,6 @@ import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.DownloadForOffline
 import androidx.compose.material.icons.filled.Fingerprint
-import androidx.compose.material.icons.filled.Login
 import androidx.compose.material.icons.filled.Mosque
 import androidx.compose.material.icons.filled.OfflinePin
 import androidx.compose.material.icons.filled.Psychology
@@ -912,7 +912,7 @@ private fun SourcesAndAccountSection(
                         if (isSigningIn) {
                             CircularProgressIndicator(modifier = Modifier.size(20.dp), color = DarkGoldText, strokeWidth = 2.dp)
                         } else {
-                            Icon(Icons.Filled.Login, contentDescription = null)
+                            Icon(Icons.AutoMirrored.Filled.Login, contentDescription = null)
                             Spacer(Modifier.width(8.dp))
                             Text("تسجيل التطبيق على حساب Google (اختياري)", fontWeight = FontWeight.Bold)
                         }
@@ -950,6 +950,7 @@ private fun SourcesAndAccountSection(
                     OutlinedButton(
                         onClick = {
                             signOut(
+                                context = context,
                                 credentialManager = credentialManager,
                                 scope = scope,
                                 onSignOutComplete = onSignedOut
