@@ -15,7 +15,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         CachedAyahEntity::class,
         ReadingSessionEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class QuranAppDatabase : RoomDatabase() {
@@ -52,6 +52,17 @@ abstract class QuranAppDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE local_reading_progress ADD COLUMN surahProgressPercent INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE local_favorites ADD COLUMN note TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE local_favorites ADD COLUMN colorTag TEXT NOT NULL DEFAULT 'GREEN'")
+                db.execSQL("ALTER TABLE local_favorites ADD COLUMN pageLevel INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE local_favorites ADD COLUMN createdAtMillis INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("UPDATE local_favorites SET createdAtMillis = updatedAtMillis WHERE createdAtMillis = 0")
+            }
+        }
+
         fun getInstance(context: Context): QuranAppDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -59,7 +70,7 @@ abstract class QuranAppDatabase : RoomDatabase() {
                     QuranAppDatabase::class.java,
                     "quran_companion_offline.db"
                 )
-                    .addMigrations(MIGRATION_1_2)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                     .fallbackToDestructiveMigration(dropAllTables = true)
                     .build()
                     .also { INSTANCE = it }

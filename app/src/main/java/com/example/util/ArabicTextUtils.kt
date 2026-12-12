@@ -44,6 +44,45 @@ object ArabicTextUtils {
         else String.format(java.util.Locale.US, "%.1f م.ب", mb)
     }
 
+    fun formatRelativeTimeArabic(
+        timestampMillis: Long,
+        nowMillis: Long = System.currentTimeMillis()
+    ): String {
+        if (timestampMillis <= 0L) return "لم تبدأ القراءة بعد"
+        val diffMs = (nowMillis - timestampMillis).coerceAtLeast(0L)
+        val minutes = diffMs / 60_000L
+        val hours = diffMs / 3_600_000L
+        val days = diffMs / 86_400_000L
+        return when {
+            minutes < 1L -> "الآن"
+            minutes == 1L -> "منذ دقيقة"
+            minutes == 2L -> "منذ دقيقتين"
+            minutes in 3L..10L -> "منذ ${toArabicDigits(minutes.toInt())} دقائق"
+            minutes < 60L -> "منذ ${toArabicDigits(minutes.toInt())} دقيقة"
+            hours == 1L -> "منذ ساعة"
+            hours == 2L -> "منذ ساعتين"
+            hours in 3L..10L -> "منذ ${toArabicDigits(hours.toInt())} ساعات"
+            hours < 24L -> "منذ ${toArabicDigits(hours.toInt())} ساعة"
+            days == 1L -> "منذ يوم"
+            days == 2L -> "منذ يومين"
+            days in 3L..10L -> "منذ ${toArabicDigits(days.toInt())} أيام"
+            else -> formatGregorianArabicDate(timestampMillis)
+        }
+    }
+
+    fun formatGregorianArabicDate(timestampMillis: Long): String {
+        if (timestampMillis <= 0L) return ""
+        val months = arrayOf(
+            "يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو",
+            "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"
+        )
+        val cal = java.util.Calendar.getInstance().apply { timeInMillis = timestampMillis }
+        val day = cal.get(java.util.Calendar.DAY_OF_MONTH)
+        val month = months[cal.get(java.util.Calendar.MONTH).coerceIn(0, 11)]
+        val year = cal.get(java.util.Calendar.YEAR)
+        return "${toArabicDigits(day)} $month ${toArabicDigits(year)}"
+    }
+
     /**
      * Highlights core Tajweed visual cues (Madd, Qalqalah, Ghunnah, Silent Alef/Waqf)
      * when the user enables Tajweed color-coding in the Mushaf reader.

@@ -1,6 +1,8 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,6 +27,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.CalendarMonth
@@ -39,6 +42,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -47,6 +51,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -67,6 +77,8 @@ import com.example.ui.components.OutlinedQuranText
 import com.example.ui.theme.AntiqueGold
 import com.example.ui.theme.CalligraphyFontFamily
 import com.example.ui.theme.DarkGoldText
+import com.example.ui.theme.EmeraldDeep
+import com.example.ui.theme.EmeraldGlow
 import com.example.ui.theme.LocalAppSettings
 import com.example.ui.theme.SoftGold
 import com.example.ui.theme.WarmIvoryText
@@ -114,10 +126,15 @@ fun HomeScreen(
     val dailyVerse = viewModel.dailyVerse
 
     val progress: ReadingProgress? = (progressState as? CloudUiState.Success)?.data
-    val lastSurahNum = (progress?.lastSurahNumber ?: 1L).toInt()
-    val lastSurahName = progress?.lastSurahName ?: QuranCatalog.getSurah(lastSurahNum).arabicName
-    val lastAyahNum = (progress?.lastAyahNumber ?: 1L).toInt()
-    val khatmahPercent = (progress?.khatmahProgressPercent ?: 1L).toInt()
+    val lastSurahNum = (progress?.lastSurahNumber ?: 1L).toInt().coerceIn(1, 114)
+    val lastSurahInfo = QuranCatalog.getSurah(lastSurahNum)
+    val lastSurahName = progress?.lastSurahName?.ifBlank { lastSurahInfo.arabicName } ?: lastSurahInfo.arabicName
+    val lastAyahNum = (progress?.lastAyahNumber ?: 1L).toInt().coerceAtLeast(1)
+    val lastPageNum = (progress?.lastPageNumber ?: 1L).toInt().coerceIn(1, 604)
+    val khatmahPercent = (progress?.khatmahProgressPercent ?: 1L).toInt().coerceIn(0, 100)
+    val surahProgressPercent = progress?.effectiveSurahProgressPercent(lastSurahInfo.ayahCount) ?: 14
+    val lastReadTimeMillis = progress?.effectiveLastReadTimeMillis() ?: 0L
+    val relativeLastRead = ArabicTextUtils.formatRelativeTimeArabic(lastReadTimeMillis)
     val streakDays = (progress?.streakCount ?: 1L).toInt()
     val pagesToday = (progress?.pagesReadToday ?: 0L).toInt()
 
@@ -181,111 +198,214 @@ fun HomeScreen(
                 }
             }
 
-            // Hero Card: متابعة الورد اليومي
+            // Hero Card: 📖 متابعة القراءة (آخر موضع قراءة)
             item {
-                LuxuryHeroGradientCard {
-                    Row(
+                val heroShape = RoundedCornerShape(16.dp)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .shadow(elevation = 8.dp, shape = heroShape, clip = false)
+                        .clip(heroShape)
+                        .background(
+                            Brush.linearGradient(
+                                colors = listOf(EmeraldGlow, EmeraldDeep, Color(0xFF0A241E)),
+                                start = Offset(0f, 0f),
+                                end = Offset(900f, 700f)
+                            )
+                        )
+                        .border(
+                            width = 1.dp,
+                            brush = Brush.linearGradient(
+                                colors = listOf(
+                                    AntiqueGold.copy(alpha = 0.65f),
+                                    AntiqueGold.copy(alpha = 0.18f)
+                                )
+                            ),
+                            shape = heroShape
+                        )
+                        .clickable { onOpenMushaf(lastSurahNum, lastAyahNum) }
+                        .testTag("last_reading_hero_card")
+                ) {
+                    if (settings.showDecorativeBg) {
+                        IslamicGeometricBackground(
+                            modifier = Modifier.matchParentSize(),
+                            lineAlpha = 0.06f
+                        )
+                    }
+
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(18.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text(
-                                text = "متابعة الورد اليومي",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = SoftGold
-                            )
-                            Text(
-                                text = "متابعة من حيث توقفت",
-                                style = MaterialTheme.typography.headlineMedium,
-                                color = WarmIvoryText
-                            )
-                            Text(
-                                text = "سورة $lastSurahName - الآية ${ArabicTextUtils.toArabicDigits(lastAyahNum)}",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = WarmIvoryText.copy(alpha = 0.85f)
-                            )
-                            Text(
-                                text = "سلسلة الالتزام: ${ArabicTextUtils.toArabicDigits(streakDays)} أيام • صفحات اليوم: ${ArabicTextUtils.toArabicDigits(pagesToday)} • جلسات: ${ArabicTextUtils.toArabicDigits(sessions.size)}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = WarmIvoryText.copy(alpha = 0.72f)
-                            )
-                            activeWird?.let { wird ->
+                            Row(
+                                modifier = Modifier.weight(1f),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                // Quran / Mushaf Icon on the right (RTL start)
                                 Surface(
-                                    modifier = Modifier
-                                        .clickable {
-                                            onOpenMushaf(wird.surahNumber.toInt(), wird.ayahNumber.toInt())
-                                        }
-                                        .testTag("home_wird_bookmark_chip"),
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = androidx.compose.ui.graphics.Color(0xFF0E1D1B).copy(alpha = 0.72f),
-                                    border = BorderStroke(0.7.dp, AntiqueGold.copy(alpha = 0.5f))
+                                    modifier = Modifier.size(48.dp),
+                                    shape = CircleShape,
+                                    color = AntiqueGold.copy(alpha = 0.18f),
+                                    border = BorderStroke(1.dp, AntiqueGold.copy(alpha = 0.55f))
                                 ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                    ) {
-                                        Icon(Icons.Filled.Bookmark, contentDescription = null, tint = SoftGold, modifier = Modifier.size(14.dp))
-                                        Text(
-                                            text = "علامة الورد: ${wird.surahName} (${ArabicTextUtils.toArabicDigits(wird.ayahNumber.toInt())})",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = SoftGold
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Filled.MenuBook,
+                                            contentDescription = "آخر موضع قراءة",
+                                            tint = SoftGold,
+                                            modifier = Modifier.size(24.dp)
                                         )
                                     }
                                 }
-                            }
-                            Spacer(modifier = Modifier.height(6.dp))
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Button(
-                                    onClick = { onOpenMushaf(lastSurahNum, lastAyahNum) },
-                                    modifier = Modifier
-                                        .height(48.dp)
-                                        .testTag("resume_reading_button"),
-                                    shape = RoundedCornerShape(14.dp),
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = AntiqueGold,
-                                        contentColor = DarkGoldText
-                                    )
-                                ) {
+                                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                     Text(
-                                        text = "استئناف التلاوة",
-                                        style = MaterialTheme.typography.labelLarge,
+                                        text = "📖 متابعة القراءة • آخر موضع قراءة",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = SoftGold,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Text(
+                                        text = "سورة $lastSurahName",
+                                        style = MaterialTheme.typography.headlineSmall,
+                                        color = WarmIvoryText,
                                         fontWeight = FontWeight.Bold
                                     )
-                                }
-                                OutlinedButton(
-                                    onClick = onOpenReadingLog,
-                                    modifier = Modifier
-                                        .height(48.dp)
-                                        .testTag("home_reading_log_btn"),
-                                    shape = RoundedCornerShape(14.dp),
-                                    border = BorderStroke(1.dp, AntiqueGold.copy(alpha = 0.65f))
-                                ) {
-                                    Icon(Icons.Filled.History, contentDescription = null, tint = SoftGold, modifier = Modifier.size(18.dp))
-                                    Spacer(Modifier.width(4.dp))
                                     Text(
-                                        text = "سجل القراءة",
-                                        style = MaterialTheme.typography.labelLarge,
+                                        text = "الصفحة ${ArabicTextUtils.toArabicDigits(lastPageNum)} - الآية ${ArabicTextUtils.toArabicDigits(lastAyahNum)}",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = WarmIvoryText.copy(alpha = 0.9f),
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                }
+                            }
+
+                            GoldCircularProgressRing(
+                                progressPercent = khatmahPercent,
+                                size = 76.dp,
+                                label = "الختمة",
+                                modifier = Modifier.padding(start = 8.dp)
+                            )
+                        }
+
+                        // Surah Progress Bar + Relative Time
+                        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "التقدم في السورة: ${ArabicTextUtils.toArabicDigits(surahProgressPercent)}%",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = WarmIvoryText.copy(alpha = 0.86f)
+                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.AccessTime,
+                                        contentDescription = null,
+                                        tint = SoftGold,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Text(
+                                        text = relativeLastRead,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = SoftGold
+                                    )
+                                }
+                            }
+                            LinearProgressIndicator(
+                                progress = { (surahProgressPercent / 100f).coerceIn(0f, 1f) },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(7.dp)
+                                    .clip(RoundedCornerShape(6.dp)),
+                                color = AntiqueGold,
+                                trackColor = WarmIvoryText.copy(alpha = 0.18f),
+                                strokeCap = StrokeCap.Round
+                            )
+                        }
+
+                        Text(
+                            text = "سلسلة الالتزام: ${ArabicTextUtils.toArabicDigits(streakDays)} أيام • صفحات اليوم: ${ArabicTextUtils.toArabicDigits(pagesToday)} • جلسات: ${ArabicTextUtils.toArabicDigits(sessions.size)}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = WarmIvoryText.copy(alpha = 0.74f)
+                        )
+
+                        activeWird?.let { wird ->
+                            Surface(
+                                modifier = Modifier
+                                    .clickable {
+                                        onOpenMushaf(wird.surahNumber.toInt(), wird.ayahNumber.toInt())
+                                    }
+                                    .testTag("home_wird_bookmark_chip"),
+                                shape = RoundedCornerShape(10.dp),
+                                color = Color(0xFF0E1D1B).copy(alpha = 0.72f),
+                                border = BorderStroke(0.7.dp, AntiqueGold.copy(alpha = 0.5f))
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Icon(Icons.Filled.Bookmark, contentDescription = null, tint = SoftGold, modifier = Modifier.size(14.dp))
+                                    Text(
+                                        text = "علامة الورد: ${wird.surahName} (${ArabicTextUtils.toArabicDigits(wird.ayahNumber.toInt())})",
+                                        style = MaterialTheme.typography.labelSmall,
                                         color = SoftGold
                                     )
                                 }
                             }
                         }
 
-                        GoldCircularProgressRing(
-                            progressPercent = khatmahPercent,
-                            size = 86.dp,
-                            modifier = Modifier.padding(start = 12.dp)
-                        )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Button(
+                                onClick = { onOpenMushaf(lastSurahNum, lastAyahNum) },
+                                modifier = Modifier
+                                    .height(48.dp)
+                                    .testTag("resume_reading_button"),
+                                shape = RoundedCornerShape(14.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = AntiqueGold,
+                                    contentColor = DarkGoldText
+                                )
+                            ) {
+                                Text(
+                                    text = "متابعة القراءة",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            OutlinedButton(
+                                onClick = onOpenReadingLog,
+                                modifier = Modifier
+                                    .height(48.dp)
+                                    .testTag("home_reading_log_btn"),
+                                shape = RoundedCornerShape(14.dp),
+                                border = BorderStroke(1.dp, AntiqueGold.copy(alpha = 0.65f))
+                            ) {
+                                Icon(Icons.Filled.History, contentDescription = null, tint = SoftGold, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text(
+                                    text = "سجل القراءة",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = SoftGold
+                                )
+                            }
+                        }
                     }
                 }
             }

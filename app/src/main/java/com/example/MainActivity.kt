@@ -15,11 +15,11 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
-import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.Search
@@ -105,7 +105,7 @@ private enum class BottomNavTab(
     HOME(AppDestination.HOME, "الرئيسية", Icons.Filled.Home, Icons.Outlined.Home),
     INDEX(AppDestination.INDEX, "فهرس السور", Icons.AutoMirrored.Filled.MenuBook, Icons.AutoMirrored.Outlined.MenuBook),
     SEARCH(AppDestination.SEARCH, "البحث", Icons.Filled.Search, Icons.Outlined.Search),
-    FAVORITES(AppDestination.FAVORITES, "المفضلة", Icons.Filled.Favorite, Icons.Outlined.FavoriteBorder),
+    FAVORITES(AppDestination.FAVORITES, "الإشارات", Icons.Filled.Bookmark, Icons.Outlined.BookmarkBorder),
     MORE(AppDestination.MORE, "المزيد", Icons.Filled.MoreHoriz, Icons.Outlined.MoreHoriz)
 }
 
@@ -247,21 +247,28 @@ private fun QuranCompanionScaffold(
     resumePrompt?.let { prog ->
         AlertDialog(
             onDismissRequest = { viewModel.dismissLastReadPrompt() },
-            title = { Text("متابعة القراءة") },
+            title = { Text("📖 لديك قراءة سابقة") },
             text = {
-                Text("توقفت سابقاً عند سورة ${prog.lastSurahName} • الآية ${ArabicTextUtils.toArabicDigits(prog.lastAyahNumber.toInt())}. هل تريد الانتقال إلى آخر موضع؟")
+                Text(
+                    "سورة ${prog.lastSurahName} - الصفحة ${ArabicTextUtils.toArabicDigits(prog.lastPageNumber.toInt())} • الآية ${ArabicTextUtils.toArabicDigits(prog.lastAyahNumber.toInt())}"
+                )
             },
             confirmButton = {
                 Button(onClick = {
-                    viewModel.dismissLastReadPrompt()
-                    openMushaf(prog.lastSurahNumber.toInt(), prog.lastAyahNumber.toInt())
+                    lastNonOverlayDestination = activeDestination
+                    viewModel.resumeFromLastReading(prog)
+                    activeDestination = AppDestination.MUSHAF
                 }) {
-                    Text("انتقال الآن")
+                    Text("متابعة القراءة")
                 }
             },
             dismissButton = {
-                TextButton(onClick = { viewModel.dismissLastReadPrompt() }) {
-                    Text("البقاء هنا")
+                TextButton(onClick = {
+                    lastNonOverlayDestination = activeDestination
+                    viewModel.startNewReadingFromBeginning()
+                    activeDestination = AppDestination.MUSHAF
+                }) {
+                    Text("بدء قراءة جديدة")
                 }
             }
         )

@@ -13,10 +13,11 @@ data class LocalReadingProgressEntity(
     val lastPageNumber: Int = 1,
     val khatmahTargetDays: Int = 30,
     val khatmahProgressPercent: Int = 1,
+    val surahProgressPercent: Int = 0,
     val pagesReadToday: Int = 0,
     val totalPagesRead: Int = 0,
     val streakCount: Int = 1,
-    val updatedAtMillis: Long = System.currentTimeMillis()
+    val updatedAtMillis: Long = 0L
 )
 
 @Entity(tableName = "local_favorites")
@@ -28,6 +29,10 @@ data class LocalFavoriteEntity(
     val pageNumber: Int,
     val ayahText: String,
     val bookmarkType: String,
+    val note: String = "",
+    val colorTag: String = "GREEN",
+    val pageLevel: Boolean = false,
+    val createdAtMillis: Long = System.currentTimeMillis(),
     val updatedAtMillis: Long = System.currentTimeMillis()
 )
 

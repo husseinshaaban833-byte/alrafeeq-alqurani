@@ -134,6 +134,51 @@ enum class BookmarkType(val arabicLabel: String) {
     }
 }
 
+enum class BookmarkColorTag(
+    val shortLabel: String,
+    val arabicLabel: String,
+    val colorHex: Long,
+    val mappedType: BookmarkType
+) {
+    GREEN("حفظ", "أخضر (حفظ)", 0xFF2E9E6EL, BookmarkType.HIFZ),
+    RED("مراجعة", "أحمر (مراجعة)", 0xFFD9534FL, BookmarkType.WIRD),
+    YELLOW("تدبر", "أصفر (تدبر)", 0xFFD4A024L, BookmarkType.TADABBUR),
+    BLUE("حفظ متشابهات", "أزرق (حفظ متشابهات)", 0xFF2F69AEL, BookmarkType.HIFZ),
+    PURPLE("تفسير", "بنفسجي (تفسير)", 0xFF8B5CF6L, BookmarkType.FAVORITE);
+
+    companion object {
+        fun fromRaw(raw: String?, fallbackType: BookmarkType = BookmarkType.FAVORITE): BookmarkColorTag =
+            entries.firstOrNull { it.name == raw } ?: fromBookmarkType(fallbackType)
+
+        fun fromBookmarkType(type: BookmarkType): BookmarkColorTag = when (type) {
+            BookmarkType.HIFZ -> GREEN
+            BookmarkType.WIRD -> RED
+            BookmarkType.TADABBUR -> YELLOW
+            BookmarkType.FAVORITE -> PURPLE
+        }
+    }
+}
+
+enum class BookmarkSortOrder(val arabicLabel: String) {
+    NEWEST("الأحدث"),
+    OLDEST("الأقدم"),
+    SURAH_NAME("اسم السورة")
+}
+
+enum class BookmarkFilterTab(val arabicLabel: String) {
+    ALL("الكل"),
+    HIFZ("الحفظ"),
+    TADABBUR("التدبر"),
+    REVIEW("المراجعة");
+
+    fun matches(colorTag: BookmarkColorTag, bookmarkType: BookmarkType): Boolean = when (this) {
+        ALL -> true
+        HIFZ -> colorTag == BookmarkColorTag.GREEN || colorTag == BookmarkColorTag.BLUE || bookmarkType == BookmarkType.HIFZ
+        TADABBUR -> colorTag == BookmarkColorTag.YELLOW || colorTag == BookmarkColorTag.PURPLE || bookmarkType == BookmarkType.TADABBUR || bookmarkType == BookmarkType.FAVORITE
+        REVIEW -> colorTag == BookmarkColorTag.RED || bookmarkType == BookmarkType.WIRD
+    }
+}
+
 enum class RepeatMode(val arabicLabel: String) {
     NONE("بدون تكرار"),
     SINGLE_AYAH("تكرار الآية"),

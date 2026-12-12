@@ -51,6 +51,7 @@ service cloud.firestore {
              data.lastPageNumber is int && data.lastPageNumber >= 1 && data.lastPageNumber <= 604 &&
              data.khatmahTargetDays is int && data.khatmahTargetDays >= 1 && data.khatmahTargetDays <= 365 &&
              data.khatmahProgressPercent is int && data.khatmahProgressPercent >= 0 && data.khatmahProgressPercent <= 100 &&
+             (!('surahProgressPercent' in data) || (data.surahProgressPercent is int && data.surahProgressPercent >= 0 && data.surahProgressPercent <= 100)) &&
              data.pagesReadToday is int && data.pagesReadToday >= 0 && data.pagesReadToday <= 604 &&
              data.totalPagesRead is int && data.totalPagesRead >= 0 && data.totalPagesRead <= 100000 &&
              data.streakCount is int && data.streakCount >= 0 && data.streakCount <= 10000 &&
@@ -66,6 +67,9 @@ service cloud.firestore {
              data.pageNumber is int && data.pageNumber >= 1 && data.pageNumber <= 604 &&
              data.ayahText is string && data.ayahText.size() >= 1 && data.ayahText.size() <= 4000 &&
              data.bookmarkType in ['FAVORITE', 'WIRD', 'HIFZ', 'TADABBUR'] &&
+             (!('note' in data) || (data.note is string && data.note.size() <= 500)) &&
+             (!('colorTag' in data) || (data.colorTag in ['GREEN', 'RED', 'YELLOW', 'BLUE', 'PURPLE'])) &&
+             (!('pageLevel' in data) || (data.pageLevel is bool)) &&
              isValidTimestamp(data.createdAt) &&
              isValidTimestamp(data.updatedAt);
     }
@@ -125,6 +129,7 @@ service cloud.firestore {
                          incoming().keys().hasOnly([
                            'userId', 'surahNumber', 'surahName', 'ayahNumber',
                            'pageNumber', 'ayahText', 'bookmarkType',
+                           'note', 'colorTag', 'pageLevel',
                            'createdAt', 'updatedAt'
                          ]) &&
                          isValidFavorite(incoming(), userId);
@@ -135,7 +140,8 @@ service cloud.firestore {
                          incoming().createdAt == existing().createdAt &&
                          isValidFavorite(incoming(), userId) &&
                          incoming().diff(existing()).affectedKeys().hasOnly([
-                           'bookmarkType', 'ayahText', 'pageNumber', 'updatedAt'
+                           'bookmarkType', 'ayahText', 'pageNumber',
+                           'note', 'colorTag', 'pageLevel', 'updatedAt'
                          ]);
         allow delete: if isSignedIn() && isOwner(userId) && isValidId(favoriteId);
       }
@@ -183,8 +189,8 @@ service cloud.firestore {
                        incoming().keys().hasOnly([
                          'userId', 'lastSurahNumber', 'lastSurahName', 'lastAyahNumber',
                          'lastPageNumber', 'khatmahTargetDays', 'khatmahProgressPercent',
-                         'pagesReadToday', 'totalPagesRead', 'streakCount',
-                         'createdAt', 'updatedAt'
+                         'surahProgressPercent', 'pagesReadToday', 'totalPagesRead',
+                         'streakCount', 'createdAt', 'updatedAt'
                        ]) &&
                        isValidReadingProgress(incoming(), userId);
       allow update: if isSignedIn() &&
@@ -196,7 +202,8 @@ service cloud.firestore {
                        incoming().diff(existing()).affectedKeys().hasOnly([
                          'lastSurahNumber', 'lastSurahName', 'lastAyahNumber',
                          'lastPageNumber', 'khatmahTargetDays', 'khatmahProgressPercent',
-                         'pagesReadToday', 'totalPagesRead', 'streakCount', 'updatedAt'
+                         'surahProgressPercent', 'pagesReadToday', 'totalPagesRead',
+                         'streakCount', 'updatedAt'
                        ]);
       allow delete: if isSignedIn() && isOwner(userId) && isValidId(userId);
     }

@@ -42,6 +42,7 @@
         "lastPageNumber": { "type": "integer", "description": "Last Mushaf page number (1..604)" },
         "khatmahTargetDays": { "type": "integer", "description": "Khatmah target duration in days (1..365)" },
         "khatmahProgressPercent": { "type": "integer", "description": "Khatmah completion percentage (0..100)" },
+        "surahProgressPercent": { "type": "integer", "description": "Current surah reading progress percentage (0..100)" },
         "pagesReadToday": { "type": "integer", "description": "Pages read today (0..604)" },
         "totalPagesRead": { "type": "integer", "description": "Cumulative pages read" },
         "streakCount": { "type": "integer", "description": "Consecutive reading days streak" },
@@ -65,7 +66,7 @@
     },
     "FavoriteAyah": {
       "title": "FavoriteAyah",
-      "description": "Categorized bookmark or favorite verse saved by the user.",
+      "description": "Categorized bookmark or favorite verse/page saved by the user.",
       "type": "object",
       "properties": {
         "userId": { "type": "string", "description": "Authenticated user UID" },
@@ -79,6 +80,13 @@
           "enum": ["FAVORITE", "WIRD", "HIFZ", "TADABBUR"],
           "description": "Bookmark category"
         },
+        "note": { "type": "string", "description": "Optional user note or title for the bookmark" },
+        "colorTag": {
+          "type": "string",
+          "enum": ["GREEN", "RED", "YELLOW", "BLUE", "PURPLE"],
+          "description": "Color label for the bookmark"
+        },
+        "pageLevel": { "type": "boolean", "description": "Whether this bookmark marks an entire page" },
         "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation" },
         "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update" }
       },

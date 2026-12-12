@@ -20,11 +20,17 @@ interface QuranLocalDao {
     suspend fun upsertReadingProgress(progress: LocalReadingProgressEntity)
 
     // Favorites / Bookmarks
-    @Query("SELECT * FROM local_favorites ORDER BY updatedAtMillis DESC")
+    @Query("SELECT * FROM local_favorites ORDER BY createdAtMillis DESC")
     fun observeFavorites(): Flow<List<LocalFavoriteEntity>>
 
-    @Query("SELECT * FROM local_favorites ORDER BY updatedAtMillis DESC")
+    @Query("SELECT * FROM local_favorites ORDER BY createdAtMillis DESC")
     suspend fun getFavoritesOnce(): List<LocalFavoriteEntity>
+
+    @Query("SELECT * FROM local_favorites WHERE id = :favoriteId LIMIT 1")
+    suspend fun getFavoriteById(favoriteId: String): LocalFavoriteEntity?
+
+    @Query("SELECT * FROM local_favorites WHERE surahNumber = :surahNumber AND ayahNumber = :ayahNumber AND pageLevel = :pageLevel")
+    suspend fun getFavoritesForPosition(surahNumber: Int, ayahNumber: Int, pageLevel: Boolean): List<LocalFavoriteEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertFavorite(favorite: LocalFavoriteEntity)

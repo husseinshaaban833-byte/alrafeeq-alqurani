@@ -95,6 +95,7 @@ test("Owner can create and update user profile and reading_progress", async () =
       lastPageNumber: 49,
       khatmahTargetDays: 30,
       khatmahProgressPercent: 65,
+      surahProgressPercent: 100,
       pagesReadToday: 12,
       totalPagesRead: 392,
       streakCount: 7,
@@ -110,6 +111,7 @@ test("Owner can create and update user profile and reading_progress", async () =
       lastAyahNumber: 1,
       lastPageNumber: 50,
       khatmahProgressPercent: 66,
+      surahProgressPercent: 1,
       pagesReadToday: 13,
       totalPagesRead: 393,
       updatedAt: new Date(Date.now() - 500),
@@ -130,9 +132,29 @@ test("Owner can manage favorites and notes while cross-user access is denied", a
       ayahNumber: 255,
       pageNumber: 42,
       ayahText: "اللَّهُ لَا إِلَٰهَ إِلَّا هُوَ الْحَيُّ الْقَيُّومُ",
-      bookmarkType: "FAVORITE",
+      bookmarkType: "TADABBUR",
+      note: "آية الكرسي للتدبر اليومي",
+      colorTag: "YELLOW",
+      pageLevel: false,
       createdAt: now,
       updatedAt: now,
+    })
+  );
+
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("favorites").doc("2_255").update({
+      colorTag: "GREEN",
+      bookmarkType: "HIFZ",
+      note: "مراجعة حفظ آية الكرسي",
+      pageLevel: true,
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).collection("favorites").doc("2_255").update({
+      colorTag: "INVALID_COLOR",
+      updatedAt: new Date(Date.now() - 400),
     })
   );
 

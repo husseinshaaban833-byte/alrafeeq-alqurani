@@ -25,6 +25,7 @@ import com.example.data.model.AudioRepeatUnit
 import com.example.data.model.AudioStorageMode
 import com.example.data.model.Ayah
 import com.example.data.model.AyahNote
+import com.example.data.model.BookmarkColorTag
 import com.example.data.model.BookmarkType
 import com.example.data.model.BrowseMode
 import com.example.data.model.CardCornerStyle
@@ -220,6 +221,42 @@ class QuranViewModel(
         _lastReadResumePrompt.value = null
     }
 
+    fun resumeFromLastReading(progress: ReadingProgress) {
+        _lastReadResumePrompt.value = null
+        loadSurah(progress.lastSurahNumber.toInt(), progress.lastAyahNumber.toInt())
+        _uiMessage.value = "متابعة القراءة من آخر موضع"
+    }
+
+    fun startNewReadingFromBeginning() {
+        _lastReadResumePrompt.value = null
+        viewModelScope.launch {
+            val current = localStore.getReadingProgressSnapshot()
+            localStore.updateReadingProgress(
+                surahNumber = 1,
+                surahName = "الفاتحة",
+                ayahNumber = 1,
+                pageNumber = 1,
+                khatmahTargetDays = current.khatmahTargetDays.toInt(),
+                pagesReadToday = current.pagesReadToday.toInt(),
+                totalPagesRead = current.totalPagesRead.toInt(),
+                streakCount = current.streakCount.toInt().coerceAtLeast(1)
+            )
+            if (_authUser.value != null) {
+                cloudSync?.updateReadingProgress(
+                    surahNumber = 1,
+                    surahName = "الفاتحة",
+                    ayahNumber = 1,
+                    pageNumber = 1,
+                    khatmahTargetDays = current.khatmahTargetDays.toInt(),
+                    pagesReadToday = current.pagesReadToday.toInt(),
+                    totalPagesRead = current.totalPagesRead.toInt(),
+                    streakCount = current.streakCount.toInt().coerceAtLeast(1)
+                )
+            }
+        }
+        loadSurah(1, 1)
+    }
+
     val readerTheme: StateFlow<ReaderTheme> = appSettings.map { it.readerTheme }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), ReaderTheme.AUTO_BY_THEME)
     val customBgColorArgb: StateFlow<Long> = appSettings.map { it.customBgColorArgb }
@@ -335,6 +372,11 @@ class QuranViewModel(
     private var lastAppliedSpeed: Float? = null
     private var lastAppliedAutoPlay: Boolean? = null
 
+    private var autoSaveDebounceJob: Job? = null
+    private var lastAutoSavedPositionKey: String? = null
+    private var lastAutoSavedCloudKey: String? = null
+    private var lastAutoSavedCloudTimeMillis: Long = 0L
+
     init {
         viewModelScope.launch {
             localStore.ensureInitialized()
@@ -342,7 +384,10 @@ class QuranViewModel(
             refreshDownloadedAudio()
             val initialSettings = settingsRepository.settingsFlow.first()
             val initialProgress = localStore.getReadingProgressSnapshot()
-            val hasSavedPosition = initialProgress.lastSurahNumber > 1L || initialProgress.lastAyahNumber > 1L
+            val hasSavedPosition = initialProgress.lastSurahNumber > 1L ||
+                initialProgress.lastAyahNumber > 1L ||
+                initialProgress.lastPageNumber > 1L ||
+                initialProgress.lastReadTimeMillis > 0L
             when (initialSettings.lastReadBehavior) {
                 LastReadBehavior.AUTO_RESUME -> {
                     if (hasSavedPosition) {
@@ -350,6 +395,7 @@ class QuranViewModel(
                             initialProgress.lastSurahNumber.toInt(),
                             initialProgress.lastAyahNumber.toInt()
                         )
+                        _uiMessage.value = "متابعة القراءة من آخر موضع"
                     } else {
                         loadSurah(1)
                     }
@@ -366,11 +412,8 @@ class QuranViewModel(
             }
         }
         viewModelScope.launch {
-            _authUser.value?.let { user ->
-                cloudSync?.ensureUserInitialized(
-                    displayName = user.displayName.orEmpty(),
-                    email = user.email.orEmpty()
-                )
+            _authUser.value?.let {
+                syncLocalDataToCloud()
             }
         }
         viewModelScope.launch {
@@ -415,10 +458,6 @@ class QuranViewModel(
         _authUser.value = user
         if (user != null && cloudSync != null) {
             viewModelScope.launch {
-                cloudSync.ensureUserInitialized(
-                    displayName = user.displayName.orEmpty(),
-                    email = user.email.orEmpty()
-                )
                 syncLocalDataToCloud()
                 _uiMessage.value = "تم تسجيل الدخول ومزامنة البيانات مع حسابك في Google"
             }
@@ -429,41 +468,95 @@ class QuranViewModel(
         val user = _authUser.value ?: return
         val syncRepo = cloudSync ?: return
         viewModelScope.launch {
+            val localProg = localStore.getReadingProgressSnapshot()
             syncRepo.ensureUserInitialized(
                 displayName = user.displayName.orEmpty(),
-                email = user.email.orEmpty()
+                email = user.email.orEmpty(),
+                seedProgress = localProg
             )
-            val localProg = localStore.getReadingProgressSnapshot()
-            syncRepo.updateReadingProgress(
-                surahNumber = localProg.lastSurahNumber.toInt(),
-                surahName = localProg.lastSurahName,
-                ayahNumber = localProg.lastAyahNumber.toInt(),
-                pageNumber = localProg.lastPageNumber.toInt(),
-                khatmahTargetDays = localProg.khatmahTargetDays.toInt(),
-                pagesReadToday = localProg.pagesReadToday.toInt(),
-                totalPagesRead = localProg.totalPagesRead.toInt(),
-                streakCount = localProg.streakCount.toInt()
-            )
-            localStore.getFavoritesSnapshot().forEach { fav ->
-                val type = BookmarkType.fromRaw(fav.bookmarkType)
-                syncRepo.saveFavorite(
-                    surahNumber = fav.surahNumber.toInt(),
-                    surahName = fav.surahName,
-                    ayahNumber = fav.ayahNumber.toInt(),
-                    pageNumber = fav.pageNumber.toInt(),
-                    ayahText = fav.ayahText,
-                    bookmarkType = type
+            val bundle = syncRepo.fetchUserRestoreBundle().getOrNull()
+
+            // Restore or push Last Reading Position based on newest valid activity
+            val cloudProg = bundle?.progress
+            val localUntouched = localProg.lastSurahNumber <= 1L &&
+                localProg.lastAyahNumber <= 1L &&
+                localProg.lastPageNumber <= 1L &&
+                localProg.lastReadTimeMillis <= 0L
+            val cloudTime = cloudProg?.effectiveLastReadTimeMillis() ?: 0L
+            val localTime = localProg.effectiveLastReadTimeMillis()
+
+            if (cloudProg != null && (localUntouched || cloudTime > localTime)) {
+                localStore.restoreCloudReadingProgress(cloudProg)
+            } else {
+                syncRepo.updateReadingProgress(
+                    surahNumber = localProg.lastSurahNumber.toInt(),
+                    surahName = localProg.lastSurahName,
+                    ayahNumber = localProg.lastAyahNumber.toInt(),
+                    pageNumber = localProg.lastPageNumber.toInt(),
+                    khatmahTargetDays = localProg.khatmahTargetDays.toInt(),
+                    pagesReadToday = localProg.pagesReadToday.toInt(),
+                    totalPagesRead = localProg.totalPagesRead.toInt(),
+                    streakCount = localProg.streakCount.toInt()
                 )
             }
-            localStore.getNotesSnapshot().forEach { note ->
-                syncRepo.saveNote(
-                    surahNumber = note.surahNumber.toInt(),
-                    surahName = note.surahName,
-                    ayahNumber = note.ayahNumber.toInt(),
-                    ayahText = note.ayahText,
-                    noteText = note.noteText,
-                    tag = note.tag
-                )
+
+            // Merge Bookmarks bidirectionally without duplicating
+            val cloudFavs = bundle?.favorites.orEmpty()
+            val localFavs = localStore.getFavoritesSnapshot()
+            val cloudFavMap = cloudFavs.associateBy { it.id }
+            val localFavMap = localFavs.associateBy { it.id }
+
+            cloudFavs.forEach { cloudFav ->
+                val localMatch = localFavMap[cloudFav.id]
+                val cloudFavTime = cloudFav.updatedAt?.toDate()?.time ?: cloudFav.effectiveCreatedAtMillis()
+                if (localMatch == null || cloudFavTime >= localMatch.updatedAtMillis) {
+                    localStore.upsertSyncedFavorite(cloudFav)
+                }
+            }
+            localFavs.forEach { fav ->
+                val cloudMatch = cloudFavMap[fav.id]
+                val cloudFavTime = cloudMatch?.updatedAt?.toDate()?.time ?: cloudMatch?.effectiveCreatedAtMillis() ?: 0L
+                if (cloudMatch == null || fav.updatedAtMillis > cloudFavTime) {
+                    val color = fav.colorTagEnum()
+                    syncRepo.saveFavorite(
+                        surahNumber = fav.surahNumber.toInt(),
+                        surahName = fav.surahName,
+                        ayahNumber = fav.ayahNumber.toInt(),
+                        pageNumber = fav.pageNumber.toInt(),
+                        ayahText = fav.ayahText,
+                        bookmarkType = color.mappedType,
+                        favoriteId = fav.id,
+                        note = fav.note,
+                        colorTag = color,
+                        pageLevel = fav.pageLevel
+                    )
+                }
+            }
+
+            // Merge Notes without duplicating identical entries
+            val cloudNotes = bundle?.notes.orEmpty()
+            val localNotes = localStore.getNotesSnapshot()
+            val cloudNoteKeys = cloudNotes.map { "${it.surahNumber}_${it.ayahNumber}_${it.noteText.trim()}" }.toSet()
+            val localNoteKeys = localNotes.map { "${it.surahNumber}_${it.ayahNumber}_${it.noteText.trim()}" }.toSet()
+
+            cloudNotes.forEach { note ->
+                val key = "${note.surahNumber}_${note.ayahNumber}_${note.noteText.trim()}"
+                if (key !in localNoteKeys) {
+                    localStore.upsertSyncedNote(note)
+                }
+            }
+            localNotes.forEach { note ->
+                val key = "${note.surahNumber}_${note.ayahNumber}_${note.noteText.trim()}"
+                if (key !in cloudNoteKeys) {
+                    syncRepo.saveNote(
+                        surahNumber = note.surahNumber.toInt(),
+                        surahName = note.surahName,
+                        ayahNumber = note.ayahNumber.toInt(),
+                        ayahText = note.ayahText,
+                        noteText = note.noteText,
+                        tag = note.tag
+                    )
+                }
             }
         }
     }
@@ -560,36 +653,64 @@ class QuranViewModel(
 
     fun saveReadingPosition(ayah: Ayah) {
         viewModelScope.launch {
-            val currentProgress = (readingProgressState.value as? CloudUiState.Success)?.data
-            val targetDays = (currentProgress?.khatmahTargetDays ?: 30L).toInt()
-            val prevTotal = (currentProgress?.totalPagesRead ?: 0L).toInt()
-            val prevToday = (currentProgress?.pagesReadToday ?: 0L).toInt()
-            val streak = (currentProgress?.streakCount ?: 1L).toInt().coerceAtLeast(1)
+            persistReadingPositionInternal(ayah = ayah, incrementPageStats = true, syncCloudImmediately = true)
+            _uiMessage.value = "تم حفظ موضع القراءة: سورة ${ayah.surahName} - آية ${ayah.numberInSurah}"
+        }
+    }
 
-            localStore.updateReadingProgress(
+    private suspend fun persistReadingPositionInternal(
+        ayah: Ayah,
+        incrementPageStats: Boolean,
+        syncCloudImmediately: Boolean
+    ) {
+        val posKey = "${ayah.surahNumber}_${ayah.numberInSurah}_${ayah.page}"
+        val previous = localStore.getReadingProgressSnapshot()
+        val pageChanged = previous.lastPageNumber.toInt() != ayah.page
+        val positionChanged = posKey != lastAutoSavedPositionKey ||
+            previous.lastSurahNumber.toInt() != ayah.surahNumber ||
+            previous.lastAyahNumber.toInt() != ayah.numberInSurah ||
+            previous.lastPageNumber.toInt() != ayah.page
+
+        if (!positionChanged && !incrementPageStats) {
+            return
+        }
+        lastAutoSavedPositionKey = posKey
+
+        val targetDays = previous.khatmahTargetDays.toInt().coerceIn(1, 365)
+        val delta = if (incrementPageStats || pageChanged) 1 else 0
+        val newToday = (previous.pagesReadToday.toInt() + delta).coerceIn(0, 604)
+        val newTotal = (previous.totalPagesRead.toInt() + delta).coerceAtLeast(0)
+        val streak = previous.streakCount.toInt().coerceAtLeast(1)
+
+        localStore.updateReadingProgress(
+            surahNumber = ayah.surahNumber,
+            surahName = ayah.surahName,
+            ayahNumber = ayah.numberInSurah,
+            pageNumber = ayah.page,
+            khatmahTargetDays = targetDays,
+            pagesReadToday = newToday,
+            totalPagesRead = newTotal,
+            streakCount = streak
+        )
+
+        val now = System.currentTimeMillis()
+        val shouldSyncCloud = _authUser.value != null && cloudSync != null && (
+            syncCloudImmediately ||
+                posKey != lastAutoSavedCloudKey && (now - lastAutoSavedCloudTimeMillis >= 4500L)
+            )
+        if (shouldSyncCloud) {
+            lastAutoSavedCloudKey = posKey
+            lastAutoSavedCloudTimeMillis = now
+            cloudSync?.updateReadingProgress(
                 surahNumber = ayah.surahNumber,
                 surahName = ayah.surahName,
                 ayahNumber = ayah.numberInSurah,
                 pageNumber = ayah.page,
                 khatmahTargetDays = targetDays,
-                pagesReadToday = (prevToday + 1).coerceAtMost(604),
-                totalPagesRead = prevTotal + 1,
+                pagesReadToday = newToday,
+                totalPagesRead = newTotal,
                 streakCount = streak
             )
-
-            if (_authUser.value != null) {
-                cloudSync?.updateReadingProgress(
-                    surahNumber = ayah.surahNumber,
-                    surahName = ayah.surahName,
-                    ayahNumber = ayah.numberInSurah,
-                    pageNumber = ayah.page,
-                    khatmahTargetDays = targetDays,
-                    pagesReadToday = (prevToday + 1).coerceAtMost(604),
-                    totalPagesRead = prevTotal + 1,
-                    streakCount = streak
-                )
-            }
-            _uiMessage.value = "تم حفظ موضع القراءة: سورة ${ayah.surahName} - آية ${ayah.numberInSurah}"
         }
     }
 
@@ -633,28 +754,63 @@ class QuranViewModel(
         }
     }
 
-    fun saveBookmark(ayah: Ayah, type: BookmarkType) {
+    fun saveOrUpdateBookmark(
+        surahNumber: Int,
+        surahName: String,
+        ayahNumber: Int,
+        pageNumber: Int,
+        ayahText: String,
+        colorTag: BookmarkColorTag,
+        note: String,
+        pageLevel: Boolean = false,
+        existingId: String? = null
+    ) {
         viewModelScope.launch {
-            localStore.saveFavorite(
-                surahNumber = ayah.surahNumber,
-                surahName = ayah.surahName,
-                ayahNumber = ayah.numberInSurah,
-                pageNumber = ayah.page,
-                ayahText = ayah.textUthmani,
-                bookmarkType = type
+            val result = localStore.saveBookmark(
+                surahNumber = surahNumber,
+                surahName = surahName,
+                ayahNumber = ayahNumber,
+                pageNumber = pageNumber,
+                ayahText = ayahText,
+                colorTag = colorTag,
+                note = note,
+                pageLevel = pageLevel,
+                existingId = existingId
             )
+            if (result.isDuplicateSkipped) {
+                _uiMessage.value = "هذه الإشارة المرجعية محفوظة بالفعل بنفس الملاحظة"
+                return@launch
+            }
             if (_authUser.value != null) {
                 cloudSync?.saveFavorite(
-                    surahNumber = ayah.surahNumber,
-                    surahName = ayah.surahName,
-                    ayahNumber = ayah.numberInSurah,
-                    pageNumber = ayah.page,
-                    ayahText = ayah.textUthmani,
-                    bookmarkType = type
+                    surahNumber = surahNumber,
+                    surahName = surahName,
+                    ayahNumber = ayahNumber,
+                    pageNumber = pageNumber,
+                    ayahText = ayahText,
+                    bookmarkType = colorTag.mappedType,
+                    favoriteId = result.id,
+                    note = note,
+                    colorTag = colorTag,
+                    pageLevel = pageLevel
                 )
             }
-            _uiMessage.value = "تم الحفظ في ${type.arabicLabel}"
+            _uiMessage.value = "✅ تم حفظ الإشارة المرجعية بنجاح"
         }
+    }
+
+    fun saveBookmark(ayah: Ayah, type: BookmarkType) {
+        saveOrUpdateBookmark(
+            surahNumber = ayah.surahNumber,
+            surahName = ayah.surahName,
+            ayahNumber = ayah.numberInSurah,
+            pageNumber = ayah.page,
+            ayahText = ayah.textUthmani,
+            colorTag = BookmarkColorTag.fromBookmarkType(type),
+            note = "",
+            pageLevel = false,
+            existingId = null
+        )
     }
 
     fun deleteFavorite(favoriteId: String) {
@@ -663,6 +819,7 @@ class QuranViewModel(
             if (_authUser.value != null) {
                 cloudSync?.deleteFavorite(favoriteId)
             }
+            _uiMessage.value = "تم حذف الإشارة المرجعية"
         }
     }
 
@@ -670,6 +827,9 @@ class QuranViewModel(
         val current = _activeReadingSession.value
         if (current != null) {
             _activeReadingSession.value = current.copy(lastAyah = initialAyah)
+            viewModelScope.launch {
+                persistReadingPositionInternal(ayah = initialAyah, incrementPageStats = false, syncCloudImmediately = false)
+            }
             return
         }
         val startedAt = System.currentTimeMillis()
@@ -679,6 +839,9 @@ class QuranViewModel(
             lastAyah = initialAyah,
             elapsedSeconds = 0L
         )
+        viewModelScope.launch {
+            persistReadingPositionInternal(ayah = initialAyah, incrementPageStats = false, syncCloudImmediately = false)
+        }
         sessionTickerJob?.cancel()
         sessionTickerJob = viewModelScope.launch {
             while (isActive) {
@@ -686,6 +849,13 @@ class QuranViewModel(
                 val active = _activeReadingSession.value ?: break
                 val elapsed = ((System.currentTimeMillis() - active.startedAtMillis) / 1000L).coerceAtLeast(0L)
                 _activeReadingSession.value = active.copy(elapsedSeconds = elapsed)
+                if (elapsed > 0L && elapsed % 5L == 0L) {
+                    persistReadingPositionInternal(
+                        ayah = active.lastAyah,
+                        incrementPageStats = false,
+                        syncCloudImmediately = true
+                    )
+                }
             }
         }
     }
@@ -694,8 +864,20 @@ class QuranViewModel(
         val current = _activeReadingSession.value
         if (current == null) {
             startReadingSession(ayah)
-        } else {
-            _activeReadingSession.value = current.copy(lastAyah = ayah)
+            return
+        }
+        val pageOrSurahChanged = current.lastAyah.page != ayah.page || current.lastAyah.surahNumber != ayah.surahNumber
+        _activeReadingSession.value = current.copy(lastAyah = ayah)
+        autoSaveDebounceJob?.cancel()
+        autoSaveDebounceJob = viewModelScope.launch {
+            if (!pageOrSurahChanged) {
+                delay(450L)
+            }
+            persistReadingPositionInternal(
+                ayah = ayah,
+                incrementPageStats = pageOrSurahChanged,
+                syncCloudImmediately = pageOrSurahChanged
+            )
         }
     }
 
@@ -707,6 +889,8 @@ class QuranViewModel(
         val active = _activeReadingSession.value ?: return
         sessionTickerJob?.cancel()
         sessionTickerJob = null
+        autoSaveDebounceJob?.cancel()
+        autoSaveDebounceJob = null
         _activeReadingSession.value = null
 
         val endedAt = System.currentTimeMillis()
@@ -745,11 +929,11 @@ class QuranViewModel(
                 )
 
                 val pagesDelta = (abs(active.lastAyah.page - active.startAyah.page) + 1).coerceAtLeast(1)
-                val currentProgress = (readingProgressState.value as? CloudUiState.Success)?.data
-                val targetDays = (currentProgress?.khatmahTargetDays ?: 30L).toInt()
-                val prevTotal = (currentProgress?.totalPagesRead ?: 0L).toInt()
-                val prevToday = (currentProgress?.pagesReadToday ?: 0L).toInt()
-                val streak = (currentProgress?.streakCount ?: 1L).toInt().coerceAtLeast(1)
+                val currentProgress = localStore.getReadingProgressSnapshot()
+                val targetDays = currentProgress.khatmahTargetDays.toInt().coerceIn(1, 365)
+                val prevTotal = currentProgress.totalPagesRead.toInt()
+                val prevToday = currentProgress.pagesReadToday.toInt()
+                val streak = currentProgress.streakCount.toInt().coerceAtLeast(1)
 
                 localStore.updateReadingProgress(
                     surahNumber = active.lastAyah.surahNumber,
@@ -778,6 +962,14 @@ class QuranViewModel(
                     _uiMessage.value = "تم حفظ جلسة القراءة في السجل (${PrayerTimesCalculator.formatDurationHms(durationSec)})"
                 }
             }
+        } else {
+            viewModelScope.launch {
+                persistReadingPositionInternal(
+                    ayah = active.lastAyah,
+                    incrementPageStats = false,
+                    syncCloudImmediately = true
+                )
+            }
         }
 
         if (restartAfter) {
@@ -787,13 +979,15 @@ class QuranViewModel(
 
     fun markDailyWirdBookmark(ayah: Ayah) {
         viewModelScope.launch {
-            localStore.saveFavorite(
+            val result = localStore.saveBookmark(
                 surahNumber = ayah.surahNumber,
                 surahName = ayah.surahName,
                 ayahNumber = ayah.numberInSurah,
                 pageNumber = ayah.page,
                 ayahText = ayah.textUthmani,
-                bookmarkType = BookmarkType.WIRD
+                colorTag = BookmarkColorTag.RED,
+                note = "علامة الورد اليومي",
+                pageLevel = false
             )
             if (_authUser.value != null) {
                 cloudSync?.saveFavorite(
@@ -802,7 +996,11 @@ class QuranViewModel(
                     ayahNumber = ayah.numberInSurah,
                     pageNumber = ayah.page,
                     ayahText = ayah.textUthmani,
-                    bookmarkType = BookmarkType.WIRD
+                    bookmarkType = BookmarkType.WIRD,
+                    favoriteId = result.id,
+                    note = "علامة الورد اليومي",
+                    colorTag = BookmarkColorTag.RED,
+                    pageLevel = false
                 )
             }
 

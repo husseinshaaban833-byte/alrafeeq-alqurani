@@ -352,4 +352,139 @@ class ExampleRobolectricTest {
     assertEquals("٠ م.ب", com.example.util.ArabicTextUtils.formatBytesReadable(0L))
     assertTrue(com.example.util.ArabicTextUtils.formatBytesReadable(2L * 1024L * 1024L).contains("2.0 م.ب"))
   }
+
+  @Test
+  fun `last reading position tracks surah progress and relative arabic timestamps`() = runBlocking {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val db = Room.inMemoryDatabaseBuilder(context, QuranAppDatabase::class.java)
+      .allowMainThreadQueries()
+      .build()
+    try {
+      val repo = LocalQuranStoreRepository(db.quranLocalDao())
+      val fixedTime = 1_765_500_000_000L
+      // Surah Al-Mulk (67) has 30 ayahs -> ayah 15 = 50%
+      repo.updateReadingProgress(
+        surahNumber = 67,
+        surahName = "الملك",
+        ayahNumber = 15,
+        pageNumber = 563,
+        khatmahTargetDays = 30,
+        pagesReadToday = 3,
+        totalPagesRead = 150,
+        streakCount = 7,
+        timestampMillis = fixedTime
+      )
+      val snap = repo.getReadingProgressSnapshot()
+      assertEquals(67L, snap.lastSurahNumber)
+      assertEquals(15L, snap.lastAyahNumber)
+      assertEquals(563L, snap.lastPageNumber)
+      assertEquals(50L, snap.surahProgressPercent)
+      assertEquals(fixedTime, snap.lastReadTimeMillis)
+
+      assertEquals("الآن", com.example.util.ArabicTextUtils.formatRelativeTimeArabic(fixedTime, fixedTime + 15_000L))
+      assertTrue(com.example.util.ArabicTextUtils.formatRelativeTimeArabic(fixedTime, fixedTime + 120_000L).contains("منذ"))
+      assertTrue(com.example.util.ArabicTextUtils.formatGregorianArabicDate(fixedTime).isNotBlank())
+
+      // Restore from cloud with missing surahProgressPercent computes accurately
+      repo.restoreCloudReadingProgress(
+        com.example.data.model.ReadingProgress(
+          lastSurahNumber = 114,
+          lastSurahName = "الناس",
+          lastAyahNumber = 3,
+          lastPageNumber = 604,
+          surahProgressPercent = 0,
+          lastReadTimeMillis = fixedTime + 5_000L
+        )
+      )
+      val restored = repo.getReadingProgressSnapshot()
+      assertEquals(114L, restored.lastSurahNumber)
+      assertEquals(50, restored.effectiveSurahProgressPercent(6))
+    } finally {
+      db.close()
+    }
+  }
+
+  @Test
+  fun `bookmarks prevent exact duplicates distinguish notes preserve creation date and support page level`() = runBlocking {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val db = Room.inMemoryDatabaseBuilder(context, QuranAppDatabase::class.java)
+      .allowMainThreadQueries()
+      .build()
+    try {
+      val repo = LocalQuranStoreRepository(db.quranLocalDao())
+      val first = repo.saveBookmark(
+        surahNumber = 2,
+        surahName = "البقرة",
+        ayahNumber = 255,
+        pageNumber = 42,
+        ayahText = "اللَّهُ لَا إِلَٰهَ إِلَّا هُوَ الْحَيُّ الْقَيُّومُ",
+        colorTag = com.example.data.model.BookmarkColorTag.GREEN,
+        note = "آية الكرسي",
+        pageLevel = false
+      )
+      assertEquals(false, first.isDuplicateSkipped)
+      val createdTime = repo.getFavoriteById(first.id)!!.createdAtMillis
+
+      // Exact duplicate same ayah + same note + same color -> skipped
+      val duplicate = repo.saveBookmark(
+        surahNumber = 2,
+        surahName = "البقرة",
+        ayahNumber = 255,
+        pageNumber = 42,
+        ayahText = "اللَّهُ لَا إِلَٰهَ إِلَّا هُوَ الْحَيُّ الْقَيُّومُ",
+        colorTag = com.example.data.model.BookmarkColorTag.GREEN,
+        note = "آية الكرسي",
+        pageLevel = false
+      )
+      assertTrue(duplicate.isDuplicateSkipped)
+      assertEquals(1, repo.getFavoritesSnapshot().size)
+
+      // Different color on same note -> updates existing and preserves createdAtMillis
+      val updatedColor = repo.saveBookmark(
+        surahNumber = 2,
+        surahName = "البقرة",
+        ayahNumber = 255,
+        pageNumber = 42,
+        ayahText = "اللَّهُ لَا إِلَٰهَ إِلَّا هُوَ الْحَيُّ الْقَيُّومُ",
+        colorTag = com.example.data.model.BookmarkColorTag.YELLOW,
+        note = "آية الكرسي",
+        pageLevel = false
+      )
+      assertTrue(updatedColor.wasUpdated)
+      assertEquals(createdTime, repo.getFavoriteById(first.id)!!.createdAtMillis)
+      assertEquals(com.example.data.model.BookmarkColorTag.YELLOW, repo.getFavoriteById(first.id)!!.colorTagEnum())
+
+      // Different note on same ayah -> allowed as distinct bookmark
+      val distinctNote = repo.saveBookmark(
+        surahNumber = 2,
+        surahName = "البقرة",
+        ayahNumber = 255,
+        pageNumber = 42,
+        ayahText = "اللَّهُ لَا إِلَٰهَ إِلَّا هُوَ الْحَيُّ الْقَيُّومُ",
+        colorTag = com.example.data.model.BookmarkColorTag.RED,
+        note = "مراجعة يومية",
+        pageLevel = false
+      )
+      assertEquals(false, distinctNote.isDuplicateSkipped)
+      assertEquals(2, repo.getFavoritesSnapshot().size)
+
+      // Page-level bookmark on same page/ayah is stored separately
+      val pageBookmark = repo.saveBookmark(
+        surahNumber = 2,
+        surahName = "البقرة",
+        ayahNumber = 255,
+        pageNumber = 42,
+        ayahText = "اللَّهُ لَا إِلَٰهَ إِلَّا هُوَ الْحَيُّ الْقَيُّومُ",
+        colorTag = com.example.data.model.BookmarkColorTag.BLUE,
+        note = "صفحة كاملة",
+        pageLevel = true
+      )
+      assertEquals(false, pageBookmark.isDuplicateSkipped)
+      val all = repo.getFavoritesSnapshot()
+      assertEquals(3, all.size)
+      assertTrue(all.any { it.pageLevel && it.pageNumber == 42L })
+    } finally {
+      db.close()
+    }
+  }
 }
