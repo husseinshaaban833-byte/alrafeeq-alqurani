@@ -52,6 +52,7 @@ import com.example.ui.theme.CalligraphyFontFamily
 @Composable
 fun SettingsScreen(
     viewModel: QuranViewModel,
+    initialFocusPrayer: Boolean = false,
     onBack: (() -> Unit)? = null,
     onOpenSearchQuran: () -> Unit = {},
     onOpenSearchTafsir: () -> Unit = {},
@@ -63,11 +64,12 @@ fun SettingsScreen(
     val settings by viewModel.appSettings.collectAsStateWithLifecycle()
 
     var filterText by remember { mutableStateOf("") }
-    var expandDisplay by remember { mutableStateOf(true) }
-    var expandTypography by remember { mutableStateOf(true) }
+    var expandDisplay by remember(initialFocusPrayer) { mutableStateOf(!initialFocusPrayer) }
+    var expandTypography by remember(initialFocusPrayer) { mutableStateOf(!initialFocusPrayer) }
     var expandAudio by remember { mutableStateOf(false) }
     var expandTafsir by remember { mutableStateOf(false) }
     var expandSearchAlerts by remember { mutableStateOf(false) }
+    var expandPrayerQibla by remember(initialFocusPrayer) { mutableStateOf(initialFocusPrayer) }
     var showResetConfirm by remember { mutableStateOf(false) }
 
     val q = filterText.trim()
@@ -76,6 +78,7 @@ fun SettingsScreen(
     val showAudio = q.isEmpty() || listOf("صوت", "تلاوة", "قارئ", "تحمي", "واي فاي", "سرعة", "تكرار", "تخزين", "حذف").any { q.contains(it) || it.contains(q) }
     val showTafsir = q.isEmpty() || listOf("تفسير", "ترجم", "تدبر", "تجويد", "كلمة", "متشابه", "مواضيع").any { q.contains(it) || it.contains(q) }
     val showSearchAlerts = q.isEmpty() || listOf("بحث", "صوتي", "تنبيه", "صلاة", "ورد", "نسخ", "مزامن", "مشارك", "صور", "مفضل", "ملاحظ").any { q.contains(it) || it.contains(q) }
+    val showPrayerQibla = q.isEmpty() || listOf("صلاة", "مواقيت", "أذان", "اذان", "مؤذن", "قبلة", "بوصلة", "موقع", "مذهب", "حساب", "هجري", "اهتزاز", "عد").any { q.contains(it) || it.contains(q) }
 
     if (showResetConfirm) {
         AlertDialog(
@@ -238,6 +241,17 @@ fun SettingsScreen(
                         onOpenBookmarks = onOpenBookmarks,
                         onOpenFavorites = onOpenFavorites,
                         onOpenNotes = onOpenNotes
+                    )
+                }
+            }
+
+            if (showPrayerQibla) {
+                item {
+                    PrayerAndQiblaSettingsSection(
+                        settings = settings,
+                        viewModel = viewModel,
+                        expanded = expandPrayerQibla || q.isNotEmpty(),
+                        onToggleExpand = { expandPrayerQibla = !expandPrayerQibla }
                     )
                 }
             }

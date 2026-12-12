@@ -1,5 +1,6 @@
 package com.example
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -68,10 +69,12 @@ import com.example.data.local.UserPreferencesDataStore
 import com.example.data.local.db.LocalQuranStoreRepository
 import com.example.data.local.db.QuranAppDatabase
 import com.example.data.remote.QuranRepository
+import com.example.notifications.PrayerAlarmReceiver
 import com.example.ui.QuranViewModel
 import com.example.ui.screens.FavoritesAndNotesScreen
 import com.example.ui.screens.FullAudioPlayerScreen
 import com.example.ui.screens.HomeScreen
+import com.example.ui.screens.LocationOnboardingDialog
 import com.example.ui.screens.MiniAudioPlayerBar
 import com.example.ui.screens.MushafScreen
 import com.example.ui.screens.SearchAndIndexScreen
@@ -110,18 +113,33 @@ private enum class BottomNavTab(
 }
 
 class MainActivity : ComponentActivity() {
+    private var launchTargetState = mutableStateOf<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         configureAppCheck(this, intent)
+        launchTargetState.value = intent?.getStringExtra(PrayerAlarmReceiver.EXTRA_TARGET_SCREEN)
         enableEdgeToEdge()
         setContent {
-            AppContent()
+            AppContent(
+                notificationLaunchTarget = launchTargetState.value,
+                onConsumeLaunchTarget = { launchTargetState.value = null }
+            )
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        launchTargetState.value = intent.getStringExtra(PrayerAlarmReceiver.EXTRA_TARGET_SCREEN)
     }
 }
 
 @Composable
-private fun AppContent() {
+private fun AppContent(
+    notificationLaunchTarget: String?,
+    onConsumeLaunchTarget: () -> Unit
+) {
     val context = LocalContext.current
     val isFirebaseReady = remember(context) { FirebaseApp.getApps(context).isNotEmpty() }
 
@@ -163,7 +181,8 @@ private fun AppContent() {
                     audioDownloadManager = audioDlManager,
                     audioPlayer = player,
                     aiRepository = QuranAiRepository(context = app, localDao = dao, quranRepository = quranRepo),
-                    initialAuthUser = initialUser
+                    initialAuthUser = initialUser,
+                    appContext = app.applicationContext
                 )
             }
         }
@@ -181,6 +200,7 @@ private fun AppContent() {
     }
 
     val appSettings by viewModel.appSettings.collectAsStateWithLifecycle()
+    val selectedCity by viewModel.selectedCity.collectAsStateWithLifecycle()
     LaunchedEffect(appSettings.audioStorageMode) {
         storageModeRef.set(appSettings.audioStorageMode)
         viewModel.refreshDownloadedAudio()
@@ -191,8 +211,27 @@ private fun AppContent() {
             modifier = Modifier.fillMaxSize(),
             color = MaterialTheme.colorScheme.background
         ) {
+            if (!appSettings.locationOnboardingCompleted) {
+                LocationOnboardingDialog(
+                    currentCity = selectedCity,
+                    onAllowLocationSuccess = {
+                        viewModel.refreshGpsLocationNow(showFeedback = true)
+                        viewModel.completeLocationOnboardingManual()
+                    },
+                    onSelectCityManual = { city ->
+                        viewModel.selectCity(city)
+                        viewModel.completeLocationOnboardingManual()
+                    },
+                    onDismissManualFallback = {
+                        viewModel.completeLocationOnboardingManual()
+                    }
+                )
+            }
+
             QuranCompanionScaffold(
                 viewModel = viewModel,
+                notificationLaunchTarget = notificationLaunchTarget,
+                onConsumeLaunchTarget = onConsumeLaunchTarget,
                 onAuthChanged = {
                     val user = if (isFirebaseReady) runCatching { Firebase.auth.currentUser }.getOrNull() else null
                     viewModel.refreshAuthState(user)
@@ -205,6 +244,8 @@ private fun AppContent() {
 @Composable
 private fun QuranCompanionScaffold(
     viewModel: QuranViewModel,
+    notificationLaunchTarget: String?,
+    onConsumeLaunchTarget: () -> Unit,
     onAuthChanged: () -> Unit
 ) {
     var activeDestination by remember { mutableStateOf(AppDestination.HOME) }
@@ -213,7 +254,23 @@ private fun QuranCompanionScaffold(
     var focusSearchNonce by remember { mutableIntStateOf(0) }
     var favoritesInitialTab by remember { mutableIntStateOf(0) }
     var toolsInitialSection by remember { mutableStateOf(ToolSection.HUB) }
+    var settingsFocusPrayer by remember { mutableStateOf(false) }
     var showFullAudioPlayer by remember { mutableStateOf(false) }
+
+    LaunchedEffect(notificationLaunchTarget) {
+        when (notificationLaunchTarget) {
+            PrayerAlarmReceiver.TARGET_PRAYER -> {
+                toolsInitialSection = ToolSection.PRAYER_QIBLA
+                activeDestination = AppDestination.MORE
+                onConsumeLaunchTarget()
+            }
+            PrayerAlarmReceiver.TARGET_ADHKAR -> {
+                toolsInitialSection = ToolSection.ADHKAR
+                activeDestination = AppDestination.MORE
+                onConsumeLaunchTarget()
+            }
+        }
+    }
 
     fun openMushaf(surah: Int, ayah: Int?) {
         if (activeDestination != AppDestination.MUSHAF && activeDestination != AppDestination.SETTINGS) {
@@ -223,10 +280,11 @@ private fun QuranCompanionScaffold(
         activeDestination = AppDestination.MUSHAF
     }
 
-    fun openSettings() {
+    fun openSettings(focusPrayer: Boolean = false) {
         if (activeDestination != AppDestination.SETTINGS) {
             lastNonOverlayDestination = activeDestination
         }
+        settingsFocusPrayer = focusPrayer
         activeDestination = AppDestination.SETTINGS
     }
 
@@ -422,6 +480,10 @@ private fun QuranCompanionScaffold(
                             toolsInitialSection = ToolSection.PRAYER_QIBLA
                             activeDestination = AppDestination.MORE
                         },
+                        onOpenQibla = {
+                            toolsInitialSection = ToolSection.QIBLA
+                            activeDestination = AppDestination.MORE
+                        },
                         onOpenAdhkar = {
                             toolsInitialSection = ToolSection.ADHKAR
                             activeDestination = AppDestination.MORE
@@ -503,12 +565,14 @@ private fun QuranCompanionScaffold(
                         viewModel = viewModel,
                         initialSection = toolsInitialSection,
                         onOpenSurahAyah = { surah, ayah -> openMushaf(surah, ayah) },
-                        onOpenFullSettings = { openSettings() },
+                        onOpenFullSettings = { openSettings(focusPrayer = false) },
+                        onOpenPrayerSettings = { openSettings(focusPrayer = true) },
                         onSignedOut = onAuthChanged
                     )
 
                     AppDestination.SETTINGS -> SettingsScreen(
                         viewModel = viewModel,
+                        initialFocusPrayer = settingsFocusPrayer,
                         onBack = { activeDestination = lastNonOverlayDestination },
                         onOpenSearchQuran = {
                             searchInitialTab = 0

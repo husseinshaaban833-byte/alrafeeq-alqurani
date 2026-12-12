@@ -233,26 +233,52 @@ data class CityLocation(
     val countryArabic: String,
     val latitude: Double,
     val longitude: Double,
-    val timeZoneOffsetHours: Double
-)
+    val timeZoneOffsetHours: Double,
+    val timeZoneId: String = ""
+) {
+    fun formattedDisplay(): String =
+        if (countryArabic.isNotBlank()) "$nameArabic - $countryArabic" else nameArabic
+}
 
 @Immutable
 data class PrayerTimeEntry(
+    val id: String = "",
     val nameArabic: String,
     val timeFormatted: String,
-    val totalMinutes: Int
+    val totalMinutes: Int,
+    val timeFormatted12h: String = timeFormatted,
+    val manualOffsetMinutes: Int = 0,
+    val isMajorPrayer: Boolean = true
 )
 
 @Immutable
 data class PrayerTimesResult(
     val cityName: String,
+    val countryName: String = "",
     val hijriDate: String,
+    val gregorianDateFormatted: String = "",
     val prayers: List<PrayerTimeEntry>,
     val nextPrayerName: String,
+    val nextPrayerTimeFormatted12h: String = "",
     val nextPrayerCountdown: String,
+    val nextPrayerCountdownHms: String = nextPrayerCountdown,
+    val nextPrayerProgressFraction: Float = 0f,
+    val currentActivePrayerName: String = "",
     val qiblaBearingDegrees: Double,
-    val distanceToMeccaKm: Int
-)
+    val distanceToMeccaKm: Int,
+    val sunriseTime: String = "",
+    val duhaTime: String = "",
+    val zawalTime: String = "",
+    val islamicMidnightTime: String = "",
+    val lastThirdNightTime: String = "",
+    val qiyamTimeWindow: String = "",
+    val latitude: Double = 30.0444,
+    val longitude: Double = 31.2357,
+    val calculationMethodLabel: String = ""
+) {
+    fun displayLocation(): String =
+        if (countryName.isNotBlank()) "$cityName - $countryName" else cityName
+}
 
 @Immutable
 data class SearchResultItem(

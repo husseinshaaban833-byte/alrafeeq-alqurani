@@ -16,14 +16,36 @@ object QuranCatalog {
     )
 
     val cities: List<CityLocation> = listOf(
-        CityLocation("مكة المكرمة", "السعودية", 21.4225, 39.8262, 3.0),
-        CityLocation("المدينة المنورة", "السعودية", 24.4672, 39.6111, 3.0),
-        CityLocation("الرياض", "السعودية", 24.7136, 46.6753, 3.0),
-        CityLocation("القاهرة", "مصر", 30.0444, 31.2357, 2.0),
-        CityLocation("دبي", "الإمارات", 25.2048, 55.2708, 4.0),
-        CityLocation("عمّان", "الأردن", 31.9454, 35.9284, 3.0),
-        CityLocation("إسطنبول", "تركيا", 41.0082, 28.9784, 3.0),
-        CityLocation("لندن", "المملكة المتحدة", 51.5072, -0.1276, 0.0)
+        CityLocation("القاهرة", "مصر", 30.0444, 31.2357, 2.0, "Africa/Cairo"),
+        CityLocation("الإسكندرية", "مصر", 31.2001, 29.9187, 2.0, "Africa/Cairo"),
+        CityLocation("مكة المكرمة", "السعودية", 21.4225, 39.8262, 3.0, "Asia/Riyadh"),
+        CityLocation("المدينة المنورة", "السعودية", 24.4672, 39.6111, 3.0, "Asia/Riyadh"),
+        CityLocation("الرياض", "السعودية", 24.7136, 46.6753, 3.0, "Asia/Riyadh"),
+        CityLocation("جدة", "السعودية", 21.4858, 39.1925, 3.0, "Asia/Riyadh"),
+        CityLocation("الدمام", "السعودية", 26.4207, 50.0888, 3.0, "Asia/Riyadh"),
+        CityLocation("دبي", "الإمارات", 25.2048, 55.2708, 4.0, "Asia/Dubai"),
+        CityLocation("أبوظبي", "الإمارات", 24.4539, 54.3773, 4.0, "Asia/Dubai"),
+        CityLocation("الدوحة", "قطر", 25.2854, 51.5310, 3.0, "Asia/Qatar"),
+        CityLocation("الكويت", "الكويت", 29.3759, 47.9774, 3.0, "Asia/Kuwait"),
+        CityLocation("المنامة", "البحرين", 26.2285, 50.5860, 3.0, "Asia/Bahrain"),
+        CityLocation("مسقط", "عُمان", 23.5880, 58.3829, 4.0, "Asia/Muscat"),
+        CityLocation("عمّان", "الأردن", 31.9454, 35.9284, 3.0, "Asia/Amman"),
+        CityLocation("القدس", "فلسطين", 31.7683, 35.2137, 2.0, "Asia/Jerusalem"),
+        CityLocation("بيروت", "لبنان", 33.8938, 35.5018, 2.0, "Asia/Beirut"),
+        CityLocation("دمشق", "سوريا", 33.5138, 36.2765, 3.0, "Asia/Damascus"),
+        CityLocation("بغداد", "العراق", 33.3152, 44.3661, 3.0, "Asia/Baghdad"),
+        CityLocation("تونس", "تونس", 36.8065, 10.1815, 1.0, "Africa/Tunis"),
+        CityLocation("الجزائر", "الجزائر", 36.7538, 3.0588, 1.0, "Africa/Algiers"),
+        CityLocation("الرباط", "المغرب", 34.0209, -6.8416, 1.0, "Africa/Casablanca"),
+        CityLocation("الخرطوم", "السودان", 15.5007, 32.5599, 2.0, "Africa/Khartoum"),
+        CityLocation("إسطنبول", "تركيا", 41.0082, 28.9784, 3.0, "Europe/Istanbul"),
+        CityLocation("كراتشي", "باكستان", 24.8607, 67.0011, 5.0, "Asia/Karachi"),
+        CityLocation("كوالالمبور", "ماليزيا", 3.1390, 101.6869, 8.0, "Asia/Kuala_Lumpur"),
+        CityLocation("جاكرتا", "إندونيسيا", -6.2088, 106.8456, 7.0, "Asia/Jakarta"),
+        CityLocation("سنغافورة", "سنغافورة", 1.3521, 103.8198, 8.0, "Asia/Singapore"),
+        CityLocation("لندن", "المملكة المتحدة", 51.5072, -0.1276, 0.0, "Europe/London"),
+        CityLocation("باريس", "فرنسا", 48.8566, 2.3522, 1.0, "Europe/Paris"),
+        CityLocation("نيويورك", "الولايات المتحدة", 40.7128, -74.0060, -5.0, "America/New_York")
     )
 
     // Complete 114 Surahs catalog with accurate Ayah counts, Mushaf start pages (Madinah 604-page Mushaf), Juz & themes

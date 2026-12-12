@@ -166,6 +166,79 @@ enum class TafsirSourceEdition(
     }
 }
 
+enum class PrayerCalculationMethod(
+    val arabicLabel: String,
+    val fajrAngle: Double,
+    val ishaAngle: Double?,
+    val ishaIntervalMinutes: Int? = null,
+    val maghribDelayMinutes: Double = 0.0
+) {
+    UMM_AL_QURA("أم القرى - مكة المكرمة", 18.5, null, ishaIntervalMinutes = 90),
+    EGYPTIAN("الهيئة المصرية العامة للمساحة", 19.5, 17.5),
+    MUSLIM_WORLD_LEAGUE("رابطة العالم الإسلامي", 18.0, 17.0),
+    KARACHI("جامعة العلوم الإسلامية كراتشي", 18.0, 18.0),
+    ISNA("ISNA", 15.0, 15.0),
+    MWL("MWL", 18.0, 17.0),
+    NORTH_AMERICA("North America", 15.0, 15.0),
+    DUBAI("دبي (Dubai)", 18.2, 18.2),
+    KUWAIT("الكويت (Kuwait)", 18.0, 17.5),
+    QATAR("قطر (Qatar)", 18.0, null, ishaIntervalMinutes = 90),
+    TURKEY("تركيا (Turkey)", 18.0, 17.0),
+    SINGAPORE("سنغافورة (Singapore)", 20.0, 18.0);
+
+    companion object {
+        fun fromRaw(raw: String?): PrayerCalculationMethod =
+            entries.firstOrNull { it.name == raw } ?: UMM_AL_QURA
+    }
+}
+
+enum class AsrMadhabChoice(val arabicLabel: String, val shadowFactor: Int) {
+    SHAFI_STANDARD("الجمهور (الشافعي والمالكي والحنبلي)", 1),
+    HANAFI("المذهب الحنفي", 2);
+
+    companion object {
+        fun fromRaw(raw: String?): AsrMadhabChoice =
+            entries.firstOrNull { it.name == raw } ?: SHAFI_STANDARD
+    }
+}
+
+enum class MuezzinChoice(
+    val arabicLabel: String,
+    val subtitle: String,
+    val streamUrl: String
+) {
+    HARAM_MAKKI(
+        arabicLabel = "الحرم المكي",
+        subtitle = "أذان المسجد الحرام بمكة المكرمة",
+        streamUrl = "https://www.islamcan.com/audio/adhan/azan1.mp3"
+    ),
+    MASJID_NABAWI(
+        arabicLabel = "المسجد النبوي",
+        subtitle = "أذان المسجد النبوي الشريف بالمدينة المنورة",
+        streamUrl = "https://www.islamcan.com/audio/adhan/azan2.mp3"
+    ),
+    ALAFASY(
+        arabicLabel = "مشاري راشد العفاسي",
+        subtitle = "أذان عذب بصوت القارئ مشاري العفاسي",
+        streamUrl = "https://www.islamcan.com/audio/adhan/azan3.mp3"
+    ),
+    ABDULBASIT(
+        arabicLabel = "عبد الباسط عبد الصمد",
+        subtitle = "الأذان الكلاسيكي بصوت الشيخ عبد الباسط",
+        streamUrl = "https://www.islamcan.com/audio/adhan/azan4.mp3"
+    ),
+    AL_QATAMI(
+        arabicLabel = "ناصر القطامي",
+        subtitle = "أذان خاشع بصوت القارئ ناصر القطامي",
+        streamUrl = "https://www.islamcan.com/audio/adhan/azan5.mp3"
+    );
+
+    companion object {
+        fun fromRaw(raw: String?): MuezzinChoice =
+            entries.firstOrNull { it.name == raw } ?: HARAM_MAKKI
+    }
+}
+
 @Immutable
 data class AppSettings(
     // 1. العرض والمظهر
@@ -219,7 +292,7 @@ data class AppSettings(
 
     // 5. البحث، التنبيهات، المزامنة، والمعلومات
     val searchHistory: List<String> = emptyList(),
-    val prayerNotificationsEnabled: Boolean = false,
+    val prayerNotificationsEnabled: Boolean = true,
     val wirdReminderEnabled: Boolean = false,
     val dailyReadingReminderEnabled: Boolean = false,
     val wirdReminderHour: Int = 6,
@@ -227,5 +300,29 @@ data class AppSettings(
     val dailyReminderHour: Int = 21,
     val dailyReminderMinute: Int = 0,
     val cloudBackupEnabled: Boolean = false,
-    val lastCloudSyncMillis: Long = 0L
+    val lastCloudSyncMillis: Long = 0L,
+
+    // 6. مواقيت الصلاة والقبلة والموقع
+    val prayerCalculationMethod: PrayerCalculationMethod = PrayerCalculationMethod.UMM_AL_QURA,
+    val asrMadhab: AsrMadhabChoice = AsrMadhabChoice.SHAFI_STANDARD,
+    val athanEnabled: Boolean = true,
+    val muezzin: MuezzinChoice = MuezzinChoice.HARAM_MAKKI,
+    val autoUpdateLocation: Boolean = true,
+    val prayerVibrationEnabled: Boolean = true,
+    val showPrayerCountdown: Boolean = true,
+    val autoCompassCorrection: Boolean = true,
+    val showHijriDate: Boolean = true,
+    val fajrOffsetMin: Int = 0,
+    val sunriseOffsetMin: Int = 0,
+    val dhuhrOffsetMin: Int = 0,
+    val asrOffsetMin: Int = 0,
+    val maghribOffsetMin: Int = 0,
+    val ishaOffsetMin: Int = 0,
+    val locationOnboardingCompleted: Boolean = false,
+    val usingGpsLocation: Boolean = false,
+    val savedLocationName: String = "القاهرة",
+    val savedCountryName: String = "مصر",
+    val savedLatitude: Double = 30.0444,
+    val savedLongitude: Double = 31.2357,
+    val savedTimeZoneId: String = "Africa/Cairo"
 )

@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
@@ -14,13 +15,17 @@ import com.example.data.model.AppSettings
 import com.example.data.model.AppThemePreset
 import com.example.data.model.ArabicFontChoice
 import com.example.data.model.ArabicFontWeightChoice
+import com.example.data.model.AsrMadhabChoice
 import com.example.data.model.AudioRepeatUnit
 import com.example.data.model.AudioStorageMode
 import com.example.data.model.BrowseMode
 import com.example.data.model.CardCornerStyle
+import com.example.data.model.CityLocation
 import com.example.data.model.DisplayDensity
 import com.example.data.model.IslamicFrameStyle
 import com.example.data.model.LastReadBehavior
+import com.example.data.model.MuezzinChoice
+import com.example.data.model.PrayerCalculationMethod
 import com.example.data.model.QuranTextAlign
 import com.example.data.model.ReaderTheme
 import com.example.data.model.ReadingDisplayMode
@@ -102,6 +107,30 @@ class SettingsRepository(private val context: Context) {
         val DAILY_REMINDER_MINUTE = intPreferencesKey("daily_reminder_minute")
         val CLOUD_BACKUP_ENABLED = booleanPreferencesKey("cloud_backup_enabled")
         val LAST_CLOUD_SYNC_MILLIS = longPreferencesKey("last_cloud_sync_millis")
+
+        // 6. مواقيت الصلاة والقبلة والموقع
+        val PRAYER_CALC_METHOD = stringPreferencesKey("prayer_calc_method")
+        val ASR_MADHAB = stringPreferencesKey("asr_madhab")
+        val ATHAN_ENABLED = booleanPreferencesKey("athan_enabled")
+        val MUEZZIN_CHOICE = stringPreferencesKey("muezzin_choice")
+        val AUTO_UPDATE_LOCATION = booleanPreferencesKey("auto_update_location")
+        val PRAYER_VIBRATION_ENABLED = booleanPreferencesKey("prayer_vibration_enabled")
+        val SHOW_PRAYER_COUNTDOWN = booleanPreferencesKey("show_prayer_countdown")
+        val AUTO_COMPASS_CORRECTION = booleanPreferencesKey("auto_compass_correction")
+        val SHOW_HIJRI_DATE = booleanPreferencesKey("show_hijri_date")
+        val FAJR_OFFSET_MIN = intPreferencesKey("fajr_offset_min")
+        val SUNRISE_OFFSET_MIN = intPreferencesKey("sunrise_offset_min")
+        val DHUHR_OFFSET_MIN = intPreferencesKey("dhuhr_offset_min")
+        val ASR_OFFSET_MIN = intPreferencesKey("asr_offset_min")
+        val MAGHRIB_OFFSET_MIN = intPreferencesKey("maghrib_offset_min")
+        val ISHA_OFFSET_MIN = intPreferencesKey("isha_offset_min")
+        val LOCATION_ONBOARDING_COMPLETED = booleanPreferencesKey("location_onboarding_completed")
+        val USING_GPS_LOCATION = booleanPreferencesKey("using_gps_location")
+        val SAVED_LOCATION_NAME = stringPreferencesKey("saved_location_name")
+        val SAVED_COUNTRY_NAME = stringPreferencesKey("saved_country_name")
+        val SAVED_LATITUDE = doublePreferencesKey("saved_latitude")
+        val SAVED_LONGITUDE = doublePreferencesKey("saved_longitude")
+        val SAVED_TIMEZONE_ID = stringPreferencesKey("saved_timezone_id")
     }
 
     val settingsFlow: Flow<AppSettings> = dataStore.data.map { prefs ->
@@ -163,7 +192,7 @@ class SettingsRepository(private val context: Context) {
             tafsirFontSizeSp = (prefs[Keys.TAFSIR_FONT_SIZE_SP] ?: 15).coerceIn(12, 26),
 
             searchHistory = decodeHistory(prefs[Keys.SEARCH_HISTORY_JSON]),
-            prayerNotificationsEnabled = prefs[Keys.PRAYER_NOTIFICATIONS] ?: false,
+            prayerNotificationsEnabled = prefs[Keys.PRAYER_NOTIFICATIONS] ?: true,
             wirdReminderEnabled = prefs[Keys.WIRD_REMINDER] ?: false,
             dailyReadingReminderEnabled = prefs[Keys.DAILY_READING_REMINDER] ?: false,
             wirdReminderHour = (prefs[Keys.WIRD_REMINDER_HOUR] ?: 6).coerceIn(0, 23),
@@ -171,7 +200,30 @@ class SettingsRepository(private val context: Context) {
             dailyReminderHour = (prefs[Keys.DAILY_REMINDER_HOUR] ?: 21).coerceIn(0, 23),
             dailyReminderMinute = (prefs[Keys.DAILY_REMINDER_MINUTE] ?: 0).coerceIn(0, 59),
             cloudBackupEnabled = prefs[Keys.CLOUD_BACKUP_ENABLED] ?: false,
-            lastCloudSyncMillis = prefs[Keys.LAST_CLOUD_SYNC_MILLIS] ?: 0L
+            lastCloudSyncMillis = prefs[Keys.LAST_CLOUD_SYNC_MILLIS] ?: 0L,
+
+            prayerCalculationMethod = PrayerCalculationMethod.fromRaw(prefs[Keys.PRAYER_CALC_METHOD]),
+            asrMadhab = AsrMadhabChoice.fromRaw(prefs[Keys.ASR_MADHAB]),
+            athanEnabled = prefs[Keys.ATHAN_ENABLED] ?: true,
+            muezzin = MuezzinChoice.fromRaw(prefs[Keys.MUEZZIN_CHOICE]),
+            autoUpdateLocation = prefs[Keys.AUTO_UPDATE_LOCATION] ?: true,
+            prayerVibrationEnabled = prefs[Keys.PRAYER_VIBRATION_ENABLED] ?: true,
+            showPrayerCountdown = prefs[Keys.SHOW_PRAYER_COUNTDOWN] ?: true,
+            autoCompassCorrection = prefs[Keys.AUTO_COMPASS_CORRECTION] ?: true,
+            showHijriDate = prefs[Keys.SHOW_HIJRI_DATE] ?: true,
+            fajrOffsetMin = (prefs[Keys.FAJR_OFFSET_MIN] ?: 0).coerceIn(-60, 60),
+            sunriseOffsetMin = (prefs[Keys.SUNRISE_OFFSET_MIN] ?: 0).coerceIn(-60, 60),
+            dhuhrOffsetMin = (prefs[Keys.DHUHR_OFFSET_MIN] ?: 0).coerceIn(-60, 60),
+            asrOffsetMin = (prefs[Keys.ASR_OFFSET_MIN] ?: 0).coerceIn(-60, 60),
+            maghribOffsetMin = (prefs[Keys.MAGHRIB_OFFSET_MIN] ?: 0).coerceIn(-60, 60),
+            ishaOffsetMin = (prefs[Keys.ISHA_OFFSET_MIN] ?: 0).coerceIn(-60, 60),
+            locationOnboardingCompleted = prefs[Keys.LOCATION_ONBOARDING_COMPLETED] ?: false,
+            usingGpsLocation = prefs[Keys.USING_GPS_LOCATION] ?: false,
+            savedLocationName = prefs[Keys.SAVED_LOCATION_NAME] ?: "القاهرة",
+            savedCountryName = prefs[Keys.SAVED_COUNTRY_NAME] ?: "مصر",
+            savedLatitude = prefs[Keys.SAVED_LATITUDE] ?: 30.0444,
+            savedLongitude = prefs[Keys.SAVED_LONGITUDE] ?: 31.2357,
+            savedTimeZoneId = prefs[Keys.SAVED_TIMEZONE_ID] ?: "Africa/Cairo"
         )
     }
 
@@ -267,6 +319,56 @@ class SettingsRepository(private val context: Context) {
     suspend fun setCloudBackupEnabled(enabled: Boolean) = edit { it[Keys.CLOUD_BACKUP_ENABLED] = enabled }
     suspend fun markCloudSyncCompleted(timestampMillis: Long = System.currentTimeMillis()) = edit {
         it[Keys.LAST_CLOUD_SYNC_MILLIS] = timestampMillis
+    }
+
+    // 6. Prayer & Qibla setters
+    suspend fun setPrayerCalculationMethod(method: PrayerCalculationMethod) = edit {
+        it[Keys.PRAYER_CALC_METHOD] = method.name
+    }
+    suspend fun setAsrMadhab(madhab: AsrMadhabChoice) = edit {
+        it[Keys.ASR_MADHAB] = madhab.name
+    }
+    suspend fun setAthanEnabled(enabled: Boolean) = edit { it[Keys.ATHAN_ENABLED] = enabled }
+    suspend fun setMuezzin(muezzin: MuezzinChoice) = edit { it[Keys.MUEZZIN_CHOICE] = muezzin.name }
+    suspend fun setAutoUpdateLocation(enabled: Boolean) = edit { it[Keys.AUTO_UPDATE_LOCATION] = enabled }
+    suspend fun setPrayerVibrationEnabled(enabled: Boolean) = edit { it[Keys.PRAYER_VIBRATION_ENABLED] = enabled }
+    suspend fun setShowPrayerCountdown(enabled: Boolean) = edit { it[Keys.SHOW_PRAYER_COUNTDOWN] = enabled }
+    suspend fun setAutoCompassCorrection(enabled: Boolean) = edit { it[Keys.AUTO_COMPASS_CORRECTION] = enabled }
+    suspend fun setShowHijriDate(enabled: Boolean) = edit { it[Keys.SHOW_HIJRI_DATE] = enabled }
+
+    suspend fun setPrayerMinuteOffset(prayerId: String, offsetMinutes: Int) = edit { prefs ->
+        val clamped = offsetMinutes.coerceIn(-60, 60)
+        when (prayerId) {
+            "fajr" -> prefs[Keys.FAJR_OFFSET_MIN] = clamped
+            "sunrise" -> prefs[Keys.SUNRISE_OFFSET_MIN] = clamped
+            "dhuhr" -> prefs[Keys.DHUHR_OFFSET_MIN] = clamped
+            "asr" -> prefs[Keys.ASR_OFFSET_MIN] = clamped
+            "maghrib" -> prefs[Keys.MAGHRIB_OFFSET_MIN] = clamped
+            "isha" -> prefs[Keys.ISHA_OFFSET_MIN] = clamped
+        }
+    }
+
+    suspend fun resetPrayerOffsets() = edit { prefs ->
+        prefs[Keys.FAJR_OFFSET_MIN] = 0
+        prefs[Keys.SUNRISE_OFFSET_MIN] = 0
+        prefs[Keys.DHUHR_OFFSET_MIN] = 0
+        prefs[Keys.ASR_OFFSET_MIN] = 0
+        prefs[Keys.MAGHRIB_OFFSET_MIN] = 0
+        prefs[Keys.ISHA_OFFSET_MIN] = 0
+    }
+
+    suspend fun setLocationOnboardingCompleted(completed: Boolean) = edit {
+        it[Keys.LOCATION_ONBOARDING_COMPLETED] = completed
+    }
+
+    suspend fun saveLocation(city: CityLocation, usingGps: Boolean) = edit { prefs ->
+        prefs[Keys.SAVED_LOCATION_NAME] = city.nameArabic.ifBlank { "موقعك الحالي" }
+        prefs[Keys.SAVED_COUNTRY_NAME] = city.countryArabic
+        prefs[Keys.SAVED_LATITUDE] = city.latitude
+        prefs[Keys.SAVED_LONGITUDE] = city.longitude
+        prefs[Keys.SAVED_TIMEZONE_ID] = city.timeZoneId.ifBlank { java.util.TimeZone.getDefault().id }
+        prefs[Keys.USING_GPS_LOCATION] = usingGps
+        prefs[Keys.LOCATION_ONBOARDING_COMPLETED] = true
     }
 
     suspend fun resetAllSettings() {

@@ -1,5 +1,6 @@
 package com.example.ui
 
+import android.content.Context
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -20,6 +21,7 @@ import com.example.data.local.db.LocalQuranStoreRepository
 import com.example.data.model.AppLanguage
 import com.example.data.model.AppSettings
 import com.example.data.model.AppThemePreset
+import com.example.data.model.AsrMadhabChoice
 import com.example.data.model.AudioPlaybackState
 import com.example.data.model.AudioRepeatUnit
 import com.example.data.model.AudioStorageMode
@@ -33,6 +35,8 @@ import com.example.data.model.CityLocation
 import com.example.data.model.DisplayDensity
 import com.example.data.model.FavoriteAyah
 import com.example.data.model.LastReadBehavior
+import com.example.data.model.MuezzinChoice
+import com.example.data.model.PrayerCalculationMethod
 import com.example.data.model.PrayerTimesResult
 import com.example.data.model.QuranTextAlign
 import com.example.data.model.ReaderTheme
@@ -53,7 +57,9 @@ import com.example.data.model.TafsirSourceEdition
 import com.example.data.model.UserProfile
 import com.example.data.model.WordMeaningSource
 import com.example.data.remote.QuranRepository
+import com.example.notifications.PrayerNotificationScheduler
 import com.example.ui.theme.ArabicDesignConfig
+import com.example.util.LocationHelper
 import com.example.util.PrayerTimesCalculator
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseUser
@@ -105,7 +111,8 @@ class QuranViewModel(
     val audioDownloadManager: AudioDownloadManager,
     val audioPlayer: QuranAudioPlayer,
     private val aiRepository: QuranAiRepository,
-    initialAuthUser: FirebaseUser? = null
+    initialAuthUser: FirebaseUser? = null,
+    private val appContext: Context? = null
 ) : ViewModel() {
 
     private val _authUser = MutableStateFlow<FirebaseUser?>(initialAuthUser)
@@ -417,14 +424,23 @@ class QuranViewModel(
             }
         }
         viewModelScope.launch {
-            prefs.selectedCityName.collectLatest { name ->
-                val city = QuranCatalog.cities.firstOrNull { it.nameArabic == name } ?: QuranCatalog.cities.first()
-                _selectedCity.value = city
-                _prayerTimes.value = PrayerTimesCalculator.calculate(city)
-            }
-        }
-        viewModelScope.launch {
             settingsRepository.settingsFlow.collectLatest { s ->
+                val city = CityLocation(
+                    nameArabic = s.savedLocationName,
+                    countryArabic = s.savedCountryName,
+                    latitude = s.savedLatitude,
+                    longitude = s.savedLongitude,
+                    timeZoneOffsetHours = PrayerTimesCalculator.resolveEffectiveTimeZoneOffsetHours(
+                        CityLocation(s.savedLocationName, s.savedCountryName, s.savedLatitude, s.savedLongitude, 2.0, s.savedTimeZoneId)
+                    ),
+                    timeZoneId = s.savedTimeZoneId
+                )
+                _selectedCity.value = city
+                _prayerTimes.value = PrayerTimesCalculator.calculate(city, s)
+                appContext?.let { ctx ->
+                    PrayerNotificationScheduler.rescheduleAll(ctx, city, s)
+                }
+
                 if (lastAppliedAudioReciterId != s.preferredReciterId) {
                     lastAppliedAudioReciterId = s.preferredReciterId
                     val reciter = QuranCatalog.reciters.firstOrNull { it.id == s.preferredReciterId }
@@ -438,6 +454,33 @@ class QuranViewModel(
                 if (lastAppliedAutoPlay != s.autoPlayNext) {
                     lastAppliedAutoPlay = s.autoPlayNext
                     audioPlayer.setAutoPlayNext(s.autoPlayNext)
+                }
+            }
+        }
+        // Live 1-second prayer countdown & current-prayer ticker
+        viewModelScope.launch {
+            while (isActive) {
+                delay(1000L)
+                val city = _selectedCity.value
+                val s = appSettings.value
+                _prayerTimes.value = PrayerTimesCalculator.calculate(city, s)
+            }
+        }
+        // Automatic travel/location refresh on app startup if permitted and autoUpdateLocation is enabled
+        viewModelScope.launch {
+            val s = settingsRepository.settingsFlow.first()
+            val ctx = appContext
+            if (ctx != null && s.autoUpdateLocation && LocationHelper.hasLocationPermission(ctx)) {
+                val latest = LocationHelper.fetchBestCurrentLocation(ctx)
+                if (latest != null && LocationHelper.hasTraveledSignificantly(
+                        s.savedLatitude,
+                        s.savedLongitude,
+                        latest.latitude,
+                        latest.longitude
+                    )
+                ) {
+                    settingsRepository.saveLocation(latest, usingGps = true)
+                    _uiMessage.value = "تم تحديث مواقيت الصلاة تلقائياً لموقعك الجديد: ${latest.formattedDisplay()}"
                 }
             }
         }
@@ -1523,15 +1566,126 @@ class QuranViewModel(
 
     fun selectCity(city: CityLocation) {
         _selectedCity.value = city
-        _prayerTimes.value = PrayerTimesCalculator.calculate(city)
-        viewModelScope.launch { prefs.setSelectedCity(city.nameArabic) }
+        _prayerTimes.value = PrayerTimesCalculator.calculate(city, appSettings.value)
+        viewModelScope.launch {
+            prefs.setSelectedCity(city.nameArabic)
+            settingsRepository.saveLocation(city, usingGps = false)
+            _uiMessage.value = "تم تحديث مواقيت الصلاة والقبلة لمدينة ${city.formattedDisplay()}"
+        }
     }
 
-    fun updateLocationCoordinates(lat: Double, lon: Double) {
-        val tzOffset = java.util.TimeZone.getDefault().rawOffset / 3600000.0
-        val customCity = CityLocation("موقعك الحالي", "", lat, lon, tzOffset)
-        _selectedCity.value = customCity
-        _prayerTimes.value = PrayerTimesCalculator.calculate(customCity)
+    fun updateLocationCoordinates(
+        lat: Double,
+        lon: Double,
+        cityName: String? = null,
+        countryName: String? = null
+    ) {
+        viewModelScope.launch {
+            val resolved = if (!cityName.isNullOrBlank()) {
+                val tz = java.util.TimeZone.getDefault()
+                CityLocation(
+                    nameArabic = cityName,
+                    countryArabic = countryName.orEmpty(),
+                    latitude = lat,
+                    longitude = lon,
+                    timeZoneOffsetHours = tz.getOffset(System.currentTimeMillis()) / 3_600_000.0,
+                    timeZoneId = tz.id
+                )
+            } else if (appContext != null) {
+                LocationHelper.resolveCityFromCoordinates(appContext, lat, lon)
+            } else {
+                val tz = java.util.TimeZone.getDefault()
+                CityLocation("موقعك الحالي", "", lat, lon, tz.rawOffset / 3_600_000.0, tz.id)
+            }
+            _selectedCity.value = resolved
+            _prayerTimes.value = PrayerTimesCalculator.calculate(resolved, appSettings.value)
+            settingsRepository.saveLocation(resolved, usingGps = true)
+        }
+    }
+
+    fun refreshGpsLocationNow(showFeedback: Boolean = true) {
+        val ctx = appContext ?: return
+        viewModelScope.launch {
+            val resolved = LocationHelper.fetchBestCurrentLocation(ctx)
+            if (resolved != null) {
+                _selectedCity.value = resolved
+                _prayerTimes.value = PrayerTimesCalculator.calculate(resolved, appSettings.value)
+                settingsRepository.saveLocation(resolved, usingGps = true)
+                if (showFeedback) {
+                    _uiMessage.value = "تم تحديد الموقع وتحديث المواقيت: ${resolved.formattedDisplay()}"
+                }
+            } else if (showFeedback) {
+                _uiMessage.value = "تعذر الحصول على إشارة الموقع؛ تأكد من تفعيل GPS أو اختر المدينة يدوياً"
+            }
+        }
+    }
+
+    fun completeLocationOnboardingManual() {
+        viewModelScope.launch {
+            settingsRepository.setLocationOnboardingCompleted(true)
+        }
+    }
+
+    // --- Section 6: مواقيت الصلاة والقبلة ---
+    fun setPrayerCalculationMethod(method: PrayerCalculationMethod) {
+        viewModelScope.launch { settingsRepository.setPrayerCalculationMethod(method) }
+    }
+
+    fun setAsrMadhab(madhab: AsrMadhabChoice) {
+        viewModelScope.launch { settingsRepository.setAsrMadhab(madhab) }
+    }
+
+    fun setAthanEnabled(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setAthanEnabled(enabled) }
+    }
+
+    fun setMuezzin(muezzin: MuezzinChoice) {
+        viewModelScope.launch { settingsRepository.setMuezzin(muezzin) }
+    }
+
+    fun setAutoUpdateLocation(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setAutoUpdateLocation(enabled) }
+    }
+
+    fun setPrayerVibrationEnabled(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setPrayerVibrationEnabled(enabled) }
+    }
+
+    fun setShowPrayerCountdown(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setShowPrayerCountdown(enabled) }
+    }
+
+    fun setAutoCompassCorrection(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setAutoCompassCorrection(enabled) }
+    }
+
+    fun setShowHijriDate(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setShowHijriDate(enabled) }
+    }
+
+    fun setPrayerMinuteOffset(prayerId: String, offsetMinutes: Int) {
+        viewModelScope.launch { settingsRepository.setPrayerMinuteOffset(prayerId, offsetMinutes) }
+    }
+
+    fun resetPrayerMinuteOffsets() {
+        viewModelScope.launch {
+            settingsRepository.resetPrayerOffsets()
+            _uiMessage.value = "تمت استعادة الفوارق اليدوية للصلوات إلى الصفر"
+        }
+    }
+
+    fun sendTestSmartPrayerNotification() {
+        val ctx = appContext ?: return
+        val s = appSettings.value
+        val nextPrayer = _prayerTimes.value.nextPrayerName
+        PrayerNotificationScheduler.sendPreviewSmartNotification(
+            context = ctx,
+            prayerName = nextPrayer,
+            muezzin = s.muezzin,
+            vibrate = s.prayerVibrationEnabled,
+            athanEnabled = s.athanEnabled
+        )
+        _uiMessage.value = "تم إرسال معاينة لإشعار صلاة $nextPrayer الذكي"
     }
 
     private suspend fun <T> kotlinx.coroutines.flow.FlowCollector<CloudUiState<T>>.emitCloudError(

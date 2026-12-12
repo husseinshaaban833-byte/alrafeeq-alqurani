@@ -487,4 +487,133 @@ class ExampleRobolectricTest {
       db.close()
     }
   }
+
+  @Test
+  fun `prayer calculator supports all 12 global methods madhabs offsets dst and qibla`() {
+    val cairo = com.example.data.model.CityLocation(
+      nameArabic = "القاهرة",
+      countryArabic = "مصر",
+      latitude = 30.0444,
+      longitude = 31.2357,
+      timeZoneOffsetHours = 2.0,
+      timeZoneId = "Africa/Cairo"
+    )
+    val fixedDay = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("Africa/Cairo")).apply {
+      set(2026, java.util.Calendar.DECEMBER, 12, 10, 0, 0)
+    }
+
+    // 1. All 12 global methods must yield strictly increasing Fajr < Sunrise < Dhuhr < Asr < Maghrib < Isha
+    com.example.data.model.PrayerCalculationMethod.entries.forEach { method ->
+      val res = com.example.util.PrayerTimesCalculator.calculate(
+        city = cairo,
+        calendar = fixedDay,
+        method = method
+      )
+      assertEquals(6, res.prayers.size)
+      for (i in 0 until res.prayers.lastIndex) {
+        assertTrue(
+          "Method ${method.name} ordering failed at $i",
+          res.prayers[i].totalMinutes < res.prayers[i + 1].totalMinutes
+        )
+      }
+      assertTrue(res.sunriseTime.isNotBlank())
+      assertTrue(res.duhaTime.isNotBlank())
+      assertTrue(res.zawalTime.isNotBlank())
+      assertTrue(res.islamicMidnightTime.isNotBlank())
+      assertTrue(res.lastThirdNightTime.isNotBlank())
+      assertTrue(res.qiyamTimeWindow.contains("-"))
+      assertTrue(res.gregorianDateFormatted.isNotBlank())
+      assertTrue(res.nextPrayerCountdownHms.matches(Regex("\\d{2}:\\d{2}:\\d{2}")))
+    }
+
+    // 2. Hanafi Asr is significantly later than Shafi Asr
+    val shafi = com.example.util.PrayerTimesCalculator.calculate(
+      city = cairo,
+      calendar = fixedDay,
+      madhab = com.example.data.model.AsrMadhabChoice.SHAFI_STANDARD
+    )
+    val hanafi = com.example.util.PrayerTimesCalculator.calculate(
+      city = cairo,
+      calendar = fixedDay,
+      madhab = com.example.data.model.AsrMadhabChoice.HANAFI
+    )
+    val shafiAsrMin = shafi.prayers.first { it.id == "asr" }.totalMinutes
+    val hanafiAsrMin = hanafi.prayers.first { it.id == "asr" }.totalMinutes
+    assertTrue(hanafiAsrMin > shafiAsrMin + 20)
+
+    // 3. Manual minute offsets shift prayer times exactly
+    val shifted = com.example.util.PrayerTimesCalculator.calculate(
+      city = cairo,
+      calendar = fixedDay,
+      offsets = com.example.util.PrayerMinuteOffsets(fajr = 5, dhuhr = -3)
+    )
+    val baseFajr = shafi.prayers.first { it.id == "fajr" }.totalMinutes
+    val shiftedFajr = shifted.prayers.first { it.id == "fajr" }.totalMinutes
+    val baseDhuhr = shafi.prayers.first { it.id == "dhuhr" }.totalMinutes
+    val shiftedDhuhr = shifted.prayers.first { it.id == "dhuhr" }.totalMinutes
+    assertEquals(baseFajr + 5, shiftedFajr)
+    assertEquals(baseDhuhr - 3, shiftedDhuhr)
+
+    // 4. Qibla bearing & distance for Cairo (~136 deg, ~1284 km) + 5km travel check
+    assertTrue(shafi.qiblaBearingDegrees in 132.0..140.0)
+    assertTrue(shafi.distanceToMeccaKm in 1240..1320)
+    assertEquals(true, com.example.util.LocationHelper.hasTraveledSignificantly(30.0444, 31.2357, 30.1200, 31.2357))
+    assertEquals(false, com.example.util.LocationHelper.hasTraveledSignificantly(30.0444, 31.2357, 30.0500, 31.2357))
+
+    // 5. DST timezone resolution (Europe/London winter UTC+0 vs summer UTC+1)
+    val london = com.example.data.model.CityLocation("لندن", "بريطانيا", 51.5074, -0.1278, 0.0, "Europe/London")
+    val winterCal = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("Europe/London")).apply {
+      set(2026, java.util.Calendar.JANUARY, 15, 12, 0, 0)
+    }
+    val summerCal = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("Europe/London")).apply {
+      set(2026, java.util.Calendar.JULY, 15, 12, 0, 0)
+    }
+    assertEquals(0.0, com.example.util.PrayerTimesCalculator.resolveEffectiveTimeZoneOffsetHours(london, winterCal.timeInMillis), 0.01)
+    assertEquals(1.0, com.example.util.PrayerTimesCalculator.resolveEffectiveTimeZoneOffsetHours(london, summerCal.timeInMillis), 0.01)
+  }
+
+  @Test
+  fun `settings repository persists prayer qibla location and manual offsets`() = runBlocking {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val repo = com.example.data.local.SettingsRepository(context)
+    repo.resetAllSettings()
+
+    repo.setPrayerCalculationMethod(com.example.data.model.PrayerCalculationMethod.EGYPTIAN)
+    repo.setAsrMadhab(com.example.data.model.AsrMadhabChoice.HANAFI)
+    repo.setAthanEnabled(false)
+    repo.setMuezzin(com.example.data.model.MuezzinChoice.ALAFASY)
+    repo.setAutoUpdateLocation(false)
+    repo.setPrayerVibrationEnabled(false)
+    repo.setShowPrayerCountdown(false)
+    repo.setAutoCompassCorrection(false)
+    repo.setShowHijriDate(false)
+    repo.setPrayerMinuteOffset("fajr", 4)
+    repo.setPrayerMinuteOffset("isha", -2)
+    repo.setLocationOnboardingCompleted(true)
+    repo.saveLocation(
+      com.example.data.model.CityLocation("الرياض", "السعودية", 24.7136, 46.6753, 3.0, "Asia/Riyadh"),
+      usingGps = false
+    )
+
+    val saved = repo.settingsFlow.first()
+    assertEquals(com.example.data.model.PrayerCalculationMethod.EGYPTIAN, saved.prayerCalculationMethod)
+    assertEquals(com.example.data.model.AsrMadhabChoice.HANAFI, saved.asrMadhab)
+    assertEquals(false, saved.athanEnabled)
+    assertEquals(com.example.data.model.MuezzinChoice.ALAFASY, saved.muezzin)
+    assertEquals(false, saved.autoUpdateLocation)
+    assertEquals(false, saved.prayerVibrationEnabled)
+    assertEquals(false, saved.showPrayerCountdown)
+    assertEquals(false, saved.autoCompassCorrection)
+    assertEquals(false, saved.showHijriDate)
+    assertEquals(4, saved.fajrOffsetMin)
+    assertEquals(-2, saved.ishaOffsetMin)
+    assertEquals(true, saved.locationOnboardingCompleted)
+    assertEquals("الرياض", saved.savedLocationName)
+    assertEquals("السعودية", saved.savedCountryName)
+    assertEquals("Asia/Riyadh", saved.savedTimeZoneId)
+
+    repo.resetPrayerOffsets()
+    assertEquals(0, repo.settingsFlow.first().fajrOffsetMin)
+    assertEquals(0, repo.settingsFlow.first().ishaOffsetMin)
+  }
 }

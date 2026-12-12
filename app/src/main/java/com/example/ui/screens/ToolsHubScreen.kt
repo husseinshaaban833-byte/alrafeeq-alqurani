@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.DownloadForOffline
+import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Mosque
@@ -101,7 +102,8 @@ import com.example.util.ArabicTextUtils
 
 enum class ToolSection(val title: String) {
     HUB("أدوات المسلم"),
-    PRAYER_QIBLA("مواقيت الصلاة والقبلة"),
+    PRAYER_QIBLA("مواقيت الصلاة"),
+    QIBLA("اتجاه القبلة"),
     TASBIH("السبحة الإلكترونية"),
     ADHKAR("حصن المسلم والأذكار"),
     KHATMAH("الختمة الذكية والإحصائيات"),
@@ -118,6 +120,7 @@ fun ToolsHubScreen(
     initialSection: ToolSection = ToolSection.HUB,
     onOpenSurahAyah: (surahNumber: Int, ayahNumber: Int) -> Unit = { _, _ -> },
     onOpenFullSettings: () -> Unit = {},
+    onOpenPrayerSettings: () -> Unit = onOpenFullSettings,
     onSignedOut: () -> Unit
 ) {
     var activeSection by remember(initialSection) { mutableStateOf(initialSection) }
@@ -184,13 +187,17 @@ fun ToolsHubScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text("مواقيت الصلاة • ${prayerTimes.cityName}", color = SoftGold, style = MaterialTheme.typography.labelLarge)
+                                    Text("مواقيت الصلاة • ${prayerTimes.displayLocation()}", color = SoftGold, style = MaterialTheme.typography.labelLarge)
                                     Text(
-                                        text = "القادمة: ${prayerTimes.nextPrayerName} بعد ${prayerTimes.nextPrayerCountdown}",
+                                        text = "القادمة: ${prayerTimes.nextPrayerName} (${prayerTimes.nextPrayerTimeFormatted12h})",
                                         style = MaterialTheme.typography.titleLarge,
                                         color = WarmIvoryText
                                     )
-                                    Text(prayerTimes.hijriDate, style = MaterialTheme.typography.bodyMedium, color = MutedSandText)
+                                    Text(
+                                        text = "متبقي ${prayerTimes.nextPrayerCountdownHms} • ${prayerTimes.hijriDate}",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MutedSandText
+                                    )
                                 }
                                 Icon(Icons.Filled.Mosque, contentDescription = null, tint = SoftGold, modifier = Modifier.size(36.dp))
                             }
@@ -283,7 +290,23 @@ fun ToolsHubScreen(
                 }
 
                 ToolSection.PRAYER_QIBLA -> {
-                    item { PrayerTimesAndQiblaSection(viewModel) }
+                    item {
+                        PrayerTimesAndQiblaSection(
+                            viewModel = viewModel,
+                            initialTab = PrayerQiblaTab.PRAYER_TIMES,
+                            onOpenPrayerSettings = onOpenPrayerSettings
+                        )
+                    }
+                }
+
+                ToolSection.QIBLA -> {
+                    item {
+                        PrayerTimesAndQiblaSection(
+                            viewModel = viewModel,
+                            initialTab = PrayerQiblaTab.QIBLA,
+                            onOpenPrayerSettings = onOpenPrayerSettings
+                        )
+                    }
                 }
 
                 ToolSection.TASBIH -> {
