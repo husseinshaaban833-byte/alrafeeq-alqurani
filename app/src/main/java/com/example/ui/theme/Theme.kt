@@ -1,13 +1,14 @@
 package com.example.ui.theme
 
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.unit.dp
 
 private val LuxuryDarkColorScheme = darkColorScheme(
@@ -40,12 +41,23 @@ private val AppShapes = Shapes(
 
 @Composable
 fun QuranCompanionTheme(
+    designConfig: ArabicDesignConfig = ArabicDesignConfig(),
     content: @Composable () -> Unit
 ) {
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+    val dynamicTypography = remember(designConfig.fontChoice, designConfig.fontWeight) {
+        buildAppTypography(
+            fontChoice = designConfig.fontChoice,
+            weightChoice = designConfig.fontWeight
+        )
+    }
+
+    CompositionLocalProvider(
+        LocalLayoutDirection provides LayoutDirection.Rtl,
+        LocalArabicDesignConfig provides designConfig
+    ) {
         MaterialTheme(
             colorScheme = LuxuryDarkColorScheme,
-            typography = AppTypography,
+            typography = dynamicTypography,
             shapes = AppShapes,
             content = content
         )

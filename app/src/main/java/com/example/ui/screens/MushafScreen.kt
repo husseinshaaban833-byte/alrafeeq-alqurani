@@ -92,21 +92,26 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.firebase.AiUiState
 import com.example.data.local.QuranCatalog
+import com.example.data.model.ArabicFontChoice
+import com.example.data.model.ArabicFontWeightChoice
 import com.example.data.model.Ayah
 import com.example.data.model.BookmarkType
+import com.example.data.model.IslamicFrameStyle
 import com.example.data.model.ReaderTheme
 import com.example.data.model.ReadingDisplayMode
 import com.example.ui.CloudUiState
 import com.example.ui.QuranViewModel
 import com.example.ui.components.AyahRosetteBadge
+import com.example.ui.components.IslamicOrnamentalFrame
 import com.example.ui.components.SurahHeaderCartouche
 import com.example.ui.theme.AntiqueGold
 import com.example.ui.theme.CalligraphyFontFamily
 import com.example.ui.theme.DarkGoldText
 import com.example.ui.theme.ObsidianSurface
-import com.example.ui.theme.QuranFontFamily
 import com.example.ui.theme.SoftGold
 import com.example.ui.theme.TafsirFontFamily
+import com.example.ui.theme.toComposeWeight
+import com.example.ui.theme.toFontFamily
 import com.example.ui.theme.toPalette
 import com.example.util.ArabicTextUtils
 import com.example.util.PrayerTimesCalculator
@@ -127,6 +132,10 @@ fun MushafScreen(
     val targetAyah by viewModel.targetAyahHighlight.collectAsStateWithLifecycle()
     val audioState by viewModel.audioState.collectAsStateWithLifecycle()
     val readerTheme by viewModel.readerTheme.collectAsStateWithLifecycle()
+    val customBgColorArgb by viewModel.customBgColorArgb.collectAsStateWithLifecycle()
+    val arabicFont by viewModel.arabicFont.collectAsStateWithLifecycle()
+    val arabicFontWeight by viewModel.arabicFontWeight.collectAsStateWithLifecycle()
+    val frameStyle by viewModel.frameStyle.collectAsStateWithLifecycle()
     val displayMode by viewModel.displayMode.collectAsStateWithLifecycle()
     val fontSizeSp by viewModel.fontSizeSp.collectAsStateWithLifecycle()
     val showTajweed by viewModel.showTajweed.collectAsStateWithLifecycle()
@@ -143,7 +152,9 @@ fun MushafScreen(
         list.associate { "${it.surahNumber}_${it.ayahNumber}" to it.typeEnum() }
     }
 
-    val palette = readerTheme.toPalette()
+    val palette = readerTheme.toPalette(customBgColorArgb)
+    val activeFontFamily = arabicFont.toFontFamily()
+    val activeFontWeight = arabicFontWeight.toComposeWeight()
 
     DisposableEffect(keepScreenOn) {
         view.keepScreenOn = keepScreenOn
@@ -510,7 +521,9 @@ fun MushafScreen(
                                     juzNumber = detail.info.juzNumber,
                                     accentColor = palette.accent,
                                     textColor = palette.textPrimary,
-                                    surfaceColor = palette.surface
+                                    surfaceColor = palette.surface,
+                                    frameStyle = frameStyle,
+                                    headerFontFamily = activeFontFamily
                                 )
 
                                 // Thematic Mind-map summary banner
@@ -531,7 +544,8 @@ fun MushafScreen(
                                 if (detail.info.number != 1 && detail.info.number != 9) {
                                     Text(
                                         text = "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ",
-                                        fontFamily = QuranFontFamily,
+                                        fontFamily = activeFontFamily,
+                                        fontWeight = activeFontWeight,
                                         fontSize = (fontSizeSp + 2).sp,
                                         color = palette.accent,
                                         textAlign = TextAlign.Center,
@@ -548,14 +562,13 @@ fun MushafScreen(
                             val pages = detail.ayahs.groupBy { it.page }.toSortedMap()
                             pages.forEach { (pageNum, pageAyahs) ->
                                 item(key = "page_$pageNum") {
-                                    Surface(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        shape = RoundedCornerShape(18.dp),
-                                        color = palette.surface,
-                                        border = BorderStroke(1.2.dp, palette.accent.copy(alpha = 0.45f))
+                                    IslamicOrnamentalFrame(
+                                        frameStyle = frameStyle,
+                                        palette = palette,
+                                        shape = RoundedCornerShape(18.dp)
                                     ) {
                                         Column(
-                                            modifier = Modifier.padding(18.dp),
+                                            modifier = Modifier.padding(14.dp),
                                             verticalArrangement = Arrangement.spacedBy(12.dp)
                                         ) {
                                             val fullPageText = buildAnnotatedString {
@@ -587,7 +600,8 @@ fun MushafScreen(
                                             }
                                             Text(
                                                 text = fullPageText,
-                                                fontFamily = QuranFontFamily,
+                                                fontFamily = activeFontFamily,
+                                                fontWeight = activeFontWeight,
                                                 fontSize = fontSizeSp.sp,
                                                 lineHeight = (fontSizeSp * 1.85f).sp,
                                                 textAlign = TextAlign.Justify
@@ -639,22 +653,20 @@ fun MushafScreen(
                                 val isFocused = targetAyah == ayah.numberInSurah
                                 val bookmarkType = bookmarkedTypesByAyah["${ayah.surahNumber}_${ayah.numberInSurah}"]
 
-                                Surface(
+                                IslamicOrnamentalFrame(
+                                    frameStyle = frameStyle,
+                                    palette = palette,
+                                    shape = RoundedCornerShape(16.dp),
+                                    containerColor = if (isPlayingThis || isFocused) palette.highlightAyahBg else palette.surface,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clickable {
                                             viewModel.updateReadingSessionAyah(ayah)
                                             selectedAyah = ayah
-                                        },
-                                    shape = RoundedCornerShape(16.dp),
-                                    color = if (isPlayingThis || isFocused) palette.highlightAyahBg else palette.surface,
-                                    border = BorderStroke(
-                                        width = if (isPlayingThis) 1.4.dp else 0.8.dp,
-                                        color = if (isPlayingThis) palette.accent else palette.border
-                                    )
+                                        }
                                 ) {
                                     Column(
-                                        modifier = Modifier.padding(16.dp),
+                                        modifier = Modifier.padding(12.dp),
                                         verticalArrangement = Arrangement.spacedBy(10.dp)
                                     ) {
                                         Row(
@@ -733,7 +745,8 @@ fun MushafScreen(
                                         }
                                         Text(
                                             text = rendered,
-                                            fontFamily = QuranFontFamily,
+                                            fontFamily = activeFontFamily,
+                                            fontWeight = activeFontWeight,
                                             fontSize = fontSizeSp.sp,
                                             lineHeight = (fontSizeSp * 1.85f).sp
                                         )
@@ -813,35 +826,73 @@ fun MushafScreen(
 
     // Reader Settings Sheet
     if (showReaderSettings) {
+        val settingsSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ModalBottomSheet(
             onDismissRequest = { showReaderSettings = false },
+            sheetState = settingsSheetState,
             containerColor = ObsidianSurface
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = 20.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 Text(
-                    text = "إعدادات المصحف والإضاءة",
+                    text = "التصميم العربي وإعدادات المصحف",
                     style = MaterialTheme.typography.titleLarge,
                     color = SoftGold
                 )
 
                 Text(
-                    text = "نمط الخلفية والقراءة",
-                    style = MaterialTheme.typography.titleMedium
+                    text = "الخط العربي",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = SoftGold
                 )
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    ReaderTheme.entries.forEach { theme ->
+                    ArabicFontChoice.entries.forEach { font ->
                         FilterChip(
-                            selected = readerTheme == theme,
-                            onClick = { viewModel.setReaderTheme(theme) },
-                            label = { Text(theme.arabicLabel) },
+                            selected = arabicFont == font,
+                            onClick = { viewModel.setArabicFont(font) },
+                            modifier = Modifier.testTag("mushaf_font_${font.name.lowercase()}"),
+                            label = {
+                                Text(
+                                    text = font.arabicLabel,
+                                    fontFamily = font.toFontFamily()
+                                )
+                            },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = AntiqueGold.copy(alpha = 0.25f),
+                                selectedLabelColor = SoftGold
+                            )
+                        )
+                    }
+                }
+
+                Text(
+                    text = "وزن الخط",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = SoftGold
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    ArabicFontWeightChoice.entries.forEach { weight ->
+                        FilterChip(
+                            selected = arabicFontWeight == weight,
+                            onClick = { viewModel.setArabicFontWeight(weight) },
+                            modifier = Modifier.testTag("mushaf_weight_${weight.name.lowercase()}"),
+                            label = {
+                                Text(
+                                    text = weight.arabicLabel,
+                                    fontWeight = weight.toComposeWeight()
+                                )
+                            },
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = AntiqueGold.copy(alpha = 0.25f),
                                 selectedLabelColor = SoftGold
@@ -852,19 +903,75 @@ fun MushafScreen(
 
                 Column {
                     Text(
-                        text = "حجم الخط العثماني: ${ArabicTextUtils.toArabicDigits(fontSizeSp)}",
-                        style = MaterialTheme.typography.titleMedium
+                        text = "حجم الخط: ${ArabicTextUtils.toArabicDigits(fontSizeSp)}",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = SoftGold
                     )
                     Slider(
                         value = fontSizeSp.toFloat(),
                         onValueChange = { viewModel.setFontSizeSp(it.toInt()) },
-                        valueRange = 16f..36f,
+                        valueRange = 16f..38f,
                         colors = SliderDefaults.colors(
                             thumbColor = AntiqueGold,
                             activeTrackColor = AntiqueGold
                         )
                     )
                 }
+
+                Text(
+                    text = "الخلفية وألوان القراءة",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = SoftGold
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    ReaderTheme.entries.forEach { theme ->
+                        FilterChip(
+                            selected = readerTheme == theme,
+                            onClick = { viewModel.setReaderTheme(theme) },
+                            modifier = Modifier.testTag("mushaf_theme_${theme.name.lowercase()}"),
+                            label = { Text(theme.arabicLabel) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = AntiqueGold.copy(alpha = 0.25f),
+                                selectedLabelColor = SoftGold
+                            )
+                        )
+                    }
+                }
+
+                if (readerTheme == ReaderTheme.CUSTOM_COLOR) {
+                    CustomBackgroundColorPicker(
+                        currentColorArgb = customBgColorArgb,
+                        onColorSelected = { viewModel.setCustomBgColor(it) }
+                    )
+                }
+
+                Text(
+                    text = "الزخرفة والإطار",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = SoftGold
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    IslamicFrameStyle.entries.forEach { style ->
+                        FilterChip(
+                            selected = frameStyle == style,
+                            onClick = { viewModel.setFrameStyle(style) },
+                            modifier = Modifier.testTag("mushaf_frame_${style.name.lowercase()}"),
+                            label = { Text(style.arabicLabel) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = AntiqueGold.copy(alpha = 0.25f),
+                                selectedLabelColor = SoftGold
+                            )
+                        )
+                    }
+                }
+
+                HorizontalDivider()
 
                 SettingSwitchRow(
                     title = "تلوين أحكام التجويد",
@@ -882,7 +989,7 @@ fun MushafScreen(
                     onCheckedChange = viewModel::setKeepScreenOn
                 )
 
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(20.dp))
             }
         }
     }
@@ -979,9 +1086,11 @@ private fun AyahDetailBottomSheet(
                 color = SoftGold
             )
 
+            val designConfig = com.example.ui.theme.LocalArabicDesignConfig.current
             Text(
                 text = "﴿${ayah.textUthmani}﴾",
-                fontFamily = QuranFontFamily,
+                fontFamily = designConfig.fontChoice.toFontFamily(),
+                fontWeight = designConfig.fontWeight.toComposeWeight(),
                 fontSize = 20.sp,
                 lineHeight = 34.sp
             )

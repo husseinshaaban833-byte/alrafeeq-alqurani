@@ -25,12 +25,16 @@ import com.example.data.model.ReadingDisplayMode
 import com.example.data.model.ReadingProgress
 import com.example.data.model.ReadingSession
 import com.example.data.model.ActiveReadingSession
+import com.example.data.model.ArabicFontChoice
+import com.example.data.model.ArabicFontWeightChoice
+import com.example.data.model.IslamicFrameStyle
 import com.example.data.model.Reciter
 import com.example.data.model.RepeatMode
 import com.example.data.model.SearchResultItem
 import com.example.data.model.SurahDetail
 import com.example.data.model.UserProfile
 import com.example.data.remote.QuranRepository
+import com.example.ui.theme.ArabicDesignConfig
 import com.example.util.PrayerTimesCalculator
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseUser
@@ -167,6 +171,14 @@ class QuranViewModel(
 
     val readerTheme: StateFlow<ReaderTheme> = prefs.readerTheme
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), ReaderTheme.DARK_LUXURY)
+    val customBgColorArgb: StateFlow<Long> = prefs.customBgColorArgb
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), 0xFF152927L)
+    val arabicFont: StateFlow<ArabicFontChoice> = prefs.arabicFont
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), ArabicFontChoice.AMIRI_QURAN)
+    val arabicFontWeight: StateFlow<ArabicFontWeightChoice> = prefs.arabicFontWeight
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), ArabicFontWeightChoice.REGULAR)
+    val frameStyle: StateFlow<IslamicFrameStyle> = prefs.frameStyle
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), IslamicFrameStyle.MADINAH_MUSHAF)
     val displayMode: StateFlow<ReadingDisplayMode> = prefs.displayMode
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), ReadingDisplayMode.FLOW_LIST)
     val fontSizeSp: StateFlow<Int> = prefs.fontSizeSp
@@ -177,6 +189,24 @@ class QuranViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), false)
     val keepScreenOn: StateFlow<Boolean> = prefs.keepScreenOn
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), true)
+
+    val arabicDesignConfig: StateFlow<ArabicDesignConfig> = combine(
+        arabicFont,
+        arabicFontWeight,
+        fontSizeSp,
+        readerTheme,
+        customBgColorArgb
+    ) { font, weight, size, theme, customBg ->
+        ArabicDesignConfig(
+            fontChoice = font,
+            fontWeight = weight,
+            fontSizeSp = size,
+            readerTheme = theme,
+            customBgColorArgb = customBg
+        )
+    }.combine(frameStyle) { cfg, frame ->
+        cfg.copy(frameStyle = frame)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), ArabicDesignConfig())
 
     val tasbihCount: StateFlow<Int> = prefs.tasbihCount
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), 0)
@@ -796,6 +826,37 @@ class QuranViewModel(
             if (_authUser.value != null) {
                 cloudSync?.updateUserPreferences(readerTheme = theme)
             }
+        }
+    }
+
+    fun setCustomBgColor(argbLong: Long) {
+        viewModelScope.launch {
+            prefs.setCustomBgColor(argbLong)
+        }
+    }
+
+    fun setArabicFont(choice: ArabicFontChoice) {
+        viewModelScope.launch {
+            prefs.setArabicFont(choice)
+        }
+    }
+
+    fun setArabicFontWeight(weight: ArabicFontWeightChoice) {
+        viewModelScope.launch {
+            prefs.setArabicFontWeight(weight)
+        }
+    }
+
+    fun setFrameStyle(style: IslamicFrameStyle) {
+        viewModelScope.launch {
+            prefs.setFrameStyle(style)
+        }
+    }
+
+    fun resetArabicDesignDefaults() {
+        viewModelScope.launch {
+            prefs.resetArabicDesignDefaults()
+            _uiMessage.value = "تمت استعادة التصميم الافتراضي"
         }
     }
 

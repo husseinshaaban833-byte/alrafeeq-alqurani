@@ -55,13 +55,15 @@ import com.example.ui.theme.AntiqueGold
 import com.example.ui.theme.BorderHairline
 import com.example.ui.theme.CalligraphyFontFamily
 import com.example.ui.theme.DarkGoldText
+import com.example.ui.theme.LocalArabicDesignConfig
 import com.example.ui.theme.MutedSandText
 import com.example.ui.theme.ObsidianSurface
 import com.example.ui.theme.ObsidianSurfaceVariant
-import com.example.ui.theme.QuranFontFamily
 import com.example.ui.theme.SoftGold
 import com.example.ui.theme.TafsirFontFamily
 import com.example.ui.theme.WarmIvoryText
+import com.example.ui.theme.toComposeWeight
+import com.example.ui.theme.toFontFamily
 import com.example.util.ArabicTextUtils
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -74,6 +76,9 @@ fun FavoritesAndNotesScreen(
     val favoritesState by viewModel.favoritesState.collectAsStateWithLifecycle()
     val notesState by viewModel.notesState.collectAsStateWithLifecycle()
     val activeWird by viewModel.activeWirdBookmark.collectAsStateWithLifecycle()
+    val designConfig = LocalArabicDesignConfig.current
+    val activeQuranFont = designConfig.fontChoice.toFontFamily()
+    val activeQuranWeight = designConfig.fontWeight.toComposeWeight()
 
     var selectedTab by remember(initialTab) { mutableIntStateOf(initialTab.coerceIn(0, 2)) }
     var filterType by remember { mutableStateOf<BookmarkType?>(null) }
@@ -256,7 +261,8 @@ fun FavoritesAndNotesScreen(
                                             }
                                             Text(
                                                 text = "﴿${fav.ayahText}﴾",
-                                                fontFamily = QuranFontFamily,
+                                                fontFamily = activeQuranFont,
+                                                fontWeight = activeQuranWeight,
                                                 fontSize = 19.sp,
                                                 lineHeight = 32.sp,
                                                 color = WarmIvoryText
@@ -341,7 +347,8 @@ fun FavoritesAndNotesScreen(
                                             }
                                             Text(
                                                 text = "﴿${note.ayahText}﴾",
-                                                fontFamily = QuranFontFamily,
+                                                fontFamily = activeQuranFont,
+                                                fontWeight = activeQuranWeight,
                                                 fontSize = 17.sp,
                                                 color = MutedSandText,
                                                 maxLines = 2

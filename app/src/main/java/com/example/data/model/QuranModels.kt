@@ -54,14 +54,65 @@ data class Reciter(
 )
 
 enum class ReaderTheme(val arabicLabel: String) {
-    DARK_LUXURY("الداكن الفاخر"),
-    OLED_BLACK("ليلي عميق OLED"),
-    SEPIA_PARCHMENT("ورقي دافئ"),
-    SOFT_DAYLIGHT("نهاري هادئ");
+    ANTIQUE_PARCHMENT("رقّ مصحف عتيق"),
+    PURE_WHITE("أبيض ناصع"),
+    WARM_SAND_BEIGE("بيج رملي دافئ"),
+    DARK_LUXURY("ليل هادئ"),
+    ISLAMIC_EMERALD_DARK("زمردي إسلامي داكن"),
+    CUSTOM_COLOR("لون مخصص");
+
+    fun toCloudThemeName(): String = when (this) {
+        ANTIQUE_PARCHMENT, WARM_SAND_BEIGE -> "SEPIA_PARCHMENT"
+        PURE_WHITE -> "SOFT_DAYLIGHT"
+        DARK_LUXURY, ISLAMIC_EMERALD_DARK, CUSTOM_COLOR -> "DARK_LUXURY"
+    }
 
     companion object {
-        fun fromRaw(raw: String?): ReaderTheme =
-            entries.firstOrNull { it.name == raw } ?: DARK_LUXURY
+        fun fromRaw(raw: String?): ReaderTheme = when (raw) {
+            "OLED_BLACK" -> DARK_LUXURY
+            "SEPIA_PARCHMENT" -> WARM_SAND_BEIGE
+            "SOFT_DAYLIGHT" -> PURE_WHITE
+            else -> entries.firstOrNull { it.name == raw } ?: DARK_LUXURY
+        }
+    }
+}
+
+enum class ArabicFontChoice(val arabicLabel: String, val subtitle: String) {
+    AMIRI_QURAN("Amiri Quran", "خط المصحف العثماني الكلاسيكي"),
+    AMIRI("Amiri", "خط النسخ التراثي الأصيل"),
+    SCHEHERAZADE_NEW("Scheherazade New", "خط نسخ واضح بتشكيل متناسق"),
+    NOTO_NASKH("Noto Naskh Arabic", "خط نسخ حديث عالي الوضوح"),
+    CAIRO("Cairo", "خط عصري أنيق وسلس");
+
+    companion object {
+        fun fromRaw(raw: String?): ArabicFontChoice =
+            entries.firstOrNull { it.name == raw } ?: AMIRI_QURAN
+    }
+}
+
+enum class ArabicFontWeightChoice(val arabicLabel: String, val weightValue: Int) {
+    LIGHT("خفيف", 300),
+    REGULAR("عادي", 400),
+    MEDIUM("متوسط", 500),
+    SEMI_BOLD("شبه عريض", 600),
+    BOLD("عريض", 700);
+
+    companion object {
+        fun fromRaw(raw: String?): ArabicFontWeightChoice =
+            entries.firstOrNull { it.name == raw } ?: REGULAR
+    }
+}
+
+enum class IslamicFrameStyle(val arabicLabel: String, val description: String) {
+    GILDED_ANDALUSIAN("زخرفة أندلسية مذهّبة", "إطار أندلسي مزدوج وزوايا هندسية مذهّبة"),
+    MADINAH_MUSHAF("زخرفة مصحف المدينة", "إطار مصحف المدينة المنورة الكلاسيكي"),
+    LAZULI_GOLD("إطار لازوردي وذهبي", "زخرفة المخطوطات باللازورد الملكي والذهب"),
+    SOFT_MINIMAL("إطار ناعم بسيط", "إطار هادئ ومبسّط للقراءة المركّزة"),
+    NONE("بدون زخرفة", "صفحة صافية خالية من الإطارات");
+
+    companion object {
+        fun fromRaw(raw: String?): IslamicFrameStyle =
+            entries.firstOrNull { it.name == raw } ?: MADINAH_MUSHAF
     }
 }
 

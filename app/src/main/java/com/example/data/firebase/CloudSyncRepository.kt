@@ -219,8 +219,8 @@ class CloudSyncRepository(
             val updates = buildMap<String, Any> {
                 khatmahTargetDays?.let { put("khatmahTargetDays", it.toLong().coerceIn(1L, 365L)) }
                 preferredReciterId?.let { put("preferredReciterId", it.take(60)) }
-                readerTheme?.let { put("readerTheme", it.name) }
-                fontSizeSp?.let { put("fontSizeSp", it.toLong().coerceIn(14L, 36L)) }
+                readerTheme?.let { put("readerTheme", it.toCloudThemeName()) }
+                fontSizeSp?.let { put("fontSizeSp", it.toLong().coerceIn(14L, 38L)) }
                 put("updatedAt", FieldValue.serverTimestamp())
             }
             ref.update(updates).await()

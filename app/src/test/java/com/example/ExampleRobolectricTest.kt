@@ -5,8 +5,14 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.local.db.LocalQuranStoreRepository
 import com.example.data.local.db.QuranAppDatabase
+import com.example.data.model.ArabicFontChoice
+import com.example.data.model.ArabicFontWeightChoice
 import com.example.data.model.BookmarkType
+import com.example.data.model.IslamicFrameStyle
+import com.example.data.model.ReaderTheme
 import com.example.data.remote.QuranRepository
+import com.example.ui.theme.toPalette
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -185,5 +191,35 @@ class ExampleRobolectricTest {
     } finally {
       db.close()
     }
+  }
+
+  @Test
+  fun `arabic design preferences and custom background palettes persist and compute contrast`() = runBlocking {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val prefs = com.example.data.local.UserPreferencesDataStore(context)
+
+    prefs.setArabicFont(ArabicFontChoice.SCHEHERAZADE_NEW)
+    prefs.setArabicFontWeight(ArabicFontWeightChoice.BOLD)
+    prefs.setFontSizeSp(30)
+    prefs.setFrameStyle(IslamicFrameStyle.GILDED_ANDALUSIAN)
+    prefs.setCustomBgColor(0xFFFFFFFFL)
+
+    assertEquals(ArabicFontChoice.SCHEHERAZADE_NEW, prefs.arabicFont.first())
+    assertEquals(ArabicFontWeightChoice.BOLD, prefs.arabicFontWeight.first())
+    assertEquals(30, prefs.fontSizeSp.first())
+    assertEquals(IslamicFrameStyle.GILDED_ANDALUSIAN, prefs.frameStyle.first())
+    assertEquals(ReaderTheme.CUSTOM_COLOR, prefs.readerTheme.first())
+    assertEquals(0xFFFFFFFFL, prefs.customBgColorArgb.first())
+
+    val lightCustom = ReaderTheme.CUSTOM_COLOR.toPalette(0xFFFFFFFFL)
+    assertEquals(false, lightCustom.isDark)
+    val darkCustom = ReaderTheme.CUSTOM_COLOR.toPalette(0xFF0A211EL)
+    assertEquals(true, darkCustom.isDark)
+
+    assertEquals(ReaderTheme.WARM_SAND_BEIGE, ReaderTheme.fromRaw("SEPIA_PARCHMENT"))
+    assertEquals("DARK_LUXURY", ReaderTheme.ISLAMIC_EMERALD_DARK.toCloudThemeName())
+    assertEquals("SEPIA_PARCHMENT", ReaderTheme.ANTIQUE_PARCHMENT.toCloudThemeName())
+
+    prefs.resetArabicDesignDefaults()
   }
 }

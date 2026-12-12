@@ -26,7 +26,7 @@ import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DownloadForOffline
 import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Search
@@ -69,7 +69,6 @@ import com.example.ui.theme.ObsidianSurfaceVariant
 import com.example.ui.theme.SoftGold
 import com.example.ui.theme.WarmIvoryText
 import com.example.util.ArabicTextUtils
-import com.example.util.ShareCardHelper
 
 @Composable
 fun IndexOptionsMenuDialog(
@@ -82,6 +81,7 @@ fun IndexOptionsMenuDialog(
     onOpenHifzQuiz: () -> Unit,
     onOpenKhatmah: () -> Unit,
     onOpenOfflineLibrary: () -> Unit,
+    onOpenArabicDesign: () -> Unit = {},
     onOpenSettings: () -> Unit
 ) {
     val context = LocalContext.current
@@ -185,18 +185,6 @@ fun IndexOptionsMenuDialog(
                     item { MenuSectionHeader("القرآن الكريم والقراءة") }
                     item {
                         IndexMenuRowItem(
-                            icon = Icons.Filled.Image,
-                            title = "بطاقات ومشاركة الآيات",
-                            subtitle = "إنشاء ومشاركة بطاقة آية اليوم بخط عربي أنيق",
-                            testTag = "menu_item_share_studio",
-                            onClick = {
-                                onDismiss()
-                                ShareCardHelper.shareAyahAsImageCard(context, viewModel.dailyVerse)
-                            }
-                        )
-                    }
-                    item {
-                        IndexMenuRowItem(
                             icon = Icons.Filled.History,
                             title = "سجل القراءة",
                             subtitle = "متابعة سجل قراءتك اليومية ومدد التلاوة",
@@ -289,9 +277,21 @@ fun IndexOptionsMenuDialog(
                     }
                     item {
                         IndexMenuRowItem(
+                            icon = Icons.Filled.Palette,
+                            title = "التصميم العربي الإسلامي",
+                            subtitle = "الخطوط العربية، الخلفية، والألوان والزخارف",
+                            testTag = "menu_item_arabic_design",
+                            onClick = {
+                                onDismiss()
+                                onOpenArabicDesign()
+                            }
+                        )
+                    }
+                    item {
+                        IndexMenuRowItem(
                             icon = Icons.Filled.Settings,
                             title = "الإعدادات والمصادر",
-                            subtitle = "تخصيص الخط، الثيمات، والمزامنة الاختيارية",
+                            subtitle = "المصادر الشرعية والمزامنة الاختيارية",
                             testTag = "menu_item_settings",
                             onClick = {
                                 onDismiss()

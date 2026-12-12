@@ -40,6 +40,7 @@ import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Mosque
 import androidx.compose.material.icons.filled.OfflinePin
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Spa
@@ -106,6 +107,7 @@ enum class ToolSection(val title: String) {
     READING_LOG("سجل القراءة والورد"),
     HIFZ_QUIZ("اختبارات الحفظ الذكية"),
     OFFLINE_LIBRARY("مكتبة الأوفلاين والتحميل"),
+    ARABIC_DESIGN("التصميم العربي الإسلامي"),
     SOURCES_SETTINGS("المصادر والحساب")
 }
 
@@ -193,6 +195,15 @@ fun ToolsHubScreen(
                         }
                     }
 
+                    item {
+                        ToolTileCard(
+                            icon = Icons.Filled.Palette,
+                            title = "تخصيص التصميم العربي الإسلامي",
+                            subtitle = "الخط العربي وأوزانه وأحجامه، الخلفية أو لون مخصص، والزخارف والإطارات",
+                            testTag = "tool_arabic_design_card",
+                            onClick = { activeSection = ToolSection.ARABIC_DESIGN }
+                        )
+                    }
                     item {
                         ToolTileCard(
                             icon = Icons.Filled.Spa,
@@ -295,8 +306,18 @@ fun ToolsHubScreen(
                     item { OfflineLibrarySection(viewModel) }
                 }
 
+                ToolSection.ARABIC_DESIGN -> {
+                    item { ArabicDesignCustomizationSection(viewModel) }
+                }
+
                 ToolSection.SOURCES_SETTINGS -> {
-                    item { SourcesAndAccountSection(viewModel, onSignedOut) }
+                    item {
+                        SourcesAndAccountSection(
+                            viewModel = viewModel,
+                            onOpenArabicDesign = { activeSection = ToolSection.ARABIC_DESIGN },
+                            onSignedOut = onSignedOut
+                        )
+                    }
                 }
             }
 
@@ -836,6 +857,7 @@ private fun OfflineLibrarySection(viewModel: QuranViewModel) {
 @Composable
 private fun SourcesAndAccountSection(
     viewModel: QuranViewModel,
+    onOpenArabicDesign: () -> Unit,
     onSignedOut: () -> Unit
 ) {
     val context = LocalContext.current
@@ -850,6 +872,13 @@ private fun SourcesAndAccountSection(
     var authError by remember { mutableStateOf<String?>(null) }
 
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        ToolTileCard(
+            icon = Icons.Filled.Palette,
+            title = "تخصيص التصميم العربي الإسلامي",
+            subtitle = "تغيير الخط العربي وأوزانه وأحجامه، لون الخلفية أو لون مخصص، والإطار الزخرفي",
+            testTag = "settings_open_arabic_design_card",
+            onClick = onOpenArabicDesign
+        )
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),

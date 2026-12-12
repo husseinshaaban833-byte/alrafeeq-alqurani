@@ -37,6 +37,7 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -59,26 +60,33 @@ import com.example.ui.theme.AntiqueGold
 import com.example.ui.theme.BorderHairline
 import com.example.ui.theme.CalligraphyFontFamily
 import com.example.ui.theme.DarkGoldText
+import com.example.ui.theme.LocalArabicDesignConfig
 import com.example.ui.theme.MutedSandText
 import com.example.ui.theme.ObsidianSurface
 import com.example.ui.theme.ObsidianSurfaceVariant
-import com.example.ui.theme.QuranFontFamily
 import com.example.ui.theme.SoftGold
 import com.example.ui.theme.WarmIvoryText
+import com.example.ui.theme.toComposeWeight
+import com.example.ui.theme.toFontFamily
 import com.example.util.ArabicTextUtils
 
 @Composable
 fun SearchAndIndexScreen(
     viewModel: QuranViewModel,
     initialTab: Int = 0,
+    focusSearchNonce: Int = 0,
     onSelectSurahAyah: (surahNumber: Int, ayahNumber: Int?) -> Unit,
     onOpenReadingLog: () -> Unit = {},
     onOpenBookmarks: () -> Unit = {},
     onOpenHifzQuiz: () -> Unit = {},
     onOpenKhatmah: () -> Unit = {},
     onOpenOfflineLibrary: () -> Unit = {},
+    onOpenArabicDesign: () -> Unit = {},
     onOpenSettings: () -> Unit = {}
 ) {
+    val designConfig = LocalArabicDesignConfig.current
+    val activeQuranFont = designConfig.fontChoice.toFontFamily()
+    val activeQuranWeight = designConfig.fontWeight.toComposeWeight()
     val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
     val searchResults by viewModel.searchResults.collectAsStateWithLifecycle()
     val semanticState by viewModel.semanticSearchState.collectAsStateWithLifecycle()
@@ -87,6 +95,12 @@ fun SearchAndIndexScreen(
     var pageInput by remember { mutableStateOf("") }
     var showIndexMenu by remember { mutableStateOf(false) }
     val searchFocusRequester = remember { FocusRequester() }
+
+    LaunchedEffect(focusSearchNonce) {
+        if (focusSearchNonce > 0) {
+            searchFocusRequester.requestFocus()
+        }
+    }
 
     if (showIndexMenu) {
         IndexOptionsMenuDialog(
@@ -102,6 +116,7 @@ fun SearchAndIndexScreen(
             onOpenHifzQuiz = onOpenHifzQuiz,
             onOpenKhatmah = onOpenKhatmah,
             onOpenOfflineLibrary = onOpenOfflineLibrary,
+            onOpenArabicDesign = onOpenArabicDesign,
             onOpenSettings = onOpenSettings
         )
     }
@@ -245,7 +260,8 @@ fun SearchAndIndexScreen(
                                     )
                                     Text(
                                         text = res.ayahText,
-                                        fontFamily = QuranFontFamily,
+                                        fontFamily = activeQuranFont,
+                                        fontWeight = activeQuranWeight,
                                         fontSize = 18.sp,
                                         lineHeight = 30.sp,
                                         color = WarmIvoryText
@@ -519,7 +535,8 @@ fun SearchAndIndexScreen(
                                                 )
                                                 Text(
                                                     text = "﴿${v.ayahText}﴾",
-                                                    fontFamily = QuranFontFamily,
+                                                    fontFamily = activeQuranFont,
+                                                    fontWeight = activeQuranWeight,
                                                     fontSize = 19.sp,
                                                     lineHeight = 32.sp,
                                                     color = WarmIvoryText

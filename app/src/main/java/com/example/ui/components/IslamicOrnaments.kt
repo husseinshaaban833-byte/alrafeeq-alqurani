@@ -25,23 +25,31 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.model.IslamicFrameStyle
 import com.example.ui.theme.AntiqueGold
 import com.example.ui.theme.CalligraphyFontFamily
 import com.example.ui.theme.EmeraldDeep
 import com.example.ui.theme.EmeraldGlow
+import com.example.ui.theme.LazuliBlue
+import com.example.ui.theme.LazuliSoft
 import com.example.ui.theme.ObsidianSurface
+import com.example.ui.theme.ReaderPalette
 import com.example.ui.theme.SoftGold
 import com.example.ui.theme.WarmIvoryText
 import com.example.util.ArabicTextUtils
@@ -174,6 +182,183 @@ fun GoldCircularProgressRing(
 }
 
 @Composable
+fun IslamicOrnamentalFrame(
+    frameStyle: IslamicFrameStyle,
+    palette: ReaderPalette,
+    modifier: Modifier = Modifier,
+    shape: Shape = RoundedCornerShape(18.dp),
+    containerColor: Color = palette.surface,
+    content: @Composable () -> Unit
+) {
+    val accent = palette.accent
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(containerColor)
+    ) {
+        if (frameStyle == IslamicFrameStyle.GILDED_ANDALUSIAN || frameStyle == IslamicFrameStyle.MADINAH_MUSHAF) {
+            IslamicGeometricBackground(
+                modifier = Modifier.matchParentSize(),
+                lineColor = accent,
+                lineAlpha = if (frameStyle == IslamicFrameStyle.GILDED_ANDALUSIAN) 0.075f else 0.045f
+            )
+        }
+
+        if (frameStyle != IslamicFrameStyle.NONE) {
+            Canvas(modifier = Modifier.matchParentSize()) {
+                when (frameStyle) {
+                    IslamicFrameStyle.GILDED_ANDALUSIAN -> drawAndalusianFrame(accent)
+                    IslamicFrameStyle.MADINAH_MUSHAF -> drawMadinahFrame(accent)
+                    IslamicFrameStyle.LAZULI_GOLD -> drawLazuliGoldFrame(accent)
+                    IslamicFrameStyle.SOFT_MINIMAL -> drawSoftMinimalFrame(accent)
+                    IslamicFrameStyle.NONE -> Unit
+                }
+            }
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(
+                    when (frameStyle) {
+                        IslamicFrameStyle.NONE -> 4.dp
+                        IslamicFrameStyle.SOFT_MINIMAL -> 4.dp
+                        else -> 8.dp
+                    }
+                )
+        ) {
+            content()
+        }
+    }
+}
+
+private fun DrawScope.drawAndalusianFrame(accent: Color) {
+    val outerPad = 4.dp.toPx()
+    val innerPad = 10.dp.toPx()
+    val outerRadius = 16.dp.toPx()
+    val innerRadius = 12.dp.toPx()
+
+    drawRoundRect(
+        color = accent.copy(alpha = 0.85f),
+        topLeft = Offset(outerPad, outerPad),
+        size = Size(size.width - outerPad * 2, size.height - outerPad * 2),
+        cornerRadius = CornerRadius(outerRadius, outerRadius),
+        style = Stroke(width = 1.8.dp.toPx())
+    )
+    drawRoundRect(
+        color = accent.copy(alpha = 0.45f),
+        topLeft = Offset(innerPad, innerPad),
+        size = Size(size.width - innerPad * 2, size.height - innerPad * 2),
+        cornerRadius = CornerRadius(innerRadius, innerRadius),
+        style = Stroke(width = 0.9.dp.toPx())
+    )
+    val starRadius = 7.dp.toPx()
+    val corners = listOf(
+        Offset(innerPad + 6.dp.toPx(), innerPad + 6.dp.toPx()),
+        Offset(size.width - innerPad - 6.dp.toPx(), innerPad + 6.dp.toPx()),
+        Offset(innerPad + 6.dp.toPx(), size.height - innerPad - 6.dp.toPx()),
+        Offset(size.width - innerPad - 6.dp.toPx(), size.height - innerPad - 6.dp.toPx())
+    )
+    corners.forEach { center ->
+        drawRect(
+            color = accent.copy(alpha = 0.85f),
+            topLeft = Offset(center.x - starRadius, center.y - starRadius),
+            size = Size(starRadius * 2, starRadius * 2),
+            style = Stroke(width = 1.1.dp.toPx())
+        )
+        rotate(45f, pivot = center) {
+            drawRect(
+                color = accent.copy(alpha = 0.85f),
+                topLeft = Offset(center.x - starRadius, center.y - starRadius),
+                size = Size(starRadius * 2, starRadius * 2),
+                style = Stroke(width = 1.1.dp.toPx())
+            )
+        }
+        drawCircle(
+            color = accent,
+            radius = 2.dp.toPx(),
+            center = center
+        )
+    }
+}
+
+private fun DrawScope.drawMadinahFrame(accent: Color) {
+    val outerPad = 4.dp.toPx()
+    val midPad = 8.dp.toPx()
+    val innerPad = 12.dp.toPx()
+
+    drawRoundRect(
+        color = accent.copy(alpha = 0.8f),
+        topLeft = Offset(outerPad, outerPad),
+        size = Size(size.width - outerPad * 2, size.height - outerPad * 2),
+        cornerRadius = CornerRadius(14.dp.toPx(), 14.dp.toPx()),
+        style = Stroke(width = 1.6.dp.toPx())
+    )
+    drawRoundRect(
+        color = accent.copy(alpha = 0.25f),
+        topLeft = Offset(midPad, midPad),
+        size = Size(size.width - midPad * 2, size.height - midPad * 2),
+        cornerRadius = CornerRadius(11.dp.toPx(), 11.dp.toPx()),
+        style = Stroke(width = 2.5.dp.toPx())
+    )
+    drawRoundRect(
+        color = accent.copy(alpha = 0.65f),
+        topLeft = Offset(innerPad, innerPad),
+        size = Size(size.width - innerPad * 2, size.height - innerPad * 2),
+        cornerRadius = CornerRadius(9.dp.toPx(), 9.dp.toPx()),
+        style = Stroke(width = 0.9.dp.toPx())
+    )
+    // Medallions at top & bottom centers
+    val topCenter = Offset(size.width / 2f, midPad)
+    val bottomCenter = Offset(size.width / 2f, size.height - midPad)
+    listOf(topCenter, bottomCenter).forEach { center ->
+        drawCircle(color = accent.copy(alpha = 0.85f), radius = 4.dp.toPx(), center = center)
+    }
+}
+
+private fun DrawScope.drawLazuliGoldFrame(accent: Color) {
+    val outerPad = 4.dp.toPx()
+    val innerPad = 10.dp.toPx()
+    drawRoundRect(
+        color = LazuliSoft.copy(alpha = 0.92f),
+        topLeft = Offset(outerPad, outerPad),
+        size = Size(size.width - outerPad * 2, size.height - outerPad * 2),
+        cornerRadius = CornerRadius(16.dp.toPx(), 16.dp.toPx()),
+        style = Stroke(width = 3.2.dp.toPx())
+    )
+    drawRoundRect(
+        color = accent.copy(alpha = 0.9f),
+        topLeft = Offset(innerPad, innerPad),
+        size = Size(size.width - innerPad * 2, size.height - innerPad * 2),
+        cornerRadius = CornerRadius(12.dp.toPx(), 12.dp.toPx()),
+        style = Stroke(width = 1.2.dp.toPx())
+    )
+    val dotR = 3.dp.toPx()
+    val corners = listOf(
+        Offset(outerPad + 9.dp.toPx(), outerPad + 9.dp.toPx()),
+        Offset(size.width - outerPad - 9.dp.toPx(), outerPad + 9.dp.toPx()),
+        Offset(outerPad + 9.dp.toPx(), size.height - outerPad - 9.dp.toPx()),
+        Offset(size.width - outerPad - 9.dp.toPx(), size.height - outerPad - 9.dp.toPx())
+    )
+    corners.forEach { corner ->
+        drawCircle(color = LazuliBlue, radius = dotR * 1.6f, center = corner)
+        drawCircle(color = accent, radius = dotR * 0.95f, center = corner)
+    }
+}
+
+private fun DrawScope.drawSoftMinimalFrame(accent: Color) {
+    val pad = 3.dp.toPx()
+    drawRoundRect(
+        color = accent.copy(alpha = 0.35f),
+        topLeft = Offset(pad, pad),
+        size = Size(size.width - pad * 2, size.height - pad * 2),
+        cornerRadius = CornerRadius(16.dp.toPx(), 16.dp.toPx()),
+        style = Stroke(width = 1.dp.toPx())
+    )
+}
+
+@Composable
 fun SurahHeaderCartouche(
     surahName: String,
     revelationType: String,
@@ -182,54 +367,58 @@ fun SurahHeaderCartouche(
     accentColor: Color = AntiqueGold,
     textColor: Color = WarmIvoryText,
     surfaceColor: Color = ObsidianSurface,
+    frameStyle: IslamicFrameStyle = IslamicFrameStyle.MADINAH_MUSHAF,
+    headerFontFamily: FontFamily = CalligraphyFontFamily,
     modifier: Modifier = Modifier
 ) {
-    Surface(
-        modifier = modifier.fillMaxWidth(),
+    val palette = ReaderPalette(
+        background = surfaceColor,
+        surface = surfaceColor,
+        textPrimary = textColor,
+        textSecondary = textColor.copy(alpha = 0.7f),
+        accent = accentColor,
+        highlightAyahBg = surfaceColor,
+        border = accentColor.copy(alpha = 0.5f)
+    )
+    IslamicOrnamentalFrame(
+        frameStyle = frameStyle,
+        palette = palette,
         shape = RoundedCornerShape(16.dp),
-        color = surfaceColor,
-        border = BorderStroke(1.2.dp, accentColor.copy(alpha = 0.6f))
+        modifier = modifier.fillMaxWidth()
     ) {
-        Box(modifier = Modifier.fillMaxWidth()) {
-            IslamicGeometricBackground(
-                modifier = Modifier.matchParentSize(),
-                lineColor = accentColor,
-                lineAlpha = 0.08f
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = "$revelationType\n${ArabicTextUtils.toArabicDigits(ayahCount)} آية",
+                style = MaterialTheme.typography.labelMedium,
+                color = accentColor,
+                textAlign = TextAlign.Center
             )
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
-                    text = "$revelationType\n${ArabicTextUtils.toArabicDigits(ayahCount)} آية",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = accentColor,
-                    textAlign = TextAlign.Center
+                    text = "سُورَةُ $surahName",
+                    fontFamily = headerFontFamily,
+                    fontSize = 24.sp,
+                    color = textColor
                 )
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = "سُورَةُ $surahName",
-                        fontFamily = CalligraphyFontFamily,
-                        fontSize = 24.sp,
-                        color = textColor
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = "الجزء ${ArabicTextUtils.toArabicDigits(juzNumber)}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = textColor.copy(alpha = 0.7f)
-                    )
-                }
-                AyahRosetteBadge(
-                    number = ayahCount,
-                    accentColor = accentColor,
-                    textColor = textColor,
-                    size = 38.dp
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = "الجزء ${ArabicTextUtils.toArabicDigits(juzNumber)}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = textColor.copy(alpha = 0.7f)
                 )
             }
+            AyahRosetteBadge(
+                number = ayahCount,
+                accentColor = accentColor,
+                textColor = textColor,
+                size = 38.dp
+            )
         }
     }
 }

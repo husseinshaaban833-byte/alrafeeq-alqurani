@@ -2,6 +2,8 @@ package com.example.ui.theme
 
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import com.example.data.model.ReaderTheme
 
 val ObsidianBg = Color(0xFF0E1214)
@@ -28,6 +30,24 @@ val DaylightBg = Color(0xFFF7F8FA)
 val DaylightSurface = Color(0xFFFFFFFF)
 val DaylightInk = Color(0xFF1A2026)
 
+val LazuliBlue = Color(0xFF1A4B84)
+val LazuliSoft = Color(0xFF2F69AE)
+
+val CustomBackgroundSwatches: List<Long> = listOf(
+    0xFFF4EAD2L, // رق عتيق دافئ
+    0xFFFFFFFFL, // أبيض صافي
+    0xFFF3E7D0L, // بيج رملي
+    0xFFEDF3ECL, // نعناع هادئ فاتح
+    0xFFEAEFF7L, // أزرق لازوردي ناعم
+    0xFFF6EFECL, // وردي رملي لطيف
+    0xFF0E1214L, // ليل هادئ
+    0xFF0B211EL, // زمردي إسلامي داكن
+    0xFF101B2EL, // لازوردي ليلي ملكي
+    0xFF1D1614L, // قهوة عتيقة داكنة
+    0xFF1A1624L, // أرجواني ليلي
+    0xFF040607L  // أسود عميق
+)
+
 @Immutable
 data class ReaderPalette(
     val background: Color,
@@ -36,10 +56,50 @@ data class ReaderPalette(
     val textSecondary: Color,
     val accent: Color,
     val highlightAyahBg: Color,
-    val border: Color
+    val border: Color,
+    val isDark: Boolean = true
 )
 
-fun ReaderTheme.toPalette(): ReaderPalette = when (this) {
+fun ReaderTheme.previewSwatchColor(customColorArgb: Long = 0xFF152927L): Color = when (this) {
+    ReaderTheme.ANTIQUE_PARCHMENT -> Color(0xFFF4EAD2)
+    ReaderTheme.PURE_WHITE -> Color(0xFFFFFFFF)
+    ReaderTheme.WARM_SAND_BEIGE -> Color(0xFFEFE1C6)
+    ReaderTheme.DARK_LUXURY -> ObsidianBg
+    ReaderTheme.ISLAMIC_EMERALD_DARK -> Color(0xFF0D2824)
+    ReaderTheme.CUSTOM_COLOR -> Color(customColorArgb)
+}
+
+fun ReaderTheme.toPalette(customColorArgb: Long = 0xFF152927L): ReaderPalette = when (this) {
+    ReaderTheme.ANTIQUE_PARCHMENT -> ReaderPalette(
+        background = Color(0xFFF4EAD2),
+        surface = Color(0xFFEDE0C2),
+        textPrimary = Color(0xFF241A10),
+        textSecondary = Color(0xFF6A5842),
+        accent = Color(0xFF8B6520),
+        highlightAyahBg = Color(0xFFE4D3AE),
+        border = Color(0xFFD5C199),
+        isDark = false
+    )
+    ReaderTheme.PURE_WHITE -> ReaderPalette(
+        background = Color(0xFFFFFFFF),
+        surface = Color(0xFFF6F8FA),
+        textPrimary = Color(0xFF151A1E),
+        textSecondary = Color(0xFF5A6570),
+        accent = Color(0xFF1B5E4A),
+        highlightAyahBg = Color(0xFFE7F2EE),
+        border = Color(0xFFE0E5EB),
+        isDark = false
+    )
+    ReaderTheme.WARM_SAND_BEIGE -> ReaderPalette(
+        background = Color(0xFFF5ECDA),
+        surface = Color(0xFFECE0C8),
+        textPrimary = Color(0xFF231F18),
+        textSecondary = Color(0xFF6B604F),
+        accent = Color(0xFF936C27),
+        highlightAyahBg = Color(0xFFE4D6B8),
+        border = Color(0xFFD9C9AB),
+        isDark = false
+    )
     ReaderTheme.DARK_LUXURY -> ReaderPalette(
         background = ObsidianBg,
         surface = ObsidianSurface,
@@ -47,33 +107,34 @@ fun ReaderTheme.toPalette(): ReaderPalette = when (this) {
         textSecondary = MutedSandText,
         accent = AntiqueGold,
         highlightAyahBg = Color(0xFF1B3332),
-        border = BorderHairline
+        border = BorderHairline,
+        isDark = true
     )
-    ReaderTheme.OLED_BLACK -> ReaderPalette(
-        background = Color(0xFF050607),
-        surface = Color(0xFF0D1012),
-        textPrimary = Color(0xFFE8E4DA),
-        textSecondary = Color(0xFF8C9498),
-        accent = AntiqueGold,
-        highlightAyahBg = Color(0xFF152928),
-        border = Color(0xFF1F262A)
+    ReaderTheme.ISLAMIC_EMERALD_DARK -> ReaderPalette(
+        background = Color(0xFF0A211E),
+        surface = Color(0xFF102E2A),
+        textPrimary = Color(0xFFF4EFE4),
+        textSecondary = Color(0xFFA2BDB8),
+        accent = Color(0xFFD8B86B),
+        highlightAyahBg = Color(0xFF18443E),
+        border = Color(0xFF1E4842),
+        isDark = true
     )
-    ReaderTheme.SEPIA_PARCHMENT -> ReaderPalette(
-        background = SepiaBg,
-        surface = SepiaSurface,
-        textPrimary = SepiaInk,
-        textSecondary = SepiaMuted,
-        accent = Color(0xFF8C6828),
-        highlightAyahBg = Color(0xFFE9DEC5),
-        border = Color(0xFFDCD0B8)
-    )
-    ReaderTheme.SOFT_DAYLIGHT -> ReaderPalette(
-        background = DaylightBg,
-        surface = DaylightSurface,
-        textPrimary = DaylightInk,
-        textSecondary = Color(0xFF5D6770),
-        accent = Color(0xFF1B5E4A),
-        highlightAyahBg = Color(0xFFE6F1ED),
-        border = Color(0xFFE1E5EA)
-    )
+    ReaderTheme.CUSTOM_COLOR -> {
+        val bg = Color(customColorArgb)
+        val isDark = bg.luminance() < 0.44f
+        val surface = if (isDark) lerp(bg, Color.White, 0.06f) else lerp(bg, Color.Black, 0.045f)
+        val highlight = if (isDark) lerp(bg, AntiqueGold, 0.16f) else lerp(bg, AntiqueGold, 0.2f)
+        val border = if (isDark) lerp(bg, Color.White, 0.14f) else lerp(bg, Color.Black, 0.14f)
+        ReaderPalette(
+            background = bg,
+            surface = surface,
+            textPrimary = if (isDark) Color(0xFFF4EFE6) else Color(0xFF181C20),
+            textSecondary = if (isDark) Color(0xFFB3BDC1) else Color(0xFF566069),
+            accent = if (isDark) SoftGold else Color(0xFF8C6520),
+            highlightAyahBg = highlight,
+            border = border,
+            isDark = isDark
+        )
+    }
 }

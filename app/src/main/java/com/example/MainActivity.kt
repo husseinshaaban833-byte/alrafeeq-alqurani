@@ -49,6 +49,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -86,16 +87,26 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
 
-private enum class MainTab(
+private enum class AppDestination {
+    HOME,
+    INDEX,
+    MUSHAF,
+    SEARCH,
+    FAVORITES,
+    MORE
+}
+
+private enum class BottomNavTab(
+    val destination: AppDestination,
     val label: String,
     val selectedIcon: ImageVector,
     val unselectedIcon: ImageVector
 ) {
-    HOME("الرئيسية", Icons.Filled.Home, Icons.Outlined.Home),
-    MUSHAF("المصحف", Icons.AutoMirrored.Filled.MenuBook, Icons.AutoMirrored.Outlined.MenuBook),
-    SEARCH("البحث", Icons.Filled.Search, Icons.Outlined.Search),
-    FAVORITES("المفضلة", Icons.Filled.Favorite, Icons.Outlined.FavoriteBorder),
-    MORE("المزيد", Icons.Filled.MoreHoriz, Icons.Outlined.MoreHoriz)
+    HOME(AppDestination.HOME, "الرئيسية", Icons.Filled.Home, Icons.Outlined.Home),
+    INDEX(AppDestination.INDEX, "فهرس السور", Icons.AutoMirrored.Filled.MenuBook, Icons.AutoMirrored.Outlined.MenuBook),
+    SEARCH(AppDestination.SEARCH, "البحث", Icons.Filled.Search, Icons.Outlined.Search),
+    FAVORITES(AppDestination.FAVORITES, "المفضلة", Icons.Filled.Favorite, Icons.Outlined.FavoriteBorder),
+    MORE(AppDestination.MORE, "المزيد", Icons.Filled.MoreHoriz, Icons.Outlined.MoreHoriz)
 }
 
 class MainActivity : ComponentActivity() {
@@ -105,11 +116,7 @@ class MainActivity : ComponentActivity() {
         configureAppCheck(this, intent)
         enableEdgeToEdge()
         setContent {
-            QuranCompanionTheme {
-                Surface(modifier = Modifier.fillMaxSize(), color = ObsidianBg) {
-                    AppContent()
-                }
-            }
+            AppContent()
         }
     }
 }
@@ -161,13 +168,19 @@ private fun AppContent() {
         onDispose { Firebase.auth.removeAuthStateListener(listener) }
     }
 
-    QuranCompanionScaffold(
-        viewModel = viewModel,
-        onAuthChanged = {
-            val user = if (isFirebaseReady) runCatching { Firebase.auth.currentUser }.getOrNull() else null
-            viewModel.refreshAuthState(user)
+    val designConfig by viewModel.arabicDesignConfig.collectAsStateWithLifecycle()
+
+    QuranCompanionTheme(designConfig = designConfig) {
+        Surface(modifier = Modifier.fillMaxSize(), color = ObsidianBg) {
+            QuranCompanionScaffold(
+                viewModel = viewModel,
+                onAuthChanged = {
+                    val user = if (isFirebaseReady) runCatching { Firebase.auth.currentUser }.getOrNull() else null
+                    viewModel.refreshAuthState(user)
+                }
+            )
         }
-    )
+    }
 }
 
 @Composable
@@ -175,11 +188,21 @@ private fun QuranCompanionScaffold(
     viewModel: QuranViewModel,
     onAuthChanged: () -> Unit
 ) {
-    var activeTab by remember { mutableStateOf(MainTab.HOME) }
+    var activeDestination by remember { mutableStateOf(AppDestination.HOME) }
+    var lastNonMushafDestination by remember { mutableStateOf(AppDestination.HOME) }
     var searchInitialTab by remember { mutableIntStateOf(0) }
+    var focusSearchNonce by remember { mutableIntStateOf(0) }
     var favoritesInitialTab by remember { mutableIntStateOf(0) }
     var toolsInitialSection by remember { mutableStateOf(ToolSection.HUB) }
     var showFullAudioPlayer by remember { mutableStateOf(false) }
+
+    fun openMushaf(surah: Int, ayah: Int?) {
+        if (activeDestination != AppDestination.MUSHAF) {
+            lastNonMushafDestination = activeDestination
+        }
+        viewModel.loadSurah(surah, ayah)
+        activeDestination = AppDestination.MUSHAF
+    }
 
     val audioState by viewModel.audioState.collectAsStateWithLifecycle()
     val zenMode by viewModel.zenMode.collectAsStateWithLifecycle()
@@ -195,7 +218,7 @@ private fun QuranCompanionScaffold(
     }
 
     val isExpandedScreen = LocalConfiguration.current.screenWidthDp >= 840
-    val hideBottomBar = (activeTab == MainTab.MUSHAF && zenMode)
+    val hideBottomBar = (activeDestination == AppDestination.MUSHAF && zenMode)
 
     if (showFullAudioPlayer) {
         BackHandler {
@@ -208,9 +231,13 @@ private fun QuranCompanionScaffold(
         return
     }
 
-    if (activeTab != MainTab.HOME) {
+    if (activeDestination != AppDestination.HOME) {
         BackHandler {
-            activeTab = MainTab.HOME
+            activeDestination = if (activeDestination == AppDestination.MUSHAF) {
+                lastNonMushafDestination
+            } else {
+                AppDestination.HOME
+            }
         }
     }
 
@@ -232,15 +259,22 @@ private fun QuranCompanionScaffold(
                         containerColor = ObsidianNavBg,
                         tonalElevation = 0.dp
                     ) {
-                        MainTab.entries.forEach { tab ->
-                            val selected = activeTab == tab
+                        BottomNavTab.entries.forEach { tab ->
+                            val selected = activeDestination == tab.destination
                             NavigationBarItem(
                                 selected = selected,
                                 onClick = {
-                                    if (tab == MainTab.MORE) toolsInitialSection = ToolSection.HUB
-                                    if (tab == MainTab.SEARCH) searchInitialTab = 0
-                                    if (tab == MainTab.FAVORITES) favoritesInitialTab = 0
-                                    activeTab = tab
+                                    when (tab) {
+                                        BottomNavTab.MORE -> toolsInitialSection = ToolSection.HUB
+                                        BottomNavTab.INDEX -> searchInitialTab = 0
+                                        BottomNavTab.SEARCH -> {
+                                            searchInitialTab = 0
+                                            focusSearchNonce++
+                                        }
+                                        BottomNavTab.FAVORITES -> favoritesInitialTab = 0
+                                        BottomNavTab.HOME -> Unit
+                                    }
+                                    activeDestination = tab.destination
                                 },
                                 icon = {
                                     Icon(
@@ -248,7 +282,14 @@ private fun QuranCompanionScaffold(
                                         contentDescription = tab.label
                                     )
                                 },
-                                label = { Text(tab.label) },
+                                label = {
+                                    Text(
+                                        text = tab.label,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                },
                                 colors = NavigationBarItemDefaults.colors(
                                     selectedIconColor = SoftGold,
                                     selectedTextColor = SoftGold,
@@ -270,15 +311,22 @@ private fun QuranCompanionScaffold(
         ) {
             if (isExpandedScreen && !hideBottomBar) {
                 NavigationRail(containerColor = ObsidianNavBg) {
-                    MainTab.entries.forEach { tab ->
-                        val selected = activeTab == tab
+                    BottomNavTab.entries.forEach { tab ->
+                        val selected = activeDestination == tab.destination
                         NavigationRailItem(
                             selected = selected,
                             onClick = {
-                                if (tab == MainTab.MORE) toolsInitialSection = ToolSection.HUB
-                                if (tab == MainTab.SEARCH) searchInitialTab = 0
-                                if (tab == MainTab.FAVORITES) favoritesInitialTab = 0
-                                activeTab = tab
+                                when (tab) {
+                                    BottomNavTab.MORE -> toolsInitialSection = ToolSection.HUB
+                                    BottomNavTab.INDEX -> searchInitialTab = 0
+                                    BottomNavTab.SEARCH -> {
+                                        searchInitialTab = 0
+                                        focusSearchNonce++
+                                    }
+                                    BottomNavTab.FAVORITES -> favoritesInitialTab = 0
+                                    BottomNavTab.HOME -> Unit
+                                }
+                                activeDestination = tab.destination
                             },
                             icon = {
                                 Icon(
@@ -286,7 +334,14 @@ private fun QuranCompanionScaffold(
                                     contentDescription = tab.label
                                 )
                             },
-                            label = { Text(tab.label) },
+                            label = {
+                                Text(
+                                    text = tab.label,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            },
                             colors = NavigationRailItemDefaults.colors(
                                 selectedIconColor = SoftGold,
                                 selectedTextColor = SoftGold,
@@ -300,113 +355,106 @@ private fun QuranCompanionScaffold(
             }
 
             Box(modifier = Modifier.weight(1f)) {
-                when (activeTab) {
-                    MainTab.HOME -> HomeScreen(
+                when (activeDestination) {
+                    AppDestination.HOME -> HomeScreen(
                         viewModel = viewModel,
-                        onOpenMushaf = { surah, ayah ->
-                            viewModel.loadSurah(surah, ayah)
-                            activeTab = MainTab.MUSHAF
-                        },
+                        onOpenMushaf = { surah, ayah -> openMushaf(surah, ayah) },
                         onOpenIndex = {
                             searchInitialTab = 0
-                            activeTab = MainTab.SEARCH
+                            activeDestination = AppDestination.INDEX
                         },
                         onOpenPrayerTimes = {
                             toolsInitialSection = ToolSection.PRAYER_QIBLA
-                            activeTab = MainTab.MORE
+                            activeDestination = AppDestination.MORE
                         },
                         onOpenAdhkar = {
                             toolsInitialSection = ToolSection.ADHKAR
-                            activeTab = MainTab.MORE
+                            activeDestination = AppDestination.MORE
                         },
                         onOpenKhatmah = {
                             toolsInitialSection = ToolSection.KHATMAH
-                            activeTab = MainTab.MORE
+                            activeDestination = AppDestination.MORE
                         },
                         onOpenSemanticMood = { query ->
                             viewModel.updateSearchQuery(query)
                             viewModel.runSemanticSearch(query)
                             searchInitialTab = 2
-                            activeTab = MainTab.SEARCH
+                            activeDestination = AppDestination.SEARCH
                         },
                         onOpenSettings = {
                             toolsInitialSection = ToolSection.SOURCES_SETTINGS
-                            activeTab = MainTab.MORE
+                            activeDestination = AppDestination.MORE
                         },
                         onOpenOfflineLibrary = {
                             toolsInitialSection = ToolSection.OFFLINE_LIBRARY
-                            activeTab = MainTab.MORE
+                            activeDestination = AppDestination.MORE
                         },
                         onOpenReadingLog = {
                             favoritesInitialTab = 1
-                            activeTab = MainTab.FAVORITES
+                            activeDestination = AppDestination.FAVORITES
                         },
                         onOpenWirdBookmarks = {
                             favoritesInitialTab = 0
-                            activeTab = MainTab.FAVORITES
+                            activeDestination = AppDestination.FAVORITES
                         }
                     )
 
-                    MainTab.MUSHAF -> MushafScreen(
+                    AppDestination.MUSHAF -> MushafScreen(
                         viewModel = viewModel,
                         onOpenIndex = {
                             searchInitialTab = 0
-                            activeTab = MainTab.SEARCH
+                            activeDestination = AppDestination.INDEX
                         },
                         onOpenAudioPlayer = {
                             showFullAudioPlayer = true
                         }
                     )
 
-                    MainTab.SEARCH -> SearchAndIndexScreen(
+                    AppDestination.INDEX, AppDestination.SEARCH -> SearchAndIndexScreen(
                         viewModel = viewModel,
-                        initialTab = searchInitialTab,
-                        onSelectSurahAyah = { surah, ayah ->
-                            viewModel.loadSurah(surah, ayah)
-                            activeTab = MainTab.MUSHAF
-                        },
+                        initialTab = if (activeDestination == AppDestination.INDEX) 0 else searchInitialTab,
+                        focusSearchNonce = if (activeDestination == AppDestination.SEARCH) focusSearchNonce else 0,
+                        onSelectSurahAyah = { surah, ayah -> openMushaf(surah, ayah) },
                         onOpenReadingLog = {
                             favoritesInitialTab = 1
-                            activeTab = MainTab.FAVORITES
+                            activeDestination = AppDestination.FAVORITES
                         },
                         onOpenBookmarks = {
                             favoritesInitialTab = 0
-                            activeTab = MainTab.FAVORITES
+                            activeDestination = AppDestination.FAVORITES
                         },
                         onOpenHifzQuiz = {
                             toolsInitialSection = ToolSection.HIFZ_QUIZ
-                            activeTab = MainTab.MORE
+                            activeDestination = AppDestination.MORE
                         },
                         onOpenKhatmah = {
                             toolsInitialSection = ToolSection.KHATMAH
-                            activeTab = MainTab.MORE
+                            activeDestination = AppDestination.MORE
                         },
                         onOpenOfflineLibrary = {
                             toolsInitialSection = ToolSection.OFFLINE_LIBRARY
-                            activeTab = MainTab.MORE
+                            activeDestination = AppDestination.MORE
+                        },
+                        onOpenArabicDesign = {
+                            toolsInitialSection = ToolSection.ARABIC_DESIGN
+                            activeDestination = AppDestination.MORE
                         },
                         onOpenSettings = {
                             toolsInitialSection = ToolSection.SOURCES_SETTINGS
-                            activeTab = MainTab.MORE
+                            activeDestination = AppDestination.MORE
                         }
                     )
 
-                    MainTab.FAVORITES -> FavoritesAndNotesScreen(
+                    AppDestination.FAVORITES -> FavoritesAndNotesScreen(
                         viewModel = viewModel,
                         initialTab = favoritesInitialTab,
-                        onOpenSurahAyah = { surah, ayah ->
-                            viewModel.loadSurah(surah, ayah)
-                            activeTab = MainTab.MUSHAF
-                        }
+                        onOpenSurahAyah = { surah, ayah -> openMushaf(surah, ayah) }
                     )
 
-                    MainTab.MORE -> ToolsHubScreen(
+                    AppDestination.MORE -> ToolsHubScreen(
                         viewModel = viewModel,
                         initialSection = toolsInitialSection,
-                        onOpenSurahAyah = { surah, ayah ->
-                            viewModel.loadSurah(surah, ayah)
-                            activeTab = MainTab.MUSHAF
-                        },
+                        onOpenSurahAyah = { surah, ayah -> openMushaf(surah, ayah) },
                         onSignedOut = onAuthChanged
                     )
                 }

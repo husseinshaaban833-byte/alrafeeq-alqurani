@@ -29,8 +29,8 @@ data class UserProfile(
         if (email.isNotBlank()) put("email", email.take(160))
         put("khatmahTargetDays", khatmahTargetDays.coerceIn(1L, 365L))
         put("preferredReciterId", preferredReciterId.ifBlank { "ar.alafasy" }.take(60))
-        put("readerTheme", ReaderTheme.fromRaw(readerTheme).name)
-        put("fontSizeSp", fontSizeSp.coerceIn(14L, 36L))
+        put("readerTheme", ReaderTheme.fromRaw(readerTheme).toCloudThemeName())
+        put("fontSizeSp", fontSizeSp.coerceIn(14L, 38L))
         put("createdAt", FieldValue.serverTimestamp())
         put("updatedAt", FieldValue.serverTimestamp())
     }

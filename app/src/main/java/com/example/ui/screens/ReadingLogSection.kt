@@ -55,12 +55,14 @@ import com.example.ui.components.LuxuryHeroGradientCard
 import com.example.ui.theme.AntiqueGold
 import com.example.ui.theme.BorderHairline
 import com.example.ui.theme.DarkGoldText
+import com.example.ui.theme.LocalArabicDesignConfig
 import com.example.ui.theme.MutedSandText
 import com.example.ui.theme.ObsidianSurface
 import com.example.ui.theme.ObsidianSurfaceVariant
-import com.example.ui.theme.QuranFontFamily
 import com.example.ui.theme.SoftGold
 import com.example.ui.theme.WarmIvoryText
+import com.example.ui.theme.toComposeWeight
+import com.example.ui.theme.toFontFamily
 import com.example.util.ArabicTextUtils
 import com.example.util.PrayerTimesCalculator
 
@@ -439,9 +441,11 @@ private fun SessionBoundaryBlock(
             color = SessionAccentEmerald,
             fontWeight = FontWeight.Bold
         )
+        val designConfig = LocalArabicDesignConfig.current
         Text(
             text = ayahText,
-            fontFamily = QuranFontFamily,
+            fontFamily = designConfig.fontChoice.toFontFamily(),
+            fontWeight = designConfig.fontWeight.toComposeWeight(),
             fontSize = 17.sp,
             lineHeight = 30.sp,
             color = WarmIvoryText,
