@@ -222,4 +222,134 @@ class ExampleRobolectricTest {
 
     prefs.resetArabicDesignDefaults()
   }
+
+  @Test
+  fun `settings repository persists all five categories and resets defaults`() = runBlocking {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val repo = com.example.data.local.SettingsRepository(context)
+
+    // Verify default values first
+    repo.resetAllSettings()
+    val initial = repo.settingsFlow.first()
+    assertEquals(true, initial.showDecorativeBg)
+    assertEquals(true, initial.isQuranTextBold)
+    assertEquals(0xFFD32F2FL, initial.letterOutlineColorArgb)
+
+    // 1. العرض والمظهر
+    repo.setDarkMode(false)
+    repo.setAppThemePreset(com.example.data.model.AppThemePreset.CALM_TURQUOISE)
+    repo.setBrowseMode(com.example.data.model.BrowseMode.SWIPE_UP)
+    repo.setShowDecorativeBg(false)
+    repo.setKeepScreenOn(false)
+    repo.setShowAyahNumbers(false)
+    repo.setShowTashkeel(false)
+    repo.setDisplayDensity(com.example.data.model.DisplayDensity.COMFORTABLE)
+
+    // 2. خط القرآن الكريم
+    repo.setShowLetterOutline(true)
+    repo.setLetterOutlineColor(0xFFC9A961L)
+    repo.setQuranTextColor(0xFF0E5A47L)
+    repo.setQuranTextBold(false)
+
+    // 3. الصوتيات والتلاوة
+    repo.setPreferredReciterId("ar.husary")
+    repo.setAudioStorageMode(com.example.data.model.AudioStorageMode.APP_EXTERNAL_MEDIA)
+    repo.setWifiOnlyDownload(true)
+    repo.setPlaybackSpeed(1.25f)
+    repo.setAudioRepeatUnit(com.example.data.model.AudioRepeatUnit.SURAH)
+    repo.setRepeatAyahEnabled(true)
+    repo.setAyahRepeatCount(5)
+
+    // 4. التفسير والتدبر
+    repo.setWordTapEnabled(false)
+    repo.setShowTafsirUnderAyah(true)
+    repo.setSelectedTafsirEdition(com.example.data.model.TafsirSourceEdition.JALALAYN)
+    repo.setTafsirFontSizeSp(20)
+
+    // 5. البحث والتنبيهات والمزامنة
+    repo.recordSearchQuery("الصبر")
+    repo.recordSearchQuery("الرحمة")
+    repo.setPrayerNotificationsEnabled(true)
+    repo.setWirdReminderEnabled(true)
+    repo.setWirdReminderTime(5, 45)
+    repo.setDailyReadingReminderEnabled(true)
+    repo.setDailyReminderTime(22, 15)
+    repo.setCloudBackupEnabled(true)
+
+    val updated = repo.settingsFlow.first()
+    assertEquals(false, updated.isDarkMode)
+    assertEquals(com.example.data.model.AppThemePreset.CALM_TURQUOISE, updated.appThemePreset)
+    assertEquals(com.example.data.model.BrowseMode.SWIPE_UP, updated.browseMode)
+    assertEquals(false, updated.showDecorativeBg)
+    assertEquals(false, updated.keepScreenOn)
+    assertEquals(false, updated.showAyahNumbers)
+    assertEquals(false, updated.showTashkeel)
+    assertEquals(com.example.data.model.DisplayDensity.COMFORTABLE, updated.displayDensity)
+    assertEquals(true, updated.showLetterOutline)
+    assertEquals(0xFFC9A961L, updated.letterOutlineColorArgb)
+    assertEquals(0xFF0E5A47L, updated.quranTextColorArgb)
+    assertEquals(false, updated.isQuranTextBold)
+    assertEquals("ar.husary", updated.preferredReciterId)
+    assertEquals(com.example.data.model.AudioStorageMode.APP_EXTERNAL_MEDIA, updated.audioStorageMode)
+    assertEquals(true, updated.wifiOnlyDownload)
+    assertEquals(1.25f, updated.playbackSpeed, 0.001f)
+    assertEquals(com.example.data.model.AudioRepeatUnit.SURAH, updated.audioRepeatUnit)
+    assertEquals(true, updated.repeatAyahEnabled)
+    assertEquals(5, updated.ayahRepeatCount)
+    assertEquals(false, updated.wordTapEnabled)
+    assertEquals(true, updated.showTafsirUnderAyah)
+    assertEquals(com.example.data.model.TafsirSourceEdition.JALALAYN, updated.selectedTafsirEdition)
+    assertEquals(20, updated.tafsirFontSizeSp)
+    assertEquals(listOf("الرحمة", "الصبر"), updated.searchHistory.take(2))
+    assertEquals(true, updated.prayerNotificationsEnabled)
+    assertEquals(true, updated.wirdReminderEnabled)
+    assertEquals(5, updated.wirdReminderHour)
+    assertEquals(45, updated.wirdReminderMinute)
+    assertEquals(true, updated.dailyReadingReminderEnabled)
+    assertEquals(22, updated.dailyReminderHour)
+    assertEquals(15, updated.dailyReminderMinute)
+    assertEquals(true, updated.cloudBackupEnabled)
+
+    repo.clearSearchHistory()
+    assertTrue(repo.settingsFlow.first().searchHistory.isEmpty())
+
+    repo.resetAllSettings()
+    val reset = repo.settingsFlow.first()
+    assertEquals(true, reset.isDarkMode)
+    assertEquals(true, reset.showDecorativeBg)
+    assertEquals(true, reset.isQuranTextBold)
+    assertEquals(false, reset.showLetterOutline)
+    assertEquals(0xFFD32F2FL, reset.letterOutlineColorArgb)
+  }
+
+  @Test
+  fun `audio download manager resolves storage paths and arabic text utils strip tashkeel`() = runBlocking {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val downloadManager = com.example.data.audio.AudioDownloadManager(context)
+
+    val internalPath = downloadManager.getStorageDisplayPath(com.example.data.model.AudioStorageMode.INTERNAL_APP)
+    val externalPath = downloadManager.getStorageDisplayPath(com.example.data.model.AudioStorageMode.APP_EXTERNAL_MEDIA)
+    assertTrue(internalPath.endsWith("quran_audio"))
+    assertTrue(externalPath.endsWith("quran_audio"))
+
+    // Verify local audio resolution falls back cleanly across storage modes
+    val reciterId = "ar.alafasy"
+    val testFile = java.io.File(downloadManager.getStorageDir(com.example.data.model.AudioStorageMode.INTERNAL_APP), "$reciterId/1.mp3").apply {
+      parentFile?.mkdirs()
+      writeBytes(ByteArray(512) { 1 })
+    }
+    try {
+      val resolved = downloadManager.resolveLocalAudioFile(reciterId, 1, com.example.data.model.AudioStorageMode.APP_EXTERNAL_MEDIA)
+      assertEquals(testFile.absolutePath, resolved?.absolutePath)
+      val summaries = downloadManager.scanDownloadedAudio()
+      assertTrue(summaries.any { it.reciter.id == reciterId && it.fileCount >= 1 })
+    } finally {
+      downloadManager.deleteReciterDownloads(reciterId)
+    }
+
+    val stripped = com.example.util.ArabicTextUtils.stripTashkeel("بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ")
+    assertEquals("بسم الله الرحمن الرحيم", stripped)
+    assertEquals("٠ م.ب", com.example.util.ArabicTextUtils.formatBytesReadable(0L))
+    assertTrue(com.example.util.ArabicTextUtils.formatBytesReadable(2L * 1024L * 1024L).contains("2.0 م.ب"))
+  }
 }

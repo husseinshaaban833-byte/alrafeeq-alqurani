@@ -22,6 +22,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.VerticalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -35,16 +37,14 @@ import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.FormatSize
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Repeat
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.SwipeUp
 import androidx.compose.material.icons.filled.Timer
-import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -65,7 +65,6 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -91,24 +90,25 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.firebase.AiUiState
-import com.example.data.local.QuranCatalog
 import com.example.data.model.ArabicFontChoice
 import com.example.data.model.ArabicFontWeightChoice
 import com.example.data.model.Ayah
 import com.example.data.model.BookmarkType
+import com.example.data.model.BrowseMode
 import com.example.data.model.IslamicFrameStyle
+import com.example.data.model.QuranTextAlign
 import com.example.data.model.ReaderTheme
-import com.example.data.model.ReadingDisplayMode
 import com.example.ui.CloudUiState
 import com.example.ui.QuranViewModel
 import com.example.ui.components.AyahRosetteBadge
 import com.example.ui.components.IslamicOrnamentalFrame
+import com.example.ui.components.OutlinedQuranText
 import com.example.ui.components.SurahHeaderCartouche
+import com.example.ui.components.TajweedColorGuideDialog
 import com.example.ui.theme.AntiqueGold
 import com.example.ui.theme.CalligraphyFontFamily
 import com.example.ui.theme.DarkGoldText
-import com.example.ui.theme.ObsidianSurface
-import com.example.ui.theme.SoftGold
+import com.example.ui.theme.LocalAppSettings
 import com.example.ui.theme.TafsirFontFamily
 import com.example.ui.theme.toComposeWeight
 import com.example.ui.theme.toFontFamily
@@ -122,39 +122,60 @@ import com.example.util.ShareCardHelper
 fun MushafScreen(
     viewModel: QuranViewModel,
     onOpenIndex: () -> Unit,
-    onOpenAudioPlayer: () -> Unit
+    onOpenAudioPlayer: () -> Unit,
+    onOpenFullSettings: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val view = LocalView.current
 
+    val settings = LocalAppSettings.current
     val surahDetail by viewModel.currentSurahDetail.collectAsStateWithLifecycle()
     val isLoading by viewModel.isLoadingSurah.collectAsStateWithLifecycle()
     val targetAyah by viewModel.targetAyahHighlight.collectAsStateWithLifecycle()
     val audioState by viewModel.audioState.collectAsStateWithLifecycle()
-    val readerTheme by viewModel.readerTheme.collectAsStateWithLifecycle()
-    val customBgColorArgb by viewModel.customBgColorArgb.collectAsStateWithLifecycle()
-    val arabicFont by viewModel.arabicFont.collectAsStateWithLifecycle()
-    val arabicFontWeight by viewModel.arabicFontWeight.collectAsStateWithLifecycle()
-    val frameStyle by viewModel.frameStyle.collectAsStateWithLifecycle()
-    val displayMode by viewModel.displayMode.collectAsStateWithLifecycle()
-    val fontSizeSp by viewModel.fontSizeSp.collectAsStateWithLifecycle()
-    val showTajweed by viewModel.showTajweed.collectAsStateWithLifecycle()
-    val showTranslation by viewModel.showTranslation.collectAsStateWithLifecycle()
-    val keepScreenOn by viewModel.keepScreenOn.collectAsStateWithLifecycle()
     val zenMode by viewModel.zenMode.collectAsStateWithLifecycle()
     val tadabburState by viewModel.tadabburState.collectAsStateWithLifecycle()
     val activeSession by viewModel.activeReadingSession.collectAsStateWithLifecycle()
     val activeWird by viewModel.activeWirdBookmark.collectAsStateWithLifecycle()
     val favoritesState by viewModel.favoritesState.collectAsStateWithLifecycle()
+    val activeEditionMap by viewModel.activeEditionTextMap.collectAsStateWithLifecycle()
+
+    val readerTheme = settings.readerTheme
+    val customBgColorArgb = settings.customBgColorArgb
+    val arabicFont = settings.arabicFont
+    val arabicFontWeight = settings.arabicFontWeight
+    val frameStyle = settings.frameStyle
+    val effectiveFrameStyle = if (settings.showDecorativeBg) frameStyle else IslamicFrameStyle.NONE
+    val browseMode = settings.browseMode
+    val fontSizeSp = settings.fontSizeSp
+    val showTajweed = settings.showTajweed
+    val showTranslation = settings.showTafsirUnderAyah
+    val keepScreenOn = settings.keepScreenOn
+    val effectiveTextAlign = when (settings.quranTextAlign) {
+        QuranTextAlign.JUSTIFY -> TextAlign.Justify
+        QuranTextAlign.CENTER -> TextAlign.Center
+        QuranTextAlign.START -> TextAlign.Start
+    }
 
     val bookmarkedTypesByAyah = remember(favoritesState) {
         val list = (favoritesState as? CloudUiState.Success)?.data.orEmpty()
         list.associate { "${it.surahNumber}_${it.ayahNumber}" to it.typeEnum() }
     }
 
-    val palette = readerTheme.toPalette(customBgColorArgb)
+    val palette = readerTheme.toPalette(
+        customColorArgb = customBgColorArgb,
+        isDarkMode = settings.isDarkMode,
+        themePreset = settings.appThemePreset,
+        textColorOverrideArgb = settings.quranTextColorArgb,
+        selectionHighlightArgb = settings.selectionHighlightColorArgb
+    )
     val activeFontFamily = arabicFont.toFontFamily()
-    val activeFontWeight = arabicFontWeight.toComposeWeight()
+    val activeFontWeight = if (settings.isQuranTextBold) {
+        arabicFontWeight.toComposeWeight()
+    } else {
+        FontWeight.Normal
+    }
+    val letterOutlineColor = Color(settings.letterOutlineColorArgb)
 
     DisposableEffect(keepScreenOn) {
         view.keepScreenOn = keepScreenOn
@@ -178,7 +199,7 @@ fun MushafScreen(
             val anchor = targetAyah?.let { t -> ayahs.firstOrNull { it.numberInSurah == t } } ?: ayahs.first()
             viewModel.startReadingSession(anchor)
         }
-        if (targetAyah != null && ayahs.isNotEmpty()) {
+        if (targetAyah != null && ayahs.isNotEmpty() && browseMode != BrowseMode.SWIPE_UP) {
             val idx = ayahs.indexOfFirst { it.numberInSurah == targetAyah }
             if (idx >= 0) {
                 listState.animateScrollToItem(idx + 1)
@@ -186,11 +207,12 @@ fun MushafScreen(
         }
     }
 
-    LaunchedEffect(listState.firstVisibleItemIndex, surahDetail?.ayahs, displayMode) {
+    LaunchedEffect(listState.firstVisibleItemIndex, surahDetail?.ayahs, browseMode) {
+        if (browseMode == BrowseMode.SWIPE_UP) return@LaunchedEffect
         val ayahs = surahDetail?.ayahs.orEmpty()
         if (ayahs.isEmpty()) return@LaunchedEffect
         val itemIdx = listState.firstVisibleItemIndex
-        val currentAyah = if (displayMode == ReadingDisplayMode.FLOW_LIST) {
+        val currentAyah = if (browseMode == BrowseMode.CONTINUOUS_SCROLL) {
             ayahs.getOrNull((itemIdx - 1).coerceIn(0, ayahs.lastIndex))
         } else {
             val pageList = ayahs.groupBy { it.page }.toSortedMap().values.toList()
@@ -248,22 +270,24 @@ fun MushafScreen(
 
                             IconButton(
                                 onClick = {
-                                    val nextMode = if (displayMode == ReadingDisplayMode.FLOW_LIST) {
-                                        ReadingDisplayMode.MUSHAF_PAGE
-                                    } else {
-                                        ReadingDisplayMode.FLOW_LIST
+                                    val nextMode = when (browseMode) {
+                                        BrowseMode.CONTINUOUS_SCROLL -> BrowseMode.PAGE_BY_PAGE
+                                        BrowseMode.PAGE_BY_PAGE -> BrowseMode.SWIPE_UP
+                                        BrowseMode.SWIPE_UP -> BrowseMode.CONTINUOUS_SCROLL
                                     }
-                                    viewModel.setDisplayMode(nextMode)
+                                    viewModel.setBrowseMode(nextMode)
                                 },
-                                modifier = Modifier.size(48.dp)
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .testTag("mushaf_browse_mode_btn")
                             ) {
                                 Icon(
-                                    imageVector = if (displayMode == ReadingDisplayMode.MUSHAF_PAGE) {
-                                        Icons.AutoMirrored.Filled.ListAlt
-                                    } else {
-                                        Icons.AutoMirrored.Filled.MenuBook
+                                    imageVector = when (browseMode) {
+                                        BrowseMode.PAGE_BY_PAGE -> Icons.AutoMirrored.Filled.MenuBook
+                                        BrowseMode.CONTINUOUS_SCROLL -> Icons.AutoMirrored.Filled.ListAlt
+                                        BrowseMode.SWIPE_UP -> Icons.Filled.SwipeUp
                                     },
-                                    contentDescription = "تبديل نمط العرض",
+                                    contentDescription = "تبديل نمط التصفح (${browseMode.arabicLabel})",
                                     tint = palette.accent
                                 )
                             }
@@ -499,6 +523,218 @@ fun MushafScreen(
                             }
                         }
                     }
+                } else if (browseMode == BrowseMode.SWIPE_UP) {
+                    val pagerState = rememberPagerState(pageCount = { detail.ayahs.size })
+                    LaunchedEffect(surahDetail?.info?.number, targetAyah) {
+                        if (targetAyah != null) {
+                            val idx = detail.ayahs.indexOfFirst { it.numberInSurah == targetAyah }
+                            if (idx >= 0) pagerState.animateScrollToPage(idx)
+                        }
+                    }
+                    LaunchedEffect(pagerState.currentPage, detail.ayahs) {
+                        detail.ayahs.getOrNull(pagerState.currentPage)?.let {
+                            viewModel.updateReadingSessionAyah(it)
+                        }
+                    }
+
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            SurahHeaderCartouche(
+                                surahName = detail.info.arabicName,
+                                revelationType = detail.info.revelationType,
+                                ayahCount = detail.info.ayahCount,
+                                juzNumber = detail.info.juzNumber,
+                                accentColor = palette.accent,
+                                textColor = palette.textPrimary,
+                                surfaceColor = palette.surface,
+                                frameStyle = effectiveFrameStyle,
+                                headerFontFamily = activeFontFamily
+                            )
+                            if (settings.showQuranTopics && detail.info.themeSummary.isNotBlank()) {
+                                Surface(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = MaterialTheme.shapes.small,
+                                    color = palette.surface.copy(alpha = 0.7f),
+                                    border = BorderStroke(0.8.dp, palette.border)
+                                ) {
+                                    Text(
+                                        text = "محور السورة: ${detail.info.themeSummary}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = palette.textSecondary,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        VerticalPager(
+                            state = pagerState,
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth(),
+                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 84.dp),
+                            pageSpacing = 12.dp
+                        ) { pageIndex ->
+                            val ayah = detail.ayahs[pageIndex]
+                            val isPlayingThis = audioState.isPlaying &&
+                                audioState.surahNumber == ayah.surahNumber &&
+                                audioState.currentAyahNumber == ayah.numberInSurah
+                            val bookmarkType = bookmarkedTypesByAyah["${ayah.surahNumber}_${ayah.numberInSurah}"]
+                            val displayAyahText = if (settings.showTashkeel) {
+                                ayah.textUthmani
+                            } else {
+                                ArabicTextUtils.stripTashkeel(ayah.textUthmani)
+                            }
+                            val rendered = if (showTajweed) {
+                                ArabicTextUtils.buildTajweedAnnotatedText(displayAyahText, baseColor = palette.textPrimary)
+                            } else {
+                                buildAnnotatedString {
+                                    withStyle(SpanStyle(color = palette.textPrimary)) { append(displayAyahText) }
+                                }
+                            }
+                            val editionText = activeEditionMap["${ayah.surahNumber}_${ayah.numberInSurah}"]
+                            val underText = when {
+                                !editionText.isNullOrBlank() -> editionText
+                                settings.selectedTafsirEdition.isTranslation -> ayah.translationEn
+                                else -> ayah.tafsirMuyassar
+                            }
+
+                            IslamicOrnamentalFrame(
+                                frameStyle = effectiveFrameStyle,
+                                palette = palette,
+                                shape = MaterialTheme.shapes.large,
+                                containerColor = if (isPlayingThis) palette.highlightAyahBg else palette.surface,
+                                showBackgroundPattern = settings.showDecorativeBg,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .clickable {
+                                        viewModel.updateReadingSessionAyah(ayah)
+                                        if (settings.wordTapEnabled) {
+                                            selectedAyah = ayah
+                                        }
+                                    }
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(settings.displayDensity.cardPaddingDp.dp)
+                                        .verticalScroll(rememberScrollState()),
+                                    verticalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            if (settings.showAyahNumbers) {
+                                                AyahRosetteBadge(
+                                                    number = ayah.numberInSurah,
+                                                    accentColor = palette.accent,
+                                                    textColor = palette.textPrimary
+                                                )
+                                            }
+                                            bookmarkType?.let { bType ->
+                                                Surface(
+                                                    shape = RoundedCornerShape(8.dp),
+                                                    color = palette.accent.copy(alpha = 0.18f)
+                                                ) {
+                                                    Text(
+                                                        text = bType.arabicLabel,
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = palette.accent,
+                                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                                    )
+                                                }
+                                            }
+                                        }
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Text(
+                                                text = "ص ${ArabicTextUtils.toArabicDigits(ayah.page)}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = palette.textSecondary
+                                            )
+                                            IconButton(
+                                                onClick = { selectedAyah = ayah },
+                                                modifier = Modifier.size(48.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.AutoMirrored.Filled.MenuBook,
+                                                    contentDescription = "عرض التفسير",
+                                                    tint = palette.textSecondary
+                                                )
+                                            }
+                                            IconButton(
+                                                onClick = { viewModel.playSurahAyah(ayah.surahNumber, ayah.numberInSurah) },
+                                                modifier = Modifier.size(48.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Filled.PlayArrow,
+                                                    contentDescription = "تشغيل الآية",
+                                                    tint = palette.accent
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                                    ) {
+                                        OutlinedQuranText(
+                                            annotatedText = rendered,
+                                            fontFamily = activeFontFamily,
+                                            fontWeight = activeFontWeight,
+                                            fontSize = fontSizeSp.sp,
+                                            lineHeight = (fontSizeSp * settings.displayDensity.lineHeightMultiplier).sp,
+                                            textAlign = effectiveTextAlign,
+                                            showOutline = settings.showLetterOutline,
+                                            outlineColor = letterOutlineColor,
+                                            modifier = Modifier.fillMaxWidth()
+                                        )
+                                        if (showTranslation && underText.isNotBlank()) {
+                                            HorizontalDivider(color = palette.border.copy(alpha = 0.45f))
+                                            Text(
+                                                text = underText,
+                                                fontFamily = TafsirFontFamily,
+                                                fontSize = settings.tafsirFontSizeSp.sp,
+                                                lineHeight = (settings.tafsirFontSizeSp * 1.65f).sp,
+                                                color = palette.textSecondary
+                                            )
+                                        }
+                                    }
+
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "اسحب لأعلى للآية التالية",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = palette.textSecondary
+                                        )
+                                        Text(
+                                            text = "${ArabicTextUtils.toArabicDigits(ayah.numberInSurah)} / ${ArabicTextUtils.toArabicDigits(detail.ayahs.size)}",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = palette.accent,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                 } else {
                     LazyColumn(
                         state = listState,
@@ -522,28 +758,34 @@ fun MushafScreen(
                                     accentColor = palette.accent,
                                     textColor = palette.textPrimary,
                                     surfaceColor = palette.surface,
-                                    frameStyle = frameStyle,
+                                    frameStyle = effectiveFrameStyle,
                                     headerFontFamily = activeFontFamily
                                 )
 
-                                // Thematic Mind-map summary banner
-                                Surface(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    shape = RoundedCornerShape(14.dp),
-                                    color = palette.surface.copy(alpha = 0.7f),
-                                    border = BorderStroke(0.8.dp, palette.border)
-                                ) {
-                                    Text(
-                                        text = "محور السورة: ${detail.info.themeSummary}",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = palette.textSecondary,
-                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
-                                    )
+                                // Thematic Mind-map summary banner controlled by settings.showQuranTopics
+                                if (settings.showQuranTopics && detail.info.themeSummary.isNotBlank()) {
+                                    Surface(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        shape = MaterialTheme.shapes.medium,
+                                        color = palette.surface.copy(alpha = 0.7f),
+                                        border = BorderStroke(0.8.dp, palette.border)
+                                    ) {
+                                        Text(
+                                            text = "محور السورة: ${detail.info.themeSummary}",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = palette.textSecondary,
+                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                                        )
+                                    }
                                 }
 
                                 if (detail.info.number != 1 && detail.info.number != 9) {
                                     Text(
-                                        text = "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ",
+                                        text = if (settings.showTashkeel) {
+                                            "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ"
+                                        } else {
+                                            "بسم الله الرحمن الرحيم"
+                                        },
                                         fontFamily = activeFontFamily,
                                         fontWeight = activeFontWeight,
                                         fontSize = (fontSizeSp + 2).sp,
@@ -557,18 +799,19 @@ fun MushafScreen(
                             }
                         }
 
-                        if (displayMode == ReadingDisplayMode.MUSHAF_PAGE) {
+                        if (browseMode == BrowseMode.PAGE_BY_PAGE) {
                             // Traditional Connected Mushaf Page Layout grouped by page
                             val pages = detail.ayahs.groupBy { it.page }.toSortedMap()
                             pages.forEach { (pageNum, pageAyahs) ->
                                 item(key = "page_$pageNum") {
                                     IslamicOrnamentalFrame(
-                                        frameStyle = frameStyle,
+                                        frameStyle = effectiveFrameStyle,
                                         palette = palette,
-                                        shape = RoundedCornerShape(18.dp)
+                                        shape = MaterialTheme.shapes.large,
+                                        showBackgroundPattern = settings.showDecorativeBg
                                     ) {
                                         Column(
-                                            modifier = Modifier.padding(14.dp),
+                                            modifier = Modifier.padding(settings.displayDensity.cardPaddingDp.dp),
                                             verticalArrangement = Arrangement.spacedBy(12.dp)
                                         ) {
                                             val fullPageText = buildAnnotatedString {
@@ -576,9 +819,14 @@ fun MushafScreen(
                                                     val isPlayingThis = audioState.isPlaying &&
                                                         audioState.surahNumber == ayah.surahNumber &&
                                                         audioState.currentAyahNumber == ayah.numberInSurah
+                                                    val ayahStr = if (settings.showTashkeel) {
+                                                        ayah.textUthmani
+                                                    } else {
+                                                        ArabicTextUtils.stripTashkeel(ayah.textUthmani)
+                                                    }
                                                     val textSpan = if (showTajweed) {
                                                         ArabicTextUtils.buildTajweedAnnotatedText(
-                                                            ayah.textUthmani,
+                                                            ayahStr,
                                                             baseColor = if (isPlayingThis) palette.accent else palette.textPrimary
                                                         )
                                                     } else {
@@ -588,23 +836,30 @@ fun MushafScreen(
                                                                     color = if (isPlayingThis) palette.accent else palette.textPrimary
                                                                 )
                                                             ) {
-                                                                append(ayah.textUthmani)
+                                                                append(ayahStr)
                                                             }
                                                         }
                                                     }
                                                     append(textSpan)
-                                                    withStyle(SpanStyle(color = palette.accent, fontWeight = FontWeight.Bold)) {
-                                                        append(" ﴿${ArabicTextUtils.toArabicDigits(ayah.numberInSurah)}﴾ ")
+                                                    if (settings.showAyahNumbers) {
+                                                        withStyle(SpanStyle(color = palette.accent, fontWeight = FontWeight.Bold)) {
+                                                            append(" ﴿${ArabicTextUtils.toArabicDigits(ayah.numberInSurah)}﴾ ")
+                                                        }
+                                                    } else {
+                                                        append(" ")
                                                     }
                                                 }
                                             }
-                                            Text(
-                                                text = fullPageText,
+                                            OutlinedQuranText(
+                                                annotatedText = fullPageText,
                                                 fontFamily = activeFontFamily,
                                                 fontWeight = activeFontWeight,
                                                 fontSize = fontSizeSp.sp,
-                                                lineHeight = (fontSizeSp * 1.85f).sp,
-                                                textAlign = TextAlign.Justify
+                                                lineHeight = (fontSizeSp * settings.displayDensity.lineHeightMultiplier).sp,
+                                                textAlign = effectiveTextAlign,
+                                                showOutline = settings.showLetterOutline,
+                                                outlineColor = letterOutlineColor,
+                                                modifier = Modifier.fillMaxWidth()
                                             )
                                             // Interactive Ayah quick chips at bottom of Mushaf page
                                             FlowRow(
@@ -613,7 +868,12 @@ fun MushafScreen(
                                             ) {
                                                 pageAyahs.forEach { ayah ->
                                                     Surface(
-                                                        modifier = Modifier.clickable { selectedAyah = ayah },
+                                                        modifier = Modifier.clickable {
+                                                            viewModel.updateReadingSessionAyah(ayah)
+                                                            if (settings.wordTapEnabled) {
+                                                                selectedAyah = ayah
+                                                            }
+                                                        },
                                                         shape = RoundedCornerShape(10.dp),
                                                         color = palette.background.copy(alpha = 0.6f),
                                                         border = BorderStroke(0.7.dp, palette.border)
@@ -642,7 +902,7 @@ fun MushafScreen(
                                 }
                             }
                         } else {
-                            // Flowing List Mode with Audio Sync Highlighting
+                            // Flowing Continuous Scroll Mode with Audio Sync Highlighting & Live Tafsir
                             items(
                                 items = detail.ayahs,
                                 key = { "${it.surahNumber}_${it.numberInSurah}" }
@@ -654,19 +914,22 @@ fun MushafScreen(
                                 val bookmarkType = bookmarkedTypesByAyah["${ayah.surahNumber}_${ayah.numberInSurah}"]
 
                                 IslamicOrnamentalFrame(
-                                    frameStyle = frameStyle,
+                                    frameStyle = effectiveFrameStyle,
                                     palette = palette,
-                                    shape = RoundedCornerShape(16.dp),
+                                    shape = MaterialTheme.shapes.medium,
                                     containerColor = if (isPlayingThis || isFocused) palette.highlightAyahBg else palette.surface,
+                                    showBackgroundPattern = settings.showDecorativeBg,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clickable {
                                             viewModel.updateReadingSessionAyah(ayah)
-                                            selectedAyah = ayah
+                                            if (settings.wordTapEnabled) {
+                                                selectedAyah = ayah
+                                            }
                                         }
                                 ) {
                                     Column(
-                                        modifier = Modifier.padding(12.dp),
+                                        modifier = Modifier.padding(settings.displayDensity.cardPaddingDp.dp),
                                         verticalArrangement = Arrangement.spacedBy(10.dp)
                                     ) {
                                         Row(
@@ -678,11 +941,13 @@ fun MushafScreen(
                                                 verticalAlignment = Alignment.CenterVertically,
                                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                                             ) {
-                                                AyahRosetteBadge(
-                                                    number = ayah.numberInSurah,
-                                                    accentColor = palette.accent,
-                                                    textColor = palette.textPrimary
-                                                )
+                                                if (settings.showAyahNumbers) {
+                                                    AyahRosetteBadge(
+                                                        number = ayah.numberInSurah,
+                                                        accentColor = palette.accent,
+                                                        textColor = palette.textPrimary
+                                                    )
+                                                }
                                                 bookmarkType?.let { bType ->
                                                     Surface(
                                                         shape = RoundedCornerShape(8.dp),
@@ -717,6 +982,16 @@ fun MushafScreen(
                                                     modifier = Modifier.align(Alignment.CenterVertically)
                                                 )
                                                 IconButton(
+                                                    onClick = { selectedAyah = ayah },
+                                                    modifier = Modifier.size(48.dp)
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.AutoMirrored.Filled.MenuBook,
+                                                        contentDescription = "عرض التفسير والخواطر",
+                                                        tint = palette.textSecondary
+                                                    )
+                                                }
+                                                IconButton(
                                                     onClick = {
                                                         viewModel.playSurahAyah(ayah.surahNumber, ayah.numberInSurah)
                                                     },
@@ -731,30 +1006,48 @@ fun MushafScreen(
                                             }
                                         }
 
+                                        val ayahStr = if (settings.showTashkeel) {
+                                            ayah.textUthmani
+                                        } else {
+                                            ArabicTextUtils.stripTashkeel(ayah.textUthmani)
+                                        }
                                         val rendered = if (showTajweed) {
                                             ArabicTextUtils.buildTajweedAnnotatedText(
-                                                ayah.textUthmani,
+                                                ayahStr,
                                                 baseColor = palette.textPrimary
                                             )
                                         } else {
                                             buildAnnotatedString {
                                                 withStyle(SpanStyle(color = palette.textPrimary)) {
-                                                    append(ayah.textUthmani)
+                                                    append(ayahStr)
                                                 }
                                             }
                                         }
-                                        Text(
-                                            text = rendered,
+                                        OutlinedQuranText(
+                                            annotatedText = rendered,
                                             fontFamily = activeFontFamily,
                                             fontWeight = activeFontWeight,
                                             fontSize = fontSizeSp.sp,
-                                            lineHeight = (fontSizeSp * 1.85f).sp
+                                            lineHeight = (fontSizeSp * settings.displayDensity.lineHeightMultiplier).sp,
+                                            textAlign = effectiveTextAlign,
+                                            showOutline = settings.showLetterOutline,
+                                            outlineColor = letterOutlineColor,
+                                            modifier = Modifier.fillMaxWidth()
                                         )
 
-                                        if (showTranslation && ayah.translationEn.isNotBlank()) {
+                                        val editionText = activeEditionMap["${ayah.surahNumber}_${ayah.numberInSurah}"]
+                                        val displayedUnderText = when {
+                                            !editionText.isNullOrBlank() -> editionText
+                                            settings.selectedTafsirEdition.isTranslation -> ayah.translationEn
+                                            else -> ayah.tafsirMuyassar
+                                        }
+                                        if (showTranslation && displayedUnderText.isNotBlank()) {
+                                            HorizontalDivider(color = palette.border.copy(alpha = 0.4f))
                                             Text(
-                                                text = ayah.translationEn,
-                                                style = MaterialTheme.typography.bodyMedium,
+                                                text = displayedUnderText,
+                                                fontFamily = TafsirFontFamily,
+                                                fontSize = settings.tafsirFontSizeSp.sp,
+                                                lineHeight = (settings.tafsirFontSizeSp * 1.65f).sp,
                                                 color = palette.textSecondary
                                             )
                                         }
@@ -806,6 +1099,7 @@ fun MushafScreen(
             ayah = ayah,
             viewModel = viewModel,
             tadabburState = tadabburState,
+            activeEditionText = activeEditionMap["${ayah.surahNumber}_${ayah.numberInSurah}"],
             onDismiss = {
                 viewModel.clearTadabbur()
                 selectedAyah = null
@@ -830,7 +1124,7 @@ fun MushafScreen(
         ModalBottomSheet(
             onDismissRequest = { showReaderSettings = false },
             sheetState = settingsSheetState,
-            containerColor = ObsidianSurface
+            containerColor = MaterialTheme.colorScheme.surface
         ) {
             Column(
                 modifier = Modifier
@@ -839,16 +1133,33 @@ fun MushafScreen(
                     .padding(horizontal = 20.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                Text(
-                    text = "التصميم العربي وإعدادات المصحف",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = SoftGold
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "إعدادات القراءة السريعة",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    OutlinedButton(
+                        onClick = {
+                            showReaderSettings = false
+                            onOpenFullSettings()
+                        },
+                        modifier = Modifier.testTag("mushaf_open_full_settings_btn")
+                    ) {
+                        Icon(Icons.Filled.Settings, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("الإعدادات الشاملة")
+                    }
+                }
 
                 Text(
                     text = "الخط العربي",
                     style = MaterialTheme.typography.titleMedium,
-                    color = SoftGold
+                    color = MaterialTheme.colorScheme.primary
                 )
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -866,8 +1177,8 @@ fun MushafScreen(
                                 )
                             },
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = AntiqueGold.copy(alpha = 0.25f),
-                                selectedLabelColor = SoftGold
+                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
                             )
                         )
                     }
@@ -876,7 +1187,7 @@ fun MushafScreen(
                 Text(
                     text = "وزن الخط",
                     style = MaterialTheme.typography.titleMedium,
-                    color = SoftGold
+                    color = MaterialTheme.colorScheme.primary
                 )
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -894,8 +1205,8 @@ fun MushafScreen(
                                 )
                             },
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = AntiqueGold.copy(alpha = 0.25f),
-                                selectedLabelColor = SoftGold
+                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
                             )
                         )
                     }
@@ -905,15 +1216,15 @@ fun MushafScreen(
                     Text(
                         text = "حجم الخط: ${ArabicTextUtils.toArabicDigits(fontSizeSp)}",
                         style = MaterialTheme.typography.titleMedium,
-                        color = SoftGold
+                        color = MaterialTheme.colorScheme.primary
                     )
                     Slider(
                         value = fontSizeSp.toFloat(),
                         onValueChange = { viewModel.setFontSizeSp(it.toInt()) },
                         valueRange = 16f..38f,
                         colors = SliderDefaults.colors(
-                            thumbColor = AntiqueGold,
-                            activeTrackColor = AntiqueGold
+                            thumbColor = MaterialTheme.colorScheme.primary,
+                            activeTrackColor = MaterialTheme.colorScheme.primary
                         )
                     )
                 }
@@ -921,7 +1232,7 @@ fun MushafScreen(
                 Text(
                     text = "الخلفية وألوان القراءة",
                     style = MaterialTheme.typography.titleMedium,
-                    color = SoftGold
+                    color = MaterialTheme.colorScheme.primary
                 )
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -934,8 +1245,8 @@ fun MushafScreen(
                             modifier = Modifier.testTag("mushaf_theme_${theme.name.lowercase()}"),
                             label = { Text(theme.arabicLabel) },
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = AntiqueGold.copy(alpha = 0.25f),
-                                selectedLabelColor = SoftGold
+                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
                             )
                         )
                     }
@@ -951,7 +1262,7 @@ fun MushafScreen(
                 Text(
                     text = "الزخرفة والإطار",
                     style = MaterialTheme.typography.titleMedium,
-                    color = SoftGold
+                    color = MaterialTheme.colorScheme.primary
                 )
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -964,8 +1275,8 @@ fun MushafScreen(
                             modifier = Modifier.testTag("mushaf_frame_${style.name.lowercase()}"),
                             label = { Text(style.arabicLabel) },
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = AntiqueGold.copy(alpha = 0.25f),
-                                selectedLabelColor = SoftGold
+                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
                             )
                         )
                     }
@@ -979,9 +1290,9 @@ fun MushafScreen(
                     onCheckedChange = viewModel::setShowTajweed
                 )
                 SettingSwitchRow(
-                    title = "إظهار الترجمة الإنجليزية",
+                    title = "إظهار التفسير / الترجمة أسفل كل آية",
                     checked = showTranslation,
-                    onCheckedChange = viewModel::setShowTranslation
+                    onCheckedChange = viewModel::setShowTafsirUnderAyah
                 )
                 SettingSwitchRow(
                     title = "إبقاء الشاشة مضاءة أثناء القراءة",
@@ -995,44 +1306,7 @@ fun MushafScreen(
     }
 
     if (showTajweedLegend) {
-        AlertDialog(
-            onDismissRequest = { showTajweedLegend = false },
-            containerColor = ObsidianSurface,
-            title = { Text("دليل ألوان التجويد", color = SoftGold) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    TajweedLegendRow(Color(0xFFD47B5B), "المدود", "إطالة الصوت بحرف المد عند وجود علامة المد أو الألف الخنجرية.")
-                    TajweedLegendRow(Color(0xFF52B788), "الغنة والإخفاء والتنوين", "صوت رخيم يخرج من الخيشوم عند النون والميم المشددتين والتنوين.")
-                    TajweedLegendRow(Color(0xFF56B4D3), "القلقلة", "اضطراب المخرج عند النطق بحروف (ق ط ب ج د) الساكنة.")
-                    TajweedLegendRow(AntiqueGold, "علامات الوقف", "رموز الوقف والوصل في رسم مصحف المدينة المنورة.")
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showTajweedLegend = false }) {
-                    Text("حسناً", color = SoftGold)
-                }
-            }
-        )
-    }
-}
-
-@Composable
-private fun TajweedLegendRow(color: Color, title: String, desc: String) {
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalAlignment = Alignment.Top
-    ) {
-        Surface(
-            modifier = Modifier
-                .padding(top = 4.dp)
-                .size(14.dp),
-            shape = CircleShape,
-            color = color
-        ) {}
-        Column {
-            Text(title, style = MaterialTheme.typography.titleMedium, color = color)
-            Text(desc, style = MaterialTheme.typography.bodyMedium)
-        }
+        TajweedColorGuideDialog(onDismiss = { showTajweedLegend = false })
     }
 }
 
@@ -1058,11 +1332,13 @@ private fun AyahDetailBottomSheet(
     ayah: Ayah,
     viewModel: QuranViewModel,
     tadabburState: AiUiState<String>,
+    activeEditionText: String?,
     onDismiss: () -> Unit,
     onPlayFromHere: () -> Unit,
     onCopy: () -> Unit,
     onShareCard: () -> Unit
 ) {
+    val settings = LocalAppSettings.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var selectedTab by remember { mutableIntStateOf(0) }
     var noteInput by remember { mutableStateOf("") }
@@ -1071,7 +1347,7 @@ private fun AyahDetailBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = ObsidianSurface
+        containerColor = MaterialTheme.colorScheme.surface
     ) {
         Column(
             modifier = Modifier
@@ -1083,16 +1359,16 @@ private fun AyahDetailBottomSheet(
             Text(
                 text = "سورة ${ayah.surahName} • الآية ${ArabicTextUtils.toArabicDigits(ayah.numberInSurah)}",
                 style = MaterialTheme.typography.titleLarge,
-                color = SoftGold
+                color = MaterialTheme.colorScheme.primary
             )
 
-            val designConfig = com.example.ui.theme.LocalArabicDesignConfig.current
             Text(
-                text = "﴿${ayah.textUthmani}﴾",
-                fontFamily = designConfig.fontChoice.toFontFamily(),
-                fontWeight = designConfig.fontWeight.toComposeWeight(),
+                text = "﴿${if (settings.showTashkeel) ayah.textUthmani else ArabicTextUtils.stripTashkeel(ayah.textUthmani)}﴾",
+                fontFamily = settings.arabicFont.toFontFamily(),
+                fontWeight = if (settings.isQuranTextBold) settings.arabicFontWeight.toComposeWeight() else FontWeight.Normal,
                 fontSize = 20.sp,
-                lineHeight = 34.sp
+                lineHeight = 34.sp,
+                color = MaterialTheme.colorScheme.onSurface
             )
 
             // Quick Actions
@@ -1111,14 +1387,14 @@ private fun AyahDetailBottomSheet(
                 }
                 OutlinedButton(
                     onClick = {
-                        viewModel.playAyahRange(ayah.surahNumber, ayah.numberInSurah, ayah.numberInSurah, 5)
+                        viewModel.playAyahRange(ayah.surahNumber, ayah.numberInSurah, ayah.numberInSurah, settings.ayahRepeatCount)
                         onDismiss()
                     },
                     modifier = Modifier.height(44.dp)
                 ) {
                     Icon(Icons.Filled.Repeat, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("تكرار 5×")
+                    Text("تكرار ${ArabicTextUtils.toArabicDigits(settings.ayahRepeatCount)}×")
                 }
                 OutlinedButton(
                     onClick = { viewModel.markDailyWirdBookmark(ayah) },
@@ -1152,7 +1428,7 @@ private fun AyahDetailBottomSheet(
             Text(
                 text = "حفظ علامة مرجعية:",
                 style = MaterialTheme.typography.labelLarge,
-                color = SoftGold
+                color = MaterialTheme.colorScheme.primary
             )
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 BookmarkType.entries.forEach { type ->
@@ -1172,8 +1448,8 @@ private fun AyahDetailBottomSheet(
             val tabs = listOf("التفسير", "المعاني والترجمة", "التدبر الذكي", "خاطرة")
             TabRow(
                 selectedTabIndex = selectedTab,
-                containerColor = ObsidianSurface,
-                contentColor = SoftGold
+                containerColor = MaterialTheme.colorScheme.surface,
+                contentColor = MaterialTheme.colorScheme.primary
             ) {
                 tabs.forEachIndexed { idx, label ->
                     Tab(
@@ -1191,30 +1467,57 @@ private fun AyahDetailBottomSheet(
 
             when (selectedTab) {
                 0 -> {
+                    val tafsirBody = when {
+                        !activeEditionText.isNullOrBlank() -> activeEditionText
+                        settings.selectedTafsirEdition.isTranslation -> ayah.translationEn
+                        else -> ayah.tafsirMuyassar
+                    }.ifBlank { "التفسير الميسر — مجمع الملك فهد لطباعة المصحف الشريف." }
+
                     Text(
-                        text = ayah.tafsirMuyassar.ifBlank { "التفسير الميسر — مجمع الملك فهد لطباعة المصحف الشريف." },
+                        text = tafsirBody,
                         fontFamily = TafsirFontFamily,
-                        fontSize = 16.sp,
-                        lineHeight = 28.sp
+                        fontSize = settings.tafsirFontSizeSp.sp,
+                        lineHeight = (settings.tafsirFontSizeSp * 1.75f).sp,
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "المصدر: التفسير الميسر - مجمع الملك فهد",
+                        text = "المصدر: ${settings.selectedTafsirEdition.arabicLabel}",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    if (settings.showMutashabihat) {
+                        Surface(
+                            shape = MaterialTheme.shapes.small,
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outline)
+                        ) {
+                            Text(
+                                text = "المتشابهات اللفظية مفعّلة: اضغط على تبويب التدبر الذكي لاستكشاف المواضع المتشابهة في السور الأخرى.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(10.dp)
+                            )
+                        }
+                    }
                 }
                 1 -> {
+                    Text(
+                        text = "مصدر المفردات: ${settings.wordMeaningSource.arabicLabel}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
                     if (ayah.wordMeaning.isNotBlank()) {
                         Text(
                             text = "معاني الكلمات: ${ayah.wordMeaning}",
                             fontFamily = TafsirFontFamily,
-                            fontSize = 15.sp,
-                            color = SoftGold
+                            fontSize = settings.tafsirFontSizeSp.sp,
+                            color = MaterialTheme.colorScheme.primary
                         )
                     }
                     Text(
                         text = ayah.translationEn.ifBlank { "Sahih International English Translation" },
-                        style = MaterialTheme.typography.bodyLarge
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                 }
                 2 -> {
@@ -1224,7 +1527,7 @@ private fun AyahDetailBottomSheet(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                CircularProgressIndicator(modifier = Modifier.size(20.dp), color = AntiqueGold)
+                                CircularProgressIndicator(modifier = Modifier.size(20.dp), color = MaterialTheme.colorScheme.primary)
                                 Text("جاري استحضار لطائف التدبر وأسباب النزول...")
                             }
                         }
@@ -1232,16 +1535,16 @@ private fun AyahDetailBottomSheet(
                             Text(
                                 text = tadabburState.partialText,
                                 fontFamily = TafsirFontFamily,
-                                fontSize = 16.sp,
-                                lineHeight = 28.sp
+                                fontSize = settings.tafsirFontSizeSp.sp,
+                                lineHeight = (settings.tafsirFontSizeSp * 1.75f).sp
                             )
                         }
                         is AiUiState.Success -> {
                             Text(
                                 text = tadabburState.data,
                                 fontFamily = TafsirFontFamily,
-                                fontSize = 16.sp,
-                                lineHeight = 28.sp
+                                fontSize = settings.tafsirFontSizeSp.sp,
+                                lineHeight = (settings.tafsirFontSizeSp * 1.75f).sp
                             )
                         }
                         is AiUiState.Error -> {

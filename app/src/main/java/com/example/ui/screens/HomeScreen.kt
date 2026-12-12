@@ -63,14 +63,11 @@ import com.example.ui.QuranViewModel
 import com.example.ui.components.GoldCircularProgressRing
 import com.example.ui.components.IslamicGeometricBackground
 import com.example.ui.components.LuxuryHeroGradientCard
+import com.example.ui.components.OutlinedQuranText
 import com.example.ui.theme.AntiqueGold
-import com.example.ui.theme.BorderHairline
 import com.example.ui.theme.CalligraphyFontFamily
 import com.example.ui.theme.DarkGoldText
-import com.example.ui.theme.LocalArabicDesignConfig
-import com.example.ui.theme.MutedSandText
-import com.example.ui.theme.ObsidianSurface
-import com.example.ui.theme.ObsidianSurfaceVariant
+import com.example.ui.theme.LocalAppSettings
 import com.example.ui.theme.SoftGold
 import com.example.ui.theme.WarmIvoryText
 import com.example.ui.theme.toComposeWeight
@@ -102,9 +99,13 @@ fun HomeScreen(
     onOpenWirdBookmarks: () -> Unit = {}
 ) {
     val context = LocalContext.current
-    val designConfig = LocalArabicDesignConfig.current
-    val activeQuranFont = designConfig.fontChoice.toFontFamily()
-    val activeQuranWeight = designConfig.fontWeight.toComposeWeight()
+    val settings = LocalAppSettings.current
+    val activeQuranFont = settings.arabicFont.toFontFamily()
+    val activeQuranWeight = if (settings.isQuranTextBold) {
+        settings.arabicFontWeight.toComposeWeight()
+    } else {
+        FontWeight.Normal
+    }
     val progressState by viewModel.readingProgressState.collectAsStateWithLifecycle()
     val prayerTimes by viewModel.prayerTimes.collectAsStateWithLifecycle()
     val offlineCachedCount by viewModel.offlineCachedSurahCount.collectAsStateWithLifecycle()
@@ -131,7 +132,7 @@ fun HomeScreen(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
-            // Top Bar matching Image 1
+            // Top Bar
             item {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -145,7 +146,7 @@ fun HomeScreen(
                         Icon(
                             imageVector = Icons.Filled.NotificationsNone,
                             contentDescription = "تذكير الأذكار",
-                            tint = SoftGold
+                            tint = MaterialTheme.colorScheme.primary
                         )
                     }
 
@@ -154,13 +155,13 @@ fun HomeScreen(
                             text = "الرفيق القرآني",
                             fontFamily = CalligraphyFontFamily,
                             fontSize = 28.sp,
-                            color = SoftGold
+                            color = MaterialTheme.colorScheme.primary
                         )
                         if (prayerTimes.hijriDate.isNotBlank()) {
                             Text(
                                 text = prayerTimes.hijriDate,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MutedSandText
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
@@ -173,8 +174,8 @@ fun HomeScreen(
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Settings,
-                            contentDescription = "الإعدادات والمصادر",
-                            tint = SoftGold
+                            contentDescription = "الإعدادات الشاملة",
+                            tint = MaterialTheme.colorScheme.primary
                         )
                     }
                 }
@@ -212,7 +213,7 @@ fun HomeScreen(
                             Text(
                                 text = "سلسلة الالتزام: ${ArabicTextUtils.toArabicDigits(streakDays)} أيام • صفحات اليوم: ${ArabicTextUtils.toArabicDigits(pagesToday)} • جلسات: ${ArabicTextUtils.toArabicDigits(sessions.size)}",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MutedSandText
+                                color = WarmIvoryText.copy(alpha = 0.72f)
                             )
                             activeWird?.let { wird ->
                                 Surface(
@@ -222,7 +223,7 @@ fun HomeScreen(
                                         }
                                         .testTag("home_wird_bookmark_chip"),
                                     shape = RoundedCornerShape(10.dp),
-                                    color = ObsidianSurface.copy(alpha = 0.72f),
+                                    color = androidx.compose.ui.graphics.Color(0xFF0E1D1B).copy(alpha = 0.72f),
                                     border = BorderStroke(0.7.dp, AntiqueGold.copy(alpha = 0.5f))
                                 ) {
                                     Row(
@@ -295,7 +296,7 @@ fun HomeScreen(
                     Text(
                         text = "وصول سريع",
                         style = MaterialTheme.typography.titleLarge,
-                        color = WarmIvoryText
+                        color = MaterialTheme.colorScheme.onBackground
                     )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -336,9 +337,9 @@ fun HomeScreen(
                         .fillMaxWidth()
                         .clickable { onOpenOfflineLibrary() }
                         .testTag("home_offline_library_banner"),
-                    shape = RoundedCornerShape(16.dp),
-                    color = ObsidianSurface,
-                    border = BorderStroke(0.9.dp, AntiqueGold.copy(alpha = 0.4f))
+                    shape = MaterialTheme.shapes.medium,
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(0.9.dp, MaterialTheme.colorScheme.outline)
                 ) {
                     Row(
                         modifier = Modifier
@@ -355,14 +356,14 @@ fun HomeScreen(
                             Icon(
                                 imageVector = Icons.Filled.OfflinePin,
                                 contentDescription = "حالة العمل أوفلاين",
-                                tint = SoftGold,
+                                tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(22.dp)
                             )
                             Column {
                                 Text(
                                     text = "العمل بدون إنترنت (أوفلاين)",
                                     style = MaterialTheme.typography.titleSmall,
-                                    color = SoftGold
+                                    color = MaterialTheme.colorScheme.primary
                                 )
                                 Text(
                                     text = if (offlineCachedCount >= 114) {
@@ -371,14 +372,14 @@ fun HomeScreen(
                                         "متاح الآن ${ArabicTextUtils.toArabicDigits(offlineCachedCount)} / ١١٤ سورة • اضغط لتحميل المصحف كاملاً"
                                     },
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MutedSandText
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
                             contentDescription = "فتح مكتبة الأوفلاين",
-                            tint = SoftGold
+                            tint = MaterialTheme.colorScheme.primary
                         )
                     }
                 }
@@ -390,21 +391,24 @@ fun HomeScreen(
                     Text(
                         text = "بطاقة اليوم",
                         style = MaterialTheme.typography.titleLarge,
-                        color = WarmIvoryText
+                        color = MaterialTheme.colorScheme.onBackground
                     )
                     Surface(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable { onOpenMushaf(dailyVerse.surahNumber, dailyVerse.numberInSurah) },
-                        shape = RoundedCornerShape(18.dp),
-                        color = ObsidianSurface,
-                        border = BorderStroke(1.dp, BorderHairline)
+                        shape = MaterialTheme.shapes.large,
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
                     ) {
                         Box(modifier = Modifier.fillMaxWidth()) {
-                            IslamicGeometricBackground(
-                                modifier = Modifier.matchParentSize(),
-                                lineAlpha = 0.06f
-                            )
+                            if (settings.showDecorativeBg) {
+                                IslamicGeometricBackground(
+                                    modifier = Modifier.matchParentSize(),
+                                    lineColor = MaterialTheme.colorScheme.primary,
+                                    lineAlpha = 0.06f
+                                )
+                            }
                             Column(
                                 modifier = Modifier.padding(18.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -417,7 +421,7 @@ fun HomeScreen(
                                     Text(
                                         text = "آية لليوم",
                                         style = MaterialTheme.typography.labelMedium,
-                                        color = SoftGold
+                                        color = MaterialTheme.colorScheme.primary
                                     )
                                     IconButton(
                                         onClick = { ShareCardHelper.shareAyahAsImageCard(context, dailyVerse) },
@@ -426,23 +430,34 @@ fun HomeScreen(
                                         Icon(
                                             imageVector = Icons.Filled.Share,
                                             contentDescription = "مشاركة بطاقة الآية",
-                                            tint = AntiqueGold,
+                                            tint = MaterialTheme.colorScheme.primary,
                                             modifier = Modifier.size(20.dp)
                                         )
                                     }
                                 }
-                                Text(
-                                    text = "﴿${dailyVerse.textUthmani}﴾",
+                                val dailyText = if (settings.showTashkeel) {
+                                    "﴿${dailyVerse.textUthmani}﴾"
+                                } else {
+                                    "﴿${ArabicTextUtils.stripTashkeel(dailyVerse.textUthmani)}﴾"
+                                }
+                                OutlinedQuranText(
+                                    annotatedText = androidx.compose.ui.text.AnnotatedString(
+                                        text = dailyText,
+                                        spanStyle = androidx.compose.ui.text.SpanStyle(
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                    ),
                                     fontFamily = activeQuranFont,
                                     fontWeight = activeQuranWeight,
                                     fontSize = 21.sp,
                                     lineHeight = 36.sp,
-                                    color = WarmIvoryText
+                                    showOutline = settings.showLetterOutline,
+                                    outlineColor = androidx.compose.ui.graphics.Color(settings.letterOutlineColorArgb)
                                 )
                                 Text(
                                     text = "سورة ${dailyVerse.surahName} - آية ${ArabicTextUtils.toArabicDigits(dailyVerse.numberInSurah)}",
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = MutedSandText
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }
@@ -450,7 +465,7 @@ fun HomeScreen(
                 }
             }
 
-            // Ayah for every mood: آية لكل شعور (المُوجّه النفسي بالذكاء الاصطناعي)
+            // Ayah for every mood
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(
@@ -460,13 +475,13 @@ fun HomeScreen(
                         Icon(
                             imageVector = Icons.Filled.AutoAwesome,
                             contentDescription = null,
-                            tint = SoftGold,
+                            tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(18.dp)
                         )
                         Text(
                             text = "آية لكل شعور",
                             style = MaterialTheme.typography.titleLarge,
-                            color = WarmIvoryText
+                            color = MaterialTheme.colorScheme.onBackground
                         )
                     }
                     LazyRow(
@@ -476,13 +491,13 @@ fun HomeScreen(
                             Surface(
                                 modifier = Modifier.clickable { onOpenSemanticMood(prompt) },
                                 shape = RoundedCornerShape(24.dp),
-                                color = ObsidianSurfaceVariant,
-                                border = BorderStroke(1.dp, AntiqueGold.copy(alpha = 0.35f))
+                                color = MaterialTheme.colorScheme.surfaceVariant,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
                             ) {
                                 Text(
                                     text = label,
                                     style = MaterialTheme.typography.labelLarge,
-                                    color = SoftGold,
+                                    color = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
                                 )
                             }
@@ -497,9 +512,9 @@ fun HomeScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable(onClick = onOpenPrayerTimes),
-                    shape = RoundedCornerShape(16.dp),
-                    color = ObsidianSurface,
-                    border = BorderStroke(1.dp, BorderHairline)
+                    shape = MaterialTheme.shapes.medium,
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
                 ) {
                     Row(
                         modifier = Modifier
@@ -515,25 +530,25 @@ fun HomeScreen(
                             Icon(
                                 imageVector = Icons.Filled.Mosque,
                                 contentDescription = "مواقيت الصلاة",
-                                tint = AntiqueGold
+                                tint = MaterialTheme.colorScheme.primary
                             )
                             Column {
                                 Text(
                                     text = "الصلاة القادمة: ${prayerTimes.nextPrayerName}",
                                     style = MaterialTheme.typography.titleMedium,
-                                    color = WarmIvoryText
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
                                     text = "${prayerTimes.cityName} • اتجاه القبلة ${prayerTimes.qiblaBearingDegrees.toInt()}°",
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = MutedSandText
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }
                         Text(
                             text = "بعد ${prayerTimes.nextPrayerCountdown}",
                             style = MaterialTheme.typography.titleMedium,
-                            color = SoftGold,
+                            color = MaterialTheme.colorScheme.primary,
                             fontWeight = FontWeight.Bold
                         )
                     }
@@ -563,14 +578,14 @@ private fun QuickAccessCircleItem(
         Surface(
             modifier = Modifier.size(60.dp),
             shape = CircleShape,
-            color = ObsidianSurfaceVariant,
-            border = BorderStroke(1.dp, AntiqueGold.copy(alpha = 0.45f))
+            color = MaterialTheme.colorScheme.primaryContainer,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f))
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(
                     imageVector = icon,
                     contentDescription = label.replace("\n", " "),
-                    tint = SoftGold,
+                    tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(26.dp)
                 )
             }
@@ -578,7 +593,7 @@ private fun QuickAccessCircleItem(
         Text(
             text = label,
             style = MaterialTheme.typography.labelMedium,
-            color = WarmIvoryText,
+            color = MaterialTheme.colorScheme.onBackground,
             textAlign = TextAlign.Center,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis

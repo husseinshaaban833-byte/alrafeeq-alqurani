@@ -43,6 +43,7 @@ import androidx.compose.material.icons.filled.OfflinePin
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Spa
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.Button
@@ -116,6 +117,7 @@ fun ToolsHubScreen(
     viewModel: QuranViewModel,
     initialSection: ToolSection = ToolSection.HUB,
     onOpenSurahAyah: (surahNumber: Int, ayahNumber: Int) -> Unit = { _, _ -> },
+    onOpenFullSettings: () -> Unit = {},
     onSignedOut: () -> Unit
 ) {
     var activeSection by remember(initialSection) { mutableStateOf(initialSection) }
@@ -149,7 +151,7 @@ fun ToolsHubScreen(
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.ArrowForward,
                                 contentDescription = "رجوع لأدوات المسلم",
-                                tint = SoftGold
+                                tint = MaterialTheme.colorScheme.primary
                             )
                         }
                     } else {
@@ -160,7 +162,7 @@ fun ToolsHubScreen(
                         text = activeSection.title,
                         fontFamily = CalligraphyFontFamily,
                         fontSize = 26.sp,
-                        color = SoftGold
+                        color = MaterialTheme.colorScheme.primary
                     )
 
                     Spacer(Modifier.size(48.dp))
@@ -195,6 +197,15 @@ fun ToolsHubScreen(
                         }
                     }
 
+                    item {
+                        ToolTileCard(
+                            icon = Icons.Filled.Settings,
+                            title = "الإعدادات الشاملة للتطبيق",
+                            subtitle = "المظهر الليلي والنهاري، خط القرآن، الصوتيات، التفسير، والتنبيهات",
+                            testTag = "tool_full_settings_card",
+                            onClick = onOpenFullSettings
+                        )
+                    }
                     item {
                         ToolTileCard(
                             icon = Icons.Filled.Palette,
@@ -339,9 +350,9 @@ private fun ToolTileCard(
             .fillMaxWidth()
             .clickable(onClick = onClick)
             .testTag(testTag),
-        shape = RoundedCornerShape(16.dp),
-        color = ObsidianSurface,
-        border = BorderStroke(0.8.dp, BorderHairline)
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(0.9.dp, MaterialTheme.colorScheme.outline)
     ) {
         Row(
             modifier = Modifier
@@ -353,16 +364,16 @@ private fun ToolTileCard(
             Surface(
                 modifier = Modifier.size(48.dp),
                 shape = RoundedCornerShape(14.dp),
-                color = ObsidianSurfaceVariant,
-                border = BorderStroke(1.dp, AntiqueGold.copy(alpha = 0.4f))
+                color = MaterialTheme.colorScheme.primaryContainer,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f))
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Icon(icon, contentDescription = title, tint = SoftGold)
+                    Icon(icon, contentDescription = title, tint = MaterialTheme.colorScheme.primary)
                 }
             }
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(title, style = MaterialTheme.typography.titleMedium, color = WarmIvoryText)
-                Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MutedSandText)
+                Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
@@ -416,26 +427,26 @@ private fun TasbihSection(viewModel: QuranViewModel) {
                 }
                 .testTag("tasbih_tap_circle"),
             shape = CircleShape,
-            color = ObsidianSurfaceVariant,
-            border = BorderStroke(2.5.dp, AntiqueGold)
+            color = MaterialTheme.colorScheme.primaryContainer,
+            border = BorderStroke(2.5.dp, MaterialTheme.colorScheme.primary)
         ) {
             Column(
                 modifier = Modifier.fillMaxSize(),
                 verticalArrangement = Arrangement.Center,
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Text(phrase, fontFamily = CalligraphyFontFamily, fontSize = 24.sp, color = SoftGold)
+                Text(phrase, fontFamily = CalligraphyFontFamily, fontSize = 24.sp, color = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.height(6.dp))
                 Text(
                     text = ArabicTextUtils.toArabicDigits(count),
                     fontSize = 46.sp,
                     fontWeight = FontWeight.Bold,
-                    color = WarmIvoryText
+                    color = MaterialTheme.colorScheme.onPrimaryContainer
                 )
                 Text(
                     text = "من ${ArabicTextUtils.toArabicDigits(target)}",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MutedSandText
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
@@ -447,13 +458,13 @@ private fun TasbihSection(viewModel: QuranViewModel) {
             Text(
                 text = "المجموع الكلي: ${ArabicTextUtils.toArabicDigits(total.toInt())}",
                 style = MaterialTheme.typography.titleMedium,
-                color = SoftGold
+                color = MaterialTheme.colorScheme.primary
             )
             IconButton(
                 onClick = { viewModel.resetTasbih() },
                 modifier = Modifier.size(48.dp)
             ) {
-                Icon(Icons.Filled.Refresh, contentDescription = "تصفير العداد", tint = MutedSandText)
+                Icon(Icons.Filled.Refresh, contentDescription = "تصفير العداد", tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
@@ -502,9 +513,9 @@ private fun AdhkarSection() {
                     .clickable(enabled = !completed) {
                         remainingCounts[item.id] = (left - 1).coerceAtLeast(0)
                     },
-                shape = RoundedCornerShape(16.dp),
-                color = if (completed) ObsidianSurfaceVariant.copy(alpha = 0.5f) else ObsidianSurface,
-                border = BorderStroke(1.dp, if (completed) Color(0xFF52B788) else BorderHairline)
+                shape = MaterialTheme.shapes.medium,
+                color = if (completed) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f) else MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, if (completed) Color(0xFF1B8A5A) else MaterialTheme.colorScheme.outline)
             ) {
                 Column(
                     modifier = Modifier.padding(16.dp),
@@ -514,13 +525,13 @@ private fun AdhkarSection() {
                         text = item.text,
                         style = MaterialTheme.typography.titleMedium,
                         lineHeight = 28.sp,
-                        color = if (completed) MutedSandText else WarmIvoryText
+                        color = if (completed) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
                     )
                     if (item.virtue.isNotBlank()) {
                         Text(
                             text = item.virtue,
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MutedSandText
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                     Row(
@@ -531,16 +542,16 @@ private fun AdhkarSection() {
                         Text(
                             text = item.reference,
                             style = MaterialTheme.typography.labelMedium,
-                            color = SoftGold
+                            color = MaterialTheme.colorScheme.primary
                         )
                         Surface(
                             shape = RoundedCornerShape(12.dp),
-                            color = if (completed) Color(0xFF1B4332) else AntiqueGold.copy(alpha = 0.2f)
+                            color = if (completed) Color(0xFF1B4332) else MaterialTheme.colorScheme.primaryContainer
                         ) {
                             Text(
                                 text = if (completed) "تم ✓" else "المتبقي: ${ArabicTextUtils.toArabicDigits(left)}",
                                 style = MaterialTheme.typography.labelLarge,
-                                color = if (completed) Color(0xFF95D5B2) else SoftGold,
+                                color = if (completed) Color(0xFF95D5B2) else MaterialTheme.colorScheme.onPrimaryContainer,
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                             )
                         }
@@ -591,15 +602,15 @@ private fun KhatmahSection(viewModel: QuranViewModel) {
 
         Surface(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp),
-            color = ObsidianSurface,
-            border = BorderStroke(0.8.dp, BorderHairline)
+            shape = MaterialTheme.shapes.medium,
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outline)
         ) {
             Column(
                 modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text("اختر مدة الختمة المناسبة لوقتك:", style = MaterialTheme.typography.titleMedium, color = SoftGold)
+                Text("اختر مدة الختمة المناسبة لوقتك:", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(15, 30, 60, 90).forEach { days ->
                         FilterChip(
@@ -612,7 +623,7 @@ private fun KhatmahSection(viewModel: QuranViewModel) {
                 Text(
                     text = "إحصائيات القراءة: ${ArabicTextUtils.toArabicDigits(pagesToday)} صفحة اليوم • الإجمالي ${ArabicTextUtils.toArabicDigits(totalPages)} صفحة • سلسلة الالتزام ${ArabicTextUtils.toArabicDigits(streak)} أيام",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MutedSandText
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
@@ -629,17 +640,17 @@ private fun HifzQuizSection(viewModel: QuranViewModel) {
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Surface(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp),
-            color = ObsidianSurface,
-            border = BorderStroke(1.dp, AntiqueGold.copy(alpha = 0.35f))
+            shape = MaterialTheme.shapes.medium,
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
         ) {
             Column(
                 modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = SoftGold)
-                    Text("اختبارات الحفظ التفاعلية بالذكاء الاصطناعي", style = MaterialTheme.typography.titleMedium, color = SoftGold)
+                    Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    Text("اختبارات الحفظ التفاعلية بالذكاء الاصطناعي", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
                 }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(18 to "الكهف", 55 to "الرحمن", 67 to "الملك", 78 to "النبأ", 87 to "الأعلى", 93 to "الضحى").forEach { (num, name) ->
@@ -667,7 +678,7 @@ private fun HifzQuizSection(viewModel: QuranViewModel) {
             AiUiState.Idle -> Unit
             AiUiState.Loading, is AiUiState.Streaming -> {
                 Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = AntiqueGold)
+                    CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
                 }
             }
             is AiUiState.Error -> {
@@ -678,24 +689,29 @@ private fun HifzQuizSection(viewModel: QuranViewModel) {
                     val chosen = selectedAnswers[qIdx]
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp),
-                        color = ObsidianSurface,
-                        border = BorderStroke(0.8.dp, BorderHairline)
+                        shape = MaterialTheme.shapes.medium,
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outline)
                     ) {
                         Column(
                             modifier = Modifier.padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Text("${q.questionType} (${ArabicTextUtils.toArabicDigits(qIdx + 1)})", style = MaterialTheme.typography.labelLarge, color = SoftGold)
-                            Text(q.prompt, style = MaterialTheme.typography.titleMedium, color = WarmIvoryText)
+                            Text("${q.questionType} (${ArabicTextUtils.toArabicDigits(qIdx + 1)})", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                            Text(q.prompt, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
                             q.options.forEachIndexed { oIdx, option ->
                                 val isSelected = chosen == oIdx
                                 val isCorrect = oIdx == q.correctIndex
                                 val bg = when {
-                                    chosen == null -> ObsidianSurfaceVariant
-                                    isCorrect -> Color(0xFF1B4332)
-                                    isSelected -> Color(0xFF5A1D22)
-                                    else -> ObsidianSurfaceVariant
+                                    chosen == null -> MaterialTheme.colorScheme.surfaceVariant
+                                    isCorrect -> Color(0xFF1B5E3A)
+                                    isSelected -> Color(0xFF8C252E)
+                                    else -> MaterialTheme.colorScheme.surfaceVariant
+                                }
+                                val fg = if (chosen != null && (isCorrect || isSelected)) {
+                                    Color.White
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface
                                 }
                                 Surface(
                                     modifier = Modifier
@@ -703,13 +719,13 @@ private fun HifzQuizSection(viewModel: QuranViewModel) {
                                         .clickable(enabled = chosen == null) { selectedAnswers[qIdx] = oIdx },
                                     shape = RoundedCornerShape(12.dp),
                                     color = bg,
-                                    border = BorderStroke(0.8.dp, if (isSelected) AntiqueGold else BorderHairline)
+                                    border = BorderStroke(0.8.dp, if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline)
                                 ) {
-                                    Text(option, modifier = Modifier.padding(12.dp), color = WarmIvoryText)
+                                    Text(option, modifier = Modifier.padding(12.dp), color = fg)
                                 }
                             }
                             if (chosen != null && q.explanation.isNotBlank()) {
-                                Text("التوضيح: ${q.explanation}", style = MaterialTheme.typography.bodyMedium, color = SoftGold)
+                                Text("التوضيح: ${q.explanation}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
                             }
                         }
                     }
@@ -803,15 +819,15 @@ private fun OfflineLibrarySection(viewModel: QuranViewModel) {
 
         Surface(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp),
-            color = ObsidianSurface,
-            border = BorderStroke(0.8.dp, BorderHairline)
+            shape = MaterialTheme.shapes.medium,
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outline)
         ) {
             Column(
                 modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text("حالة السور المحفوظة محلياً", style = MaterialTheme.typography.titleMedium, color = SoftGold)
+                Text("حالة السور المحفوظة محلياً", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
                 QuranCatalog.surahs.take(30).forEach { surah ->
                     val availableOffline = cachedSurahs.contains(surah.number)
                     Row(
@@ -822,7 +838,7 @@ private fun OfflineLibrarySection(viewModel: QuranViewModel) {
                         Text(
                             text = "${ArabicTextUtils.toArabicDigits(surah.number)}. سورة ${surah.arabicName}",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = WarmIvoryText
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -831,13 +847,13 @@ private fun OfflineLibrarySection(viewModel: QuranViewModel) {
                             Icon(
                                 imageVector = if (availableOffline) Icons.Filled.OfflinePin else Icons.Filled.CloudDownload,
                                 contentDescription = null,
-                                tint = if (availableOffline) AntiqueGold else MutedSandText,
+                                tint = if (availableOffline) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(18.dp)
                             )
                             Text(
                                 text = if (availableOffline) "جاهزة أوفلاين" else "غير محمّلة",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = if (availableOffline) SoftGold else MutedSandText
+                                color = if (availableOffline) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
@@ -846,7 +862,7 @@ private fun OfflineLibrarySection(viewModel: QuranViewModel) {
                     Text(
                         text = "ملاحظة: يتم حفظ أي سورة تفتحها تلقائياً في قاعدة البيانات المحلية للعمل بدون إنترنت في المرات القادمة.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MutedSandText
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
@@ -881,16 +897,16 @@ private fun SourcesAndAccountSection(
         )
         Surface(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp),
-            color = ObsidianSurface,
-            border = BorderStroke(1.dp, AntiqueGold.copy(alpha = 0.35f))
+            shape = MaterialTheme.shapes.medium,
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
         ) {
             Column(
                 modifier = Modifier.padding(18.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text("المصادر والاعتماد الشرعي والتقني", style = MaterialTheme.typography.titleLarge, color = SoftGold)
-                Text("• النص القرآني: مصحف المدينة المنورة برواية حفص عن عاصم (خط Amiri Quran).", style = MaterialTheme.typography.bodyMedium)
+                Text("المصادر والاعتماد الشرعي والتقني", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
+                Text("• النص القرآني: مصحف المدينة المنورة برواية حفص عن عاصم.", style = MaterialTheme.typography.bodyMedium)
                 Text("• التفسير المعتمد: التفسير الميسر - مجمع الملك فهد لطباعة المصحف الشريف.", style = MaterialTheme.typography.bodyMedium)
                 Text("• التلاوات الصوتية: تلاوات مرتلة ومجودة معتمدة لكبار القراء عبر شبكة التلاوات الإسلامية.", style = MaterialTheme.typography.bodyMedium)
                 Text("• الأحاديث والأذكار: مخرّجة من الصحيحين والسنن وكتاب حصن المسلم.", style = MaterialTheme.typography.bodyMedium)
@@ -900,20 +916,20 @@ private fun SourcesAndAccountSection(
 
         Surface(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp),
-            color = ObsidianSurface,
-            border = BorderStroke(0.8.dp, BorderHairline)
+            shape = MaterialTheme.shapes.medium,
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outline)
         ) {
             Column(
                 modifier = Modifier.padding(18.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 if (!isCloudSignedIn) {
-                    Text("وضع العمل المحلي (أوفلاين)", style = MaterialTheme.typography.titleMedium, color = SoftGold)
+                    Text("وضع العمل المحلي (أوفلاين)", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
                     Text(
                         text = "التطبيق يعمل الآن بدون تسجيل حساب؛ يتم حفظ تقدم الختمة، العلامات المرجعية، وخواطر التدبر مباشرة في ذاكرة الجهاز.",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MutedSandText
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     if (!authError.isNullOrBlank()) {
                         Text(authError.orEmpty(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
@@ -960,17 +976,17 @@ private fun SourcesAndAccountSection(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Icon(Icons.Filled.CloudDone, contentDescription = null, tint = SoftGold)
-                        Text("الحساب السحابي المتصل", style = MaterialTheme.typography.titleMedium, color = SoftGold)
+                        Icon(Icons.Filled.CloudDone, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Text("الحساب السحابي المتصل", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
                     }
                     Text(
                         text = authUser?.displayName?.ifBlank { profile?.displayName } ?: profile?.displayName ?: "قارئ القرآن",
                         style = MaterialTheme.typography.titleLarge,
-                        color = WarmIvoryText
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                     val emailText = authUser?.email?.ifBlank { profile?.email }.orEmpty()
                     if (emailText.isNotBlank()) {
-                        Text(emailText, style = MaterialTheme.typography.bodyMedium, color = MutedSandText)
+                        Text(emailText, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Spacer(Modifier.height(4.dp))
                     Button(

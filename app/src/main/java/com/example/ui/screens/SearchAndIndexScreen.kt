@@ -1,5 +1,10 @@
 package com.example.ui.screens
 
+import android.app.Activity
+import android.content.Intent
+import android.speech.RecognizerIntent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -16,6 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -23,11 +29,13 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -57,15 +65,9 @@ import com.example.data.local.QuranCatalog
 import com.example.ui.QuranViewModel
 import com.example.ui.components.AyahRosetteBadge
 import com.example.ui.theme.AntiqueGold
-import com.example.ui.theme.BorderHairline
 import com.example.ui.theme.CalligraphyFontFamily
 import com.example.ui.theme.DarkGoldText
-import com.example.ui.theme.LocalArabicDesignConfig
-import com.example.ui.theme.MutedSandText
-import com.example.ui.theme.ObsidianSurface
-import com.example.ui.theme.ObsidianSurfaceVariant
-import com.example.ui.theme.SoftGold
-import com.example.ui.theme.WarmIvoryText
+import com.example.ui.theme.LocalAppSettings
 import com.example.ui.theme.toComposeWeight
 import com.example.ui.theme.toFontFamily
 import com.example.util.ArabicTextUtils
@@ -84,9 +86,13 @@ fun SearchAndIndexScreen(
     onOpenArabicDesign: () -> Unit = {},
     onOpenSettings: () -> Unit = {}
 ) {
-    val designConfig = LocalArabicDesignConfig.current
-    val activeQuranFont = designConfig.fontChoice.toFontFamily()
-    val activeQuranWeight = designConfig.fontWeight.toComposeWeight()
+    val settings = LocalAppSettings.current
+    val activeQuranFont = settings.arabicFont.toFontFamily()
+    val activeQuranWeight = if (settings.isQuranTextBold) {
+        settings.arabicFontWeight.toComposeWeight()
+    } else {
+        FontWeight.Normal
+    }
     val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
     val searchResults by viewModel.searchResults.collectAsStateWithLifecycle()
     val semanticState by viewModel.semanticSearchState.collectAsStateWithLifecycle()
@@ -95,6 +101,22 @@ fun SearchAndIndexScreen(
     var pageInput by remember { mutableStateOf("") }
     var showIndexMenu by remember { mutableStateOf(false) }
     val searchFocusRequester = remember { FocusRequester() }
+
+    val voiceSearchLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val spoken = result.data
+                ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+                ?.firstOrNull()
+                ?.trim()
+                .orEmpty()
+            if (spoken.isNotBlank()) {
+                viewModel.updateSearchQuery(spoken)
+                viewModel.recordSearchQuery(spoken)
+            }
+        }
+    }
 
     LaunchedEffect(focusSearchNonce) {
         if (focusSearchNonce > 0) {
@@ -142,7 +164,7 @@ fun SearchAndIndexScreen(
                     text = "الفهرس والبحث الذكي",
                     fontFamily = CalligraphyFontFamily,
                     fontSize = 24.sp,
-                    color = SoftGold,
+                    color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.padding(start = 8.dp)
                 )
 
@@ -156,7 +178,7 @@ fun SearchAndIndexScreen(
                         Icon(
                             imageVector = Icons.Filled.History,
                             contentDescription = "سجل القراءة",
-                            tint = SoftGold
+                            tint = MaterialTheme.colorScheme.primary
                         )
                     }
                     IconButton(
@@ -168,25 +190,40 @@ fun SearchAndIndexScreen(
                         Icon(
                             imageVector = Icons.Filled.MoreVert,
                             contentDescription = "قائمة الفهرس والأدوات",
-                            tint = SoftGold
+                            tint = MaterialTheme.colorScheme.primary
                         )
                     }
                 }
             }
 
-            // Search bar
+            // Search bar with Voice Search button
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = { viewModel.updateSearchQuery(it) },
-                placeholder = { Text("ابحث عن سورة، آية (بدون تشكيل)، أو معنى...") },
-                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = AntiqueGold) },
+                placeholder = { Text("ابحث عن سورة، آية (بدون تشكيل)، أو تفسير...") },
+                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
                 trailingIcon = {
-                    if (searchQuery.isNotBlank()) {
-                        IconButton(onClick = {
-                            viewModel.updateSearchQuery("")
-                            viewModel.clearSemanticSearch()
-                        }) {
-                            Icon(Icons.Filled.Clear, contentDescription = "مسح البحث")
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(
+                            onClick = {
+                                val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ar")
+                                    putExtra(RecognizerIntent.EXTRA_PROMPT, "تحدث للبحث في القرآن أو التفسير")
+                                }
+                                runCatching { voiceSearchLauncher.launch(intent) }
+                            },
+                            modifier = Modifier.testTag("index_voice_search_btn")
+                        ) {
+                            Icon(Icons.Filled.Mic, contentDescription = "بحث صوتي", tint = MaterialTheme.colorScheme.primary)
+                        }
+                        if (searchQuery.isNotBlank()) {
+                            IconButton(onClick = {
+                                viewModel.updateSearchQuery("")
+                                viewModel.clearSemanticSearch()
+                            }) {
+                                Icon(Icons.Filled.Clear, contentDescription = "مسح البحث")
+                            }
                         }
                     }
                 },
@@ -199,12 +236,29 @@ fun SearchAndIndexScreen(
                     .testTag("quran_search_input")
             )
 
-            Spacer(modifier = Modifier.height(10.dp))
+            // Search History quick chips when search query is blank
+            if (searchQuery.isBlank() && settings.searchHistory.isNotEmpty()) {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(settings.searchHistory) { historyTerm ->
+                        FilterChip(
+                            selected = false,
+                            onClick = { viewModel.updateSearchQuery(historyTerm) },
+                            label = { Text(historyTerm) },
+                            leadingIcon = { Icon(Icons.Filled.History, contentDescription = null, modifier = Modifier.size(14.dp)) }
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(6.dp))
 
             TabRow(
                 selectedTabIndex = selectedTab,
-                containerColor = ObsidianSurface,
-                contentColor = SoftGold
+                containerColor = MaterialTheme.colorScheme.surface,
+                contentColor = MaterialTheme.colorScheme.primary
             ) {
                 Tab(selected = selectedTab == 0, onClick = { selectedTab = 0 }, text = { Text("السور") })
                 Tab(selected = selectedTab == 1, onClick = { selectedTab = 1 }, text = { Text("الأجزاء") })
@@ -225,10 +279,11 @@ fun SearchAndIndexScreen(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Text("لم يُعثر على تطابق نصي مباشر", color = MutedSandText)
+                                Text("لم يُعثر على تطابق نصي مباشر", color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Button(
                                     onClick = {
                                         selectedTab = 2
+                                        viewModel.recordSearchQuery(searchQuery)
                                         viewModel.runSemanticSearch(searchQuery)
                                     },
                                     colors = ButtonDefaults.buttonColors(containerColor = AntiqueGold, contentColor = DarkGoldText)
@@ -244,10 +299,13 @@ fun SearchAndIndexScreen(
                             Surface(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clickable { onSelectSurahAyah(res.surahNumber, res.ayahNumber) },
-                                shape = RoundedCornerShape(14.dp),
-                                color = ObsidianSurface,
-                                border = BorderStroke(0.8.dp, BorderHairline)
+                                    .clickable {
+                                        viewModel.recordSearchQuery(searchQuery)
+                                        onSelectSurahAyah(res.surahNumber, res.ayahNumber)
+                                    },
+                                shape = MaterialTheme.shapes.medium,
+                                color = MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outline)
                             ) {
                                 Column(
                                     modifier = Modifier.padding(14.dp),
@@ -256,21 +314,21 @@ fun SearchAndIndexScreen(
                                     Text(
                                         text = "سورة ${res.surahName} • آية ${ArabicTextUtils.toArabicDigits(res.ayahNumber)} (ص ${ArabicTextUtils.toArabicDigits(res.pageNumber)})",
                                         style = MaterialTheme.typography.labelLarge,
-                                        color = SoftGold
+                                        color = MaterialTheme.colorScheme.primary
                                     )
                                     Text(
-                                        text = res.ayahText,
+                                        text = if (settings.showTashkeel) res.ayahText else ArabicTextUtils.stripTashkeel(res.ayahText),
                                         fontFamily = activeQuranFont,
                                         fontWeight = activeQuranWeight,
                                         fontSize = 18.sp,
                                         lineHeight = 30.sp,
-                                        color = WarmIvoryText
+                                        color = MaterialTheme.colorScheme.onSurface
                                     )
                                     if (res.tafsirSnippet.isNotBlank()) {
                                         Text(
                                             text = res.tafsirSnippet,
                                             style = MaterialTheme.typography.bodyMedium,
-                                            color = MutedSandText,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             maxLines = 2
                                         )
                                     }
@@ -323,9 +381,9 @@ fun SearchAndIndexScreen(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clickable { onSelectSurahAyah(surah.number, 1) },
-                                    shape = RoundedCornerShape(14.dp),
-                                    color = ObsidianSurface,
-                                    border = BorderStroke(0.7.dp, BorderHairline)
+                                    shape = MaterialTheme.shapes.medium,
+                                    color = MaterialTheme.colorScheme.surface,
+                                    border = BorderStroke(0.7.dp, MaterialTheme.colorScheme.outline)
                                 ) {
                                     Row(
                                         modifier = Modifier
@@ -338,18 +396,22 @@ fun SearchAndIndexScreen(
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                                         ) {
-                                            AyahRosetteBadge(number = surah.number)
+                                            AyahRosetteBadge(
+                                                number = surah.number,
+                                                accentColor = MaterialTheme.colorScheme.primary,
+                                                textColor = MaterialTheme.colorScheme.onSurface
+                                            )
                                             Column {
                                                 Text(
                                                     text = "سورة ${surah.arabicName}",
                                                     fontFamily = CalligraphyFontFamily,
                                                     fontSize = 20.sp,
-                                                    color = WarmIvoryText
+                                                    color = MaterialTheme.colorScheme.onSurface
                                                 )
                                                 Text(
                                                     text = "${surah.revelationType} • ${ArabicTextUtils.toArabicDigits(surah.ayahCount)} آية • الجزء ${ArabicTextUtils.toArabicDigits(surah.juzNumber)}",
                                                     style = MaterialTheme.typography.bodyMedium,
-                                                    color = MutedSandText
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
                                             }
                                         }
@@ -357,12 +419,12 @@ fun SearchAndIndexScreen(
                                             Text(
                                                 text = "ص ${ArabicTextUtils.toArabicDigits(surah.startPage)}",
                                                 style = MaterialTheme.typography.labelMedium,
-                                                color = SoftGold
+                                                color = MaterialTheme.colorScheme.primary
                                             )
                                             Icon(
                                                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
                                                 contentDescription = null,
-                                                tint = MutedSandText
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
                                         }
                                     }
@@ -381,9 +443,9 @@ fun SearchAndIndexScreen(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clickable { onSelectSurahAyah(juz.startSurahNumber, juz.startAyah) },
-                                    shape = RoundedCornerShape(14.dp),
-                                    color = ObsidianSurface,
-                                    border = BorderStroke(0.7.dp, BorderHairline)
+                                    shape = MaterialTheme.shapes.medium,
+                                    color = MaterialTheme.colorScheme.surface,
+                                    border = BorderStroke(0.7.dp, MaterialTheme.colorScheme.outline)
                                 ) {
                                     Row(
                                         modifier = Modifier
@@ -396,24 +458,28 @@ fun SearchAndIndexScreen(
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                                         ) {
-                                            AyahRosetteBadge(number = juz.number)
+                                            AyahRosetteBadge(
+                                                number = juz.number,
+                                                accentColor = MaterialTheme.colorScheme.primary,
+                                                textColor = MaterialTheme.colorScheme.onSurface
+                                            )
                                             Column {
                                                 Text(
                                                     text = juz.arabicTitle,
                                                     style = MaterialTheme.typography.titleMedium,
-                                                    color = WarmIvoryText
+                                                    color = MaterialTheme.colorScheme.onSurface
                                                 )
                                                 Text(
                                                     text = "يبدأ من سورة ${juz.startSurahName} - آية ${ArabicTextUtils.toArabicDigits(juz.startAyah)}",
                                                     style = MaterialTheme.typography.bodyMedium,
-                                                    color = MutedSandText
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
                                             }
                                         }
                                         Text(
                                             text = "ص ${ArabicTextUtils.toArabicDigits(juz.startPage)}",
                                             style = MaterialTheme.typography.labelMedium,
-                                            color = SoftGold
+                                            color = MaterialTheme.colorScheme.primary
                                         )
                                     }
                                 }
@@ -428,9 +494,9 @@ fun SearchAndIndexScreen(
                         ) {
                             item {
                                 Surface(
-                                    shape = RoundedCornerShape(16.dp),
-                                    color = ObsidianSurfaceVariant,
-                                    border = BorderStroke(1.dp, AntiqueGold.copy(alpha = 0.35f))
+                                    shape = MaterialTheme.shapes.medium,
+                                    color = MaterialTheme.colorScheme.surfaceVariant,
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
                                 ) {
                                     Column(
                                         modifier = Modifier.padding(16.dp),
@@ -440,21 +506,22 @@ fun SearchAndIndexScreen(
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                                         ) {
-                                            Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = SoftGold)
+                                            Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                                             Text(
                                                 text = "البحث الدلالي الموضوعي بالذكاء الاصطناعي",
                                                 style = MaterialTheme.typography.titleMedium,
-                                                color = SoftGold
+                                                color = MaterialTheme.colorScheme.primary
                                             )
                                         }
                                         Text(
                                             text = "ابحث بالمعنى أو السؤال مثل: (آيات عن بر الوالدين) أو (كيف أتعامل مع الحزن والقلق؟)",
                                             style = MaterialTheme.typography.bodyMedium,
-                                            color = MutedSandText
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                         Button(
                                             onClick = {
                                                 val q = searchQuery.ifBlank { "آيات عن السكينة والرضا بقضاء الله" }
+                                                viewModel.recordSearchQuery(q)
                                                 viewModel.runSemanticSearch(q)
                                             },
                                             colors = ButtonDefaults.buttonColors(
@@ -482,7 +549,7 @@ fun SearchAndIndexScreen(
                                             contentAlignment = Alignment.Center
                                         ) {
                                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                                CircularProgressIndicator(color = AntiqueGold)
+                                                CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
                                                 Spacer(Modifier.height(10.dp))
                                                 Text("جاري البحث الدلالي في معاني القرآن الكريم...")
                                             }
@@ -502,14 +569,14 @@ fun SearchAndIndexScreen(
                                     if (st.data.guidanceSummary.isNotBlank()) {
                                         item {
                                             Surface(
-                                                shape = RoundedCornerShape(14.dp),
-                                                color = ObsidianSurface,
-                                                border = BorderStroke(1.dp, AntiqueGold.copy(alpha = 0.4f))
+                                                shape = MaterialTheme.shapes.medium,
+                                                color = MaterialTheme.colorScheme.surface,
+                                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
                                             ) {
                                                 Text(
                                                     text = st.data.guidanceSummary,
                                                     style = MaterialTheme.typography.bodyLarge,
-                                                    color = SoftGold,
+                                                    color = MaterialTheme.colorScheme.primary,
                                                     modifier = Modifier.padding(14.dp)
                                                 )
                                             }
@@ -520,9 +587,9 @@ fun SearchAndIndexScreen(
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .clickable { onSelectSurahAyah(v.surahNumber, v.ayahNumber) },
-                                            shape = RoundedCornerShape(16.dp),
-                                            color = ObsidianSurface,
-                                            border = BorderStroke(1.dp, BorderHairline)
+                                            shape = MaterialTheme.shapes.medium,
+                                            color = MaterialTheme.colorScheme.surface,
+                                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
                                         ) {
                                             Column(
                                                 modifier = Modifier.padding(16.dp),
@@ -531,7 +598,7 @@ fun SearchAndIndexScreen(
                                                 Text(
                                                     text = "سورة ${v.surahName} • آية ${ArabicTextUtils.toArabicDigits(v.ayahNumber)}",
                                                     style = MaterialTheme.typography.labelLarge,
-                                                    color = SoftGold
+                                                    color = MaterialTheme.colorScheme.primary
                                                 )
                                                 Text(
                                                     text = "﴿${v.ayahText}﴾",
@@ -539,22 +606,22 @@ fun SearchAndIndexScreen(
                                                     fontWeight = activeQuranWeight,
                                                     fontSize = 19.sp,
                                                     lineHeight = 32.sp,
-                                                    color = WarmIvoryText
+                                                    color = MaterialTheme.colorScheme.onSurface
                                                 )
                                                 Text(
                                                     text = v.reflection,
                                                     style = MaterialTheme.typography.bodyMedium,
-                                                    color = MutedSandText
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
                                                 if (v.practicalAction.isNotBlank()) {
                                                     Surface(
                                                         shape = RoundedCornerShape(10.dp),
-                                                        color = ObsidianSurfaceVariant
+                                                        color = MaterialTheme.colorScheme.surfaceVariant
                                                     ) {
                                                         Text(
                                                             text = "تطبيق عملي: ${v.practicalAction}",
                                                             style = MaterialTheme.typography.labelMedium,
-                                                            color = SoftGold,
+                                                            color = MaterialTheme.colorScheme.primary,
                                                             modifier = Modifier.padding(10.dp)
                                                         )
                                                     }

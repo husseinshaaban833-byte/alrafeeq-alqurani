@@ -48,17 +48,23 @@ object ShareCardHelper {
         context.startActivity(Intent.createChooser(intent, "مشاركة الآية"))
     }
 
-    fun shareAyahAsImageCard(context: Context, ayah: Ayah) {
+    fun shareAyahAsImageCard(
+        context: Context,
+        ayah: Ayah,
+        bgStartHex: Int = Color.parseColor("#174F49"),
+        bgMidHex: Int = Color.parseColor("#0D2D2A"),
+        bgEndHex: Int = Color.parseColor("#091416")
+    ) {
         val width = 1080
         val height = 1350
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
 
-        // Background gradient (Obsidian + Subtle Emerald glow)
+        // Background gradient (Islamic Emerald / Turquoise / Gilded)
         val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             shader = LinearGradient(
                 0f, 0f, width.toFloat(), height.toFloat(),
-                intArrayOf(Color.parseColor("#0F1719"), Color.parseColor("#182B2B"), Color.parseColor("#0D1214")),
+                intArrayOf(bgStartHex, bgMidHex, bgEndHex),
                 floatArrayOf(0f, 0.45f, 1f),
                 Shader.TileMode.CLAMP
             )

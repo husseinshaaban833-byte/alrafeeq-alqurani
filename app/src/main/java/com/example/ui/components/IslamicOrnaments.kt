@@ -100,6 +100,7 @@ fun IslamicGeometricBackground(
 @Composable
 fun LuxuryHeroGradientCard(
     modifier: Modifier = Modifier,
+    showBackgroundPattern: Boolean = com.example.ui.theme.LocalAppSettings.current.showDecorativeBg,
     content: @Composable () -> Unit
 ) {
     Box(
@@ -108,7 +109,7 @@ fun LuxuryHeroGradientCard(
             .clip(RoundedCornerShape(22.dp))
             .background(
                 Brush.radialGradient(
-                    colors = listOf(EmeraldGlow, EmeraldDeep, ObsidianSurface),
+                    colors = listOf(EmeraldGlow, EmeraldDeep, Color(0xFF0C201D)),
                     center = Offset(750f, 80f),
                     radius = 950f
                 )
@@ -124,10 +125,12 @@ fun LuxuryHeroGradientCard(
                 shape = RoundedCornerShape(22.dp)
             )
     ) {
-        IslamicGeometricBackground(
-            modifier = Modifier.matchParentSize(),
-            lineAlpha = 0.055f
-        )
+        if (showBackgroundPattern) {
+            IslamicGeometricBackground(
+                modifier = Modifier.matchParentSize(),
+                lineAlpha = 0.055f
+            )
+        }
         content()
     }
 }
@@ -188,6 +191,7 @@ fun IslamicOrnamentalFrame(
     modifier: Modifier = Modifier,
     shape: Shape = RoundedCornerShape(18.dp),
     containerColor: Color = palette.surface,
+    showBackgroundPattern: Boolean = com.example.ui.theme.LocalAppSettings.current.showDecorativeBg,
     content: @Composable () -> Unit
 ) {
     val accent = palette.accent
@@ -197,7 +201,7 @@ fun IslamicOrnamentalFrame(
             .clip(shape)
             .background(containerColor)
     ) {
-        if (frameStyle == IslamicFrameStyle.GILDED_ANDALUSIAN || frameStyle == IslamicFrameStyle.MADINAH_MUSHAF) {
+        if (showBackgroundPattern && (frameStyle == IslamicFrameStyle.GILDED_ANDALUSIAN || frameStyle == IslamicFrameStyle.MADINAH_MUSHAF)) {
             IslamicGeometricBackground(
                 modifier = Modifier.matchParentSize(),
                 lineColor = accent,

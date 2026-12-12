@@ -52,13 +52,9 @@ import com.example.ui.CloudUiState
 import com.example.ui.QuranViewModel
 import com.example.ui.components.LuxuryHeroGradientCard
 import com.example.ui.theme.AntiqueGold
-import com.example.ui.theme.BorderHairline
 import com.example.ui.theme.CalligraphyFontFamily
 import com.example.ui.theme.DarkGoldText
-import com.example.ui.theme.LocalArabicDesignConfig
-import com.example.ui.theme.MutedSandText
-import com.example.ui.theme.ObsidianSurface
-import com.example.ui.theme.ObsidianSurfaceVariant
+import com.example.ui.theme.LocalAppSettings
 import com.example.ui.theme.SoftGold
 import com.example.ui.theme.TafsirFontFamily
 import com.example.ui.theme.WarmIvoryText
@@ -76,9 +72,13 @@ fun FavoritesAndNotesScreen(
     val favoritesState by viewModel.favoritesState.collectAsStateWithLifecycle()
     val notesState by viewModel.notesState.collectAsStateWithLifecycle()
     val activeWird by viewModel.activeWirdBookmark.collectAsStateWithLifecycle()
-    val designConfig = LocalArabicDesignConfig.current
-    val activeQuranFont = designConfig.fontChoice.toFontFamily()
-    val activeQuranWeight = designConfig.fontWeight.toComposeWeight()
+    val settings = LocalAppSettings.current
+    val activeQuranFont = settings.arabicFont.toFontFamily()
+    val activeQuranWeight = if (settings.isQuranTextBold) {
+        settings.arabicFontWeight.toComposeWeight()
+    } else {
+        FontWeight.Normal
+    }
 
     var selectedTab by remember(initialTab) { mutableIntStateOf(initialTab.coerceIn(0, 2)) }
     var filterType by remember { mutableStateOf<BookmarkType?>(null) }
@@ -96,14 +96,14 @@ fun FavoritesAndNotesScreen(
                 text = "الإشارات المرجعية والسجل",
                 fontFamily = CalligraphyFontFamily,
                 fontSize = 24.sp,
-                color = SoftGold,
+                color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
             )
 
             TabRow(
                 selectedTabIndex = selectedTab,
-                containerColor = ObsidianSurface,
-                contentColor = SoftGold
+                containerColor = MaterialTheme.colorScheme.surface,
+                contentColor = MaterialTheme.colorScheme.primary
             ) {
                 Tab(
                     selected = selectedTab == 0,
@@ -154,7 +154,7 @@ fun FavoritesAndNotesScreen(
                                     Text(
                                         text = "صفحة ${ArabicTextUtils.toArabicDigits(wird.pageNumber.toInt())}",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = MutedSandText
+                                        color = WarmIvoryText.copy(alpha = 0.72f)
                                     )
                                 }
                                 Button(
@@ -224,9 +224,9 @@ fun FavoritesAndNotesScreen(
                                             .clickable {
                                                 onOpenSurahAyah(fav.surahNumber.toInt(), fav.ayahNumber.toInt())
                                             },
-                                        shape = RoundedCornerShape(16.dp),
-                                        color = ObsidianSurface,
-                                        border = BorderStroke(0.8.dp, BorderHairline)
+                                        shape = MaterialTheme.shapes.medium,
+                                        color = MaterialTheme.colorScheme.surface,
+                                        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outline)
                                     ) {
                                         Column(
                                             modifier = Modifier.padding(16.dp),
@@ -239,12 +239,12 @@ fun FavoritesAndNotesScreen(
                                             ) {
                                                 Surface(
                                                     shape = RoundedCornerShape(10.dp),
-                                                    color = ObsidianSurfaceVariant
+                                                    color = MaterialTheme.colorScheme.primaryContainer
                                                 ) {
                                                     Text(
                                                         text = fav.typeEnum().arabicLabel,
                                                         style = MaterialTheme.typography.labelSmall,
-                                                        color = SoftGold,
+                                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
                                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                                                     )
                                                 }
@@ -255,22 +255,22 @@ fun FavoritesAndNotesScreen(
                                                     Icon(
                                                         imageVector = Icons.Filled.DeleteOutline,
                                                         contentDescription = "حذف العلامة",
-                                                        tint = MutedSandText
+                                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
                                                     )
                                                 }
                                             }
                                             Text(
-                                                text = "﴿${fav.ayahText}﴾",
+                                                text = "﴿${if (settings.showTashkeel) fav.ayahText else ArabicTextUtils.stripTashkeel(fav.ayahText)}﴾",
                                                 fontFamily = activeQuranFont,
                                                 fontWeight = activeQuranWeight,
                                                 fontSize = 19.sp,
                                                 lineHeight = 32.sp,
-                                                color = WarmIvoryText
+                                                color = MaterialTheme.colorScheme.onSurface
                                             )
                                             Text(
                                                 text = "سورة ${fav.surahName} • آية ${ArabicTextUtils.toArabicDigits(fav.ayahNumber.toInt())} • ص ${ArabicTextUtils.toArabicDigits(fav.pageNumber.toInt())}",
                                                 style = MaterialTheme.typography.bodyMedium,
-                                                color = MutedSandText
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
                                         }
                                     }
@@ -289,7 +289,7 @@ fun FavoritesAndNotesScreen(
                 when (val st = notesState) {
                     CloudUiState.Loading -> {
                         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator(color = AntiqueGold)
+                            CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
                         }
                     }
                     is CloudUiState.Error -> {
@@ -316,9 +316,9 @@ fun FavoritesAndNotesScreen(
                                             .clickable {
                                                 onOpenSurahAyah(note.surahNumber.toInt(), note.ayahNumber.toInt())
                                             },
-                                        shape = RoundedCornerShape(16.dp),
-                                        color = ObsidianSurface,
-                                        border = BorderStroke(0.8.dp, BorderHairline)
+                                        shape = MaterialTheme.shapes.medium,
+                                        color = MaterialTheme.colorScheme.surface,
+                                        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outline)
                                     ) {
                                         Column(
                                             modifier = Modifier.padding(16.dp),
@@ -332,7 +332,7 @@ fun FavoritesAndNotesScreen(
                                                 Text(
                                                     text = "${note.tag} • سورة ${note.surahName} (${ArabicTextUtils.toArabicDigits(note.ayahNumber.toInt())})",
                                                     style = MaterialTheme.typography.labelLarge,
-                                                    color = SoftGold
+                                                    color = MaterialTheme.colorScheme.primary
                                                 )
                                                 IconButton(
                                                     onClick = { viewModel.deleteNote(note.id) },
@@ -341,7 +341,7 @@ fun FavoritesAndNotesScreen(
                                                     Icon(
                                                         imageVector = Icons.Filled.DeleteOutline,
                                                         contentDescription = "حذف الخاطرة",
-                                                        tint = MutedSandText
+                                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
                                                     )
                                                 }
                                             }
@@ -350,15 +350,15 @@ fun FavoritesAndNotesScreen(
                                                 fontFamily = activeQuranFont,
                                                 fontWeight = activeQuranWeight,
                                                 fontSize = 17.sp,
-                                                color = MutedSandText,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 maxLines = 2
                                             )
                                             Text(
                                                 text = note.noteText,
                                                 fontFamily = TafsirFontFamily,
-                                                fontSize = 16.sp,
-                                                lineHeight = 26.sp,
-                                                color = WarmIvoryText
+                                                fontSize = settings.tafsirFontSizeSp.sp,
+                                                lineHeight = (settings.tafsirFontSizeSp * 1.6f).sp,
+                                                color = MaterialTheme.colorScheme.onSurface
                                             )
                                         }
                                     }
@@ -392,14 +392,14 @@ private fun EmptyStateBox(
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = AntiqueGold.copy(alpha = 0.7f),
+                tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
                 modifier = Modifier.size(48.dp)
             )
-            Text(title, style = MaterialTheme.typography.titleLarge, color = WarmIvoryText)
+            Text(title, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onBackground)
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodyMedium,
-                color = MutedSandText
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }

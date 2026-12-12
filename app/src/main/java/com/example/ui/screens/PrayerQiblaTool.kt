@@ -253,11 +253,15 @@ fun PrayerTimesAndQiblaSection(viewModel: QuranViewModel) {
         val relativeNeedle = (qiblaAngle - deviceAzimuth + 360f) % 360f
         val isAligned = abs(((relativeNeedle + 180f) % 360f) - 180f) < 8f
 
+        val compassBgColor = MaterialTheme.colorScheme.surfaceVariant
+        val compassAccent = MaterialTheme.colorScheme.primary
+        val alignedGreen = Color(0xFF2E9E6E)
+
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(18.dp),
-            color = ObsidianSurface,
-            border = BorderStroke(1.dp, if (isAligned) Color(0xFF52B788) else BorderHairline)
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, if (isAligned) alignedGreen else MaterialTheme.colorScheme.outline)
         ) {
             Column(
                 modifier = Modifier.padding(18.dp),
@@ -268,11 +272,11 @@ fun PrayerTimesAndQiblaSection(viewModel: QuranViewModel) {
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Icon(Icons.Filled.Explore, contentDescription = null, tint = SoftGold)
+                    Icon(Icons.Filled.Explore, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                     Text(
                         text = "بوصلة القبلة الذكية",
                         style = MaterialTheme.typography.titleLarge,
-                        color = WarmIvoryText
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                 }
 
@@ -286,12 +290,12 @@ fun PrayerTimesAndQiblaSection(viewModel: QuranViewModel) {
                         val r = size.minDimension / 2f - 8.dp.toPx()
 
                         drawCircle(
-                            color = if (isAligned) Color(0xFF52B788) else AntiqueGold.copy(alpha = 0.45f),
+                            color = if (isAligned) alignedGreen else compassAccent.copy(alpha = 0.5f),
                             radius = r,
                             style = Stroke(width = 2.dp.toPx())
                         )
                         drawCircle(
-                            color = ObsidianSurfaceVariant,
+                            color = compassBgColor,
                             radius = r - 10.dp.toPx()
                         )
 
@@ -307,17 +311,17 @@ fun PrayerTimesAndQiblaSection(viewModel: QuranViewModel) {
                             }
                             drawPath(
                                 path = arrowPath,
-                                color = if (isAligned) Color(0xFF52B788) else AntiqueGold
+                                color = if (isAligned) alignedGreen else compassAccent
                             )
                         }
-                        drawCircle(color = SoftGold, radius = 6.dp.toPx(), center = Offset(cx, cy))
+                        drawCircle(color = compassAccent, radius = 6.dp.toPx(), center = Offset(cx, cy))
                     }
                 }
 
                 Text(
                     text = "زاوية القبلة: ${ArabicTextUtils.toArabicDigits(qiblaAngle.toInt())}° • المسافة إلى مكة: ${ArabicTextUtils.toArabicDigits(prayerTimes.distanceToMeccaKm)} كم",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = SoftGold,
+                    color = MaterialTheme.colorScheme.primary,
                     textAlign = TextAlign.Center
                 )
                 Text(
@@ -327,7 +331,7 @@ fun PrayerTimesAndQiblaSection(viewModel: QuranViewModel) {
                         "مستشعر البوصلة غير متاح على هذا الجهاز؛ الزاوية المحسوبة ${qiblaAngle.toInt()}° من الشمال"
                     },
                     style = MaterialTheme.typography.labelMedium,
-                    color = MutedSandText,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center
                 )
             }

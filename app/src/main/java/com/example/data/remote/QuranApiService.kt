@@ -231,6 +231,64 @@ class QuranRepository(
         }
     }
 
+    suspend fun downloadEditionOffline(
+        editionId: String,
+        editionLabel: String,
+        onStatus: (message: String, progress: Float) -> Unit
+    ): Result<Int> = withContext(Dispatchers.IO) {
+        try {
+            onStatus("جاري تحميل $editionLabel...", 0.2f)
+            val jsonText = api.getFullQuranEdition(editionId).string()
+            val root = JSONObject(jsonText)
+            val surahs = root.getJSONObject("data").getJSONArray("surahs")
+            val flatMap = JSONObject()
+            var count = 0
+            for (sIdx in 0 until surahs.length()) {
+                val surahObj = surahs.getJSONObject(sIdx)
+                val sNum = surahObj.optInt("number", sIdx + 1)
+                val ayahs = surahObj.getJSONArray("ayahs")
+                for (aIdx in 0 until ayahs.length()) {
+                    val a = ayahs.getJSONObject(aIdx)
+                    val aNum = a.optInt("numberInSurah", aIdx + 1)
+                    flatMap.put("${sNum}_${aNum}", a.optString("text", ""))
+                    count++
+                }
+            }
+            onStatus("جاري حفظ $editionLabel للعمل أوفلاين...", 0.85f)
+            File(cacheDir, "edition_${editionId.replace(".", "_")}.json").writeText(flatMap.toString())
+            if (editionId == "ar.muyassar" || editionId == "en.sahih") {
+                if (localDao.countCachedAyahs() < 6236) {
+                    downloadFullQuranOffline(onStatus)
+                }
+            }
+            onStatus("تم تحميل $editionLabel ($count نص) بنجاح", 1.0f)
+            Result.success(count)
+        } catch (e: Exception) {
+            Log.w("QuranRepo", "Edition download failed for $editionId", e)
+            Result.failure(e)
+        }
+    }
+
+    fun isEditionDownloaded(editionId: String): Boolean {
+        val f = File(cacheDir, "edition_${editionId.replace(".", "_")}.json")
+        return f.exists() && f.length() > 1024L
+    }
+
+    fun loadDownloadedEditionMap(editionId: String): Map<String, String> {
+        val f = File(cacheDir, "edition_${editionId.replace(".", "_")}.json")
+        if (!f.exists()) return emptyMap()
+        return runCatching {
+            val obj = JSONObject(f.readText())
+            val out = HashMap<String, String>(obj.length())
+            val keys = obj.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                out[k] = obj.optString(k, "")
+            }
+            out
+        }.getOrDefault(emptyMap())
+    }
+
     suspend fun searchVerses(query: String): List<SearchResultItem> = withContext(Dispatchers.IO) {
         val trimmed = query.trim()
         if (trimmed.isBlank()) return@withContext emptyList()

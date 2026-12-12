@@ -46,6 +46,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -54,8 +55,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -70,10 +73,8 @@ import com.example.ui.theme.AntiqueGold
 import com.example.ui.theme.BorderHairline
 import com.example.ui.theme.CalligraphyFontFamily
 import com.example.ui.theme.DarkGoldText
-import com.example.ui.theme.EmeraldDeep
-import com.example.ui.theme.EmeraldGlow
+import com.example.ui.theme.LocalAppSettings
 import com.example.ui.theme.MutedSandText
-import com.example.ui.theme.ObsidianBg
 import com.example.ui.theme.ObsidianSurface
 import com.example.ui.theme.ObsidianSurfaceVariant
 import com.example.ui.theme.SoftGold
@@ -94,9 +95,9 @@ fun MiniAudioPlayerBar(
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 4.dp)
             .clickable(onClick = onOpenFullPlayer),
-        shape = RoundedCornerShape(16.dp),
-        color = ObsidianSurfaceVariant,
-        border = BorderStroke(1.dp, AntiqueGold.copy(alpha = 0.4f))
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f))
     ) {
         Column {
             Row(
@@ -110,14 +111,14 @@ fun MiniAudioPlayerBar(
                     Text(
                         text = "${audioState.surahName} • آية ${ArabicTextUtils.toArabicDigits(audioState.currentAyahNumber)}",
                         style = MaterialTheme.typography.titleMedium,
-                        color = WarmIvoryText,
+                        color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = "القارئ: ${audioState.reciter.arabicName}",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MutedSandText,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1
                     )
                 }
@@ -125,7 +126,7 @@ fun MiniAudioPlayerBar(
                 if (audioState.isBuffering) {
                     CircularProgressIndicator(
                         modifier = Modifier.size(28.dp),
-                        color = AntiqueGold,
+                        color = MaterialTheme.colorScheme.primary,
                         strokeWidth = 2.5.dp
                     )
                 } else {
@@ -136,7 +137,7 @@ fun MiniAudioPlayerBar(
                         Icon(
                             imageVector = if (audioState.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                             contentDescription = if (audioState.isPlaying) "إيقاف مؤقت" else "تشغيل",
-                            tint = SoftGold
+                            tint = MaterialTheme.colorScheme.primary
                         )
                     }
                 }
@@ -146,8 +147,8 @@ fun MiniAudioPlayerBar(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(2.dp),
-                color = AntiqueGold,
-                trackColor = BorderHairline
+                color = MaterialTheme.colorScheme.primary,
+                trackColor = MaterialTheme.colorScheme.outline
             )
         }
     }
@@ -160,26 +161,36 @@ fun FullAudioPlayerScreen(
     onClose: () -> Unit
 ) {
     val audioState by viewModel.audioState.collectAsStateWithLifecycle()
+    val appSettings = LocalAppSettings.current
+    val view = LocalView.current
     var showReciterDialog by remember { mutableStateOf(false) }
     var showRangeDialog by remember { mutableStateOf(false) }
     var showTimerDialog by remember { mutableStateOf(false) }
 
+    DisposableEffect(appSettings.keepScreenOn) {
+        view.keepScreenOn = appSettings.keepScreenOn
+        onDispose { view.keepScreenOn = false }
+    }
+
+    val bgStyle = appSettings.recitationBgStyle
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(
                 Brush.radialGradient(
-                    colors = listOf(EmeraldGlow, EmeraldDeep, ObsidianBg),
+                    colors = listOf(Color(bgStyle.startHex), Color(bgStyle.midHex), Color(bgStyle.endHex)),
                     center = Offset(500f, 350f),
                     radius = 1100f
                 )
             )
             .systemBarsPadding()
     ) {
-        IslamicGeometricBackground(
-            modifier = Modifier.fillMaxSize(),
-            lineAlpha = 0.06f
-        )
+        if (appSettings.showDecorativeBg) {
+            IslamicGeometricBackground(
+                modifier = Modifier.fillMaxSize(),
+                lineAlpha = 0.06f
+            )
+        }
 
         Column(
             modifier = Modifier
@@ -375,7 +386,7 @@ fun FullAudioPlayerScreen(
                         val speeds = listOf(0.75f, 1.0f, 1.25f, 1.5f)
                         val idx = speeds.indexOfFirst { it == audioState.playbackSpeed }
                         val next = speeds[(idx + 1) % speeds.size]
-                        viewModel.audioPlayer.setSpeed(next)
+                        viewModel.setPlaybackSpeed(next)
                     }
                 )
                 PlayerActionTile(
@@ -393,11 +404,12 @@ fun FullAudioPlayerScreen(
     if (showReciterDialog) {
         AlertDialog(
             onDismissRequest = { showReciterDialog = false },
-            containerColor = ObsidianSurface,
-            title = { Text("اختر القارئ", color = SoftGold) },
+            containerColor = MaterialTheme.colorScheme.surface,
+            title = { Text("اختر القارئ", color = MaterialTheme.colorScheme.primary) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     QuranCatalog.reciters.forEach { reciter ->
+                        val isCurrent = reciter.id == audioState.reciter.id
                         Surface(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -406,14 +418,18 @@ fun FullAudioPlayerScreen(
                                     showReciterDialog = false
                                 },
                             shape = RoundedCornerShape(12.dp),
-                            color = if (reciter.id == audioState.reciter.id) EmeraldGlow else ObsidianSurfaceVariant
+                            color = if (isCurrent) {
+                                MaterialTheme.colorScheme.secondaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surfaceVariant
+                            }
                         ) {
                             Row(
                                 modifier = Modifier.padding(12.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Text(reciter.arabicName, color = WarmIvoryText)
-                                Text(reciter.style, color = SoftGold)
+                                Text(reciter.arabicName, color = MaterialTheme.colorScheme.onSurface)
+                                Text(reciter.style, color = MaterialTheme.colorScheme.primary)
                             }
                         }
                     }
@@ -421,7 +437,7 @@ fun FullAudioPlayerScreen(
             },
             confirmButton = {
                 TextButton(onClick = { showReciterDialog = false }) {
-                    Text("إغلاق", color = SoftGold)
+                    Text("إغلاق", color = MaterialTheme.colorScheme.primary)
                 }
             }
         )
@@ -434,8 +450,8 @@ fun FullAudioPlayerScreen(
 
         AlertDialog(
             onDismissRequest = { showRangeDialog = false },
-            containerColor = ObsidianSurface,
-            title = { Text("أدوات الحفظ والتكرار", color = SoftGold) },
+            containerColor = MaterialTheme.colorScheme.surface,
+            title = { Text("أدوات الحفظ والتكرار", color = MaterialTheme.colorScheme.primary) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -482,7 +498,10 @@ fun FullAudioPlayerScreen(
                         viewModel.playAyahRange(audioState.surahNumber, s, e, count)
                         showRangeDialog = false
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = AntiqueGold, contentColor = DarkGoldText)
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    )
                 ) {
                     Text("بدء التكرار", fontWeight = FontWeight.Bold)
                 }
@@ -498,8 +517,8 @@ fun FullAudioPlayerScreen(
     if (showTimerDialog) {
         AlertDialog(
             onDismissRequest = { showTimerDialog = false },
-            containerColor = ObsidianSurface,
-            title = { Text("مؤقت النوم التلقائي", color = SoftGold) },
+            containerColor = MaterialTheme.colorScheme.surface,
+            title = { Text("مؤقت النوم التلقائي", color = MaterialTheme.colorScheme.primary) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(0 to "إيقاف المؤقت", 15 to "15 دقيقة", 30 to "30 دقيقة", 45 to "45 دقيقة", 60 to "ساعة كاملة").forEach { (mins, label) ->
@@ -511,16 +530,16 @@ fun FullAudioPlayerScreen(
                                     showTimerDialog = false
                                 },
                             shape = RoundedCornerShape(12.dp),
-                            color = ObsidianSurfaceVariant
+                            color = MaterialTheme.colorScheme.surfaceVariant
                         ) {
-                            Text(label, modifier = Modifier.padding(12.dp), color = WarmIvoryText)
+                            Text(label, modifier = Modifier.padding(12.dp), color = MaterialTheme.colorScheme.onSurface)
                         }
                     }
                 }
             },
             confirmButton = {
                 TextButton(onClick = { showTimerDialog = false }) {
-                    Text("إغلاق", color = SoftGold)
+                    Text("إغلاق", color = MaterialTheme.colorScheme.primary)
                 }
             }
         )

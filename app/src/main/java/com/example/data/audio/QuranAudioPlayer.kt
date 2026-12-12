@@ -19,8 +19,11 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.io.File
 
-class QuranAudioPlayer {
+class QuranAudioPlayer(
+    private val localFileResolver: ((reciterId: String, globalAyah: Int) -> File?)? = null
+) {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var mediaPlayer: MediaPlayer? = null
@@ -144,6 +147,10 @@ class QuranAudioPlayer {
         mediaPlayer?.let { applySpeed(it, clamped) }
     }
 
+    fun setAutoPlayNext(enabled: Boolean) {
+        _state.update { it.copy(autoPlayNext = enabled) }
+    }
+
     fun cycleRepeatMode() {
         val next = when (_state.value.repeatMode) {
             RepeatMode.NONE -> RepeatMode.SINGLE_AYAH
@@ -219,7 +226,9 @@ class QuranAudioPlayer {
         mediaPlayer = null
 
         val globalAyah = QuranCatalog.getGlobalAyahNumber(surahNumber, ayahNumber)
-        val audioUrl = "https://cdn.islamic.network/quran/audio/${reciter.bitrate}/${reciter.id}/$globalAyah.mp3"
+        val localFile = localFileResolver?.invoke(reciter.id, globalAyah)
+        val audioSource = localFile?.absolutePath
+            ?: "https://cdn.islamic.network/quran/audio/${reciter.bitrate}/${reciter.id}/$globalAyah.mp3"
 
         val mp = MediaPlayer().apply {
             setAudioAttributes(
@@ -247,7 +256,7 @@ class QuranAudioPlayer {
                 handleAyahCompleted()
             }
             setOnErrorListener { _, what, extra ->
-                Log.e("QuranAudio", "MediaPlayer error what=$what extra=$extra url=$audioUrl")
+                Log.e("QuranAudio", "MediaPlayer error what=$what extra=$extra src=$audioSource")
                 _state.update {
                     it.copy(
                         isPlaying = false,
@@ -261,10 +270,10 @@ class QuranAudioPlayer {
 
         mediaPlayer = mp
         try {
-            mp.setDataSource(audioUrl)
+            mp.setDataSource(audioSource)
             mp.prepareAsync()
         } catch (e: Exception) {
-            Log.e("QuranAudio", "Failed preparing data source $audioUrl", e)
+            Log.e("QuranAudio", "Failed preparing data source $audioSource", e)
             _state.update {
                 it.copy(
                     isPlaying = false,
@@ -311,6 +320,11 @@ class QuranAudioPlayer {
                 return
             }
             RepeatMode.NONE -> Unit
+        }
+
+        if (!st.autoPlayNext) {
+            _state.update { it.copy(isPlaying = false, progressFraction = 1f) }
+            return
         }
 
         if (st.currentAyahNumber < st.totalAyahsInSurah) {

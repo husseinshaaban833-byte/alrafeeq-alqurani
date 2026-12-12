@@ -23,7 +23,10 @@ import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
@@ -35,17 +38,16 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -56,11 +58,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import com.example.R
+import com.example.data.audio.AudioDownloadManager
 import com.example.data.audio.QuranAudioPlayer
 import com.example.data.firebase.CloudSyncRepository
 import com.example.data.firebase.QuranAiRepository
 import com.example.data.firebase.configureAppCheck
+import com.example.data.local.SettingsRepository
 import com.example.data.local.UserPreferencesDataStore
 import com.example.data.local.db.LocalQuranStoreRepository
 import com.example.data.local.db.QuranAppDatabase
@@ -72,15 +75,11 @@ import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.MiniAudioPlayerBar
 import com.example.ui.screens.MushafScreen
 import com.example.ui.screens.SearchAndIndexScreen
+import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.ToolSection
 import com.example.ui.screens.ToolsHubScreen
-import com.example.ui.theme.AntiqueGold
-import com.example.ui.theme.MutedSandText
-import com.example.ui.theme.ObsidianBg
-import com.example.ui.theme.ObsidianNavBg
-import com.example.ui.theme.ObsidianSurfaceVariant
 import com.example.ui.theme.QuranCompanionTheme
-import com.example.ui.theme.SoftGold
+import com.example.util.ArabicTextUtils
 import com.google.firebase.Firebase
 import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
@@ -93,7 +92,8 @@ private enum class AppDestination {
     MUSHAF,
     SEARCH,
     FAVORITES,
-    MORE
+    MORE,
+    SETTINGS
 }
 
 private enum class BottomNavTab(
@@ -112,7 +112,6 @@ private enum class BottomNavTab(
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Configure Firebase App Check with launch intent before UI or ViewModels
         configureAppCheck(this, intent)
         enableEdgeToEdge()
         setContent {
@@ -125,6 +124,12 @@ class MainActivity : ComponentActivity() {
 private fun AppContent() {
     val context = LocalContext.current
     val isFirebaseReady = remember(context) { FirebaseApp.getApps(context).isNotEmpty() }
+
+    val storageModeRef = remember {
+        java.util.concurrent.atomic.AtomicReference(
+            com.example.data.model.AudioStorageMode.INTERNAL_APP
+        )
+    }
 
     val viewModel: QuranViewModel = viewModel(
         factory = viewModelFactory {
@@ -144,12 +149,19 @@ private fun AppContent() {
                 val localDb = QuranAppDatabase.getInstance(app)
                 val dao = localDb.quranLocalDao()
                 val quranRepo = QuranRepository(app, dao)
+                val settingsRepo = SettingsRepository(app)
+                val audioDlManager = AudioDownloadManager(app)
+                val player = QuranAudioPlayer { reciterId, globalAyah ->
+                    audioDlManager.resolveLocalAudioFile(reciterId, globalAyah, storageModeRef.get())
+                }
                 QuranViewModel(
                     localStore = LocalQuranStoreRepository(dao),
                     cloudSync = cloudSync,
                     quranRepository = quranRepo,
                     prefs = UserPreferencesDataStore(app),
-                    audioPlayer = QuranAudioPlayer(),
+                    settingsRepository = settingsRepo,
+                    audioDownloadManager = audioDlManager,
+                    audioPlayer = player,
                     aiRepository = QuranAiRepository(context = app, localDao = dao, quranRepository = quranRepo),
                     initialAuthUser = initialUser
                 )
@@ -168,10 +180,17 @@ private fun AppContent() {
         onDispose { Firebase.auth.removeAuthStateListener(listener) }
     }
 
-    val designConfig by viewModel.arabicDesignConfig.collectAsStateWithLifecycle()
+    val appSettings by viewModel.appSettings.collectAsStateWithLifecycle()
+    LaunchedEffect(appSettings.audioStorageMode) {
+        storageModeRef.set(appSettings.audioStorageMode)
+        viewModel.refreshDownloadedAudio()
+    }
 
-    QuranCompanionTheme(designConfig = designConfig) {
-        Surface(modifier = Modifier.fillMaxSize(), color = ObsidianBg) {
+    QuranCompanionTheme(appSettings = appSettings) {
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = MaterialTheme.colorScheme.background
+        ) {
             QuranCompanionScaffold(
                 viewModel = viewModel,
                 onAuthChanged = {
@@ -189,7 +208,7 @@ private fun QuranCompanionScaffold(
     onAuthChanged: () -> Unit
 ) {
     var activeDestination by remember { mutableStateOf(AppDestination.HOME) }
-    var lastNonMushafDestination by remember { mutableStateOf(AppDestination.HOME) }
+    var lastNonOverlayDestination by remember { mutableStateOf(AppDestination.HOME) }
     var searchInitialTab by remember { mutableIntStateOf(0) }
     var focusSearchNonce by remember { mutableIntStateOf(0) }
     var favoritesInitialTab by remember { mutableIntStateOf(0) }
@@ -197,16 +216,24 @@ private fun QuranCompanionScaffold(
     var showFullAudioPlayer by remember { mutableStateOf(false) }
 
     fun openMushaf(surah: Int, ayah: Int?) {
-        if (activeDestination != AppDestination.MUSHAF) {
-            lastNonMushafDestination = activeDestination
+        if (activeDestination != AppDestination.MUSHAF && activeDestination != AppDestination.SETTINGS) {
+            lastNonOverlayDestination = activeDestination
         }
         viewModel.loadSurah(surah, ayah)
         activeDestination = AppDestination.MUSHAF
     }
 
+    fun openSettings() {
+        if (activeDestination != AppDestination.SETTINGS) {
+            lastNonOverlayDestination = activeDestination
+        }
+        activeDestination = AppDestination.SETTINGS
+    }
+
     val audioState by viewModel.audioState.collectAsStateWithLifecycle()
     val zenMode by viewModel.zenMode.collectAsStateWithLifecycle()
     val uiMessage by viewModel.uiMessage.collectAsStateWithLifecycle()
+    val resumePrompt by viewModel.lastReadResumePrompt.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
 
     LaunchedEffect(uiMessage) {
@@ -217,13 +244,34 @@ private fun QuranCompanionScaffold(
         }
     }
 
+    resumePrompt?.let { prog ->
+        AlertDialog(
+            onDismissRequest = { viewModel.dismissLastReadPrompt() },
+            title = { Text("متابعة القراءة") },
+            text = {
+                Text("توقفت سابقاً عند سورة ${prog.lastSurahName} • الآية ${ArabicTextUtils.toArabicDigits(prog.lastAyahNumber.toInt())}. هل تريد الانتقال إلى آخر موضع؟")
+            },
+            confirmButton = {
+                Button(onClick = {
+                    viewModel.dismissLastReadPrompt()
+                    openMushaf(prog.lastSurahNumber.toInt(), prog.lastAyahNumber.toInt())
+                }) {
+                    Text("انتقال الآن")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { viewModel.dismissLastReadPrompt() }) {
+                    Text("البقاء هنا")
+                }
+            }
+        )
+    }
+
     val isExpandedScreen = LocalConfiguration.current.screenWidthDp >= 840
     val hideBottomBar = (activeDestination == AppDestination.MUSHAF && zenMode)
 
     if (showFullAudioPlayer) {
-        BackHandler {
-            showFullAudioPlayer = false
-        }
+        BackHandler { showFullAudioPlayer = false }
         FullAudioPlayerScreen(
             viewModel = viewModel,
             onClose = { showFullAudioPlayer = false }
@@ -233,8 +281,8 @@ private fun QuranCompanionScaffold(
 
     if (activeDestination != AppDestination.HOME) {
         BackHandler {
-            activeDestination = if (activeDestination == AppDestination.MUSHAF) {
-                lastNonMushafDestination
+            activeDestination = if (activeDestination == AppDestination.MUSHAF || activeDestination == AppDestination.SETTINGS) {
+                lastNonOverlayDestination
             } else {
                 AppDestination.HOME
             }
@@ -242,7 +290,7 @@ private fun QuranCompanionScaffold(
     }
 
     Scaffold(
-        containerColor = ObsidianBg,
+        containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets.safeDrawing,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         bottomBar = {
@@ -256,8 +304,8 @@ private fun QuranCompanionScaffold(
                         )
                     }
                     NavigationBar(
-                        containerColor = ObsidianNavBg,
-                        tonalElevation = 0.dp
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        tonalElevation = 2.dp
                     ) {
                         BottomNavTab.entries.forEach { tab ->
                             val selected = activeDestination == tab.destination
@@ -291,11 +339,11 @@ private fun QuranCompanionScaffold(
                                     )
                                 },
                                 colors = NavigationBarItemDefaults.colors(
-                                    selectedIconColor = SoftGold,
-                                    selectedTextColor = SoftGold,
-                                    indicatorColor = ObsidianSurfaceVariant,
-                                    unselectedIconColor = MutedSandText,
-                                    unselectedTextColor = MutedSandText
+                                    selectedIconColor = MaterialTheme.colorScheme.primary,
+                                    selectedTextColor = MaterialTheme.colorScheme.primary,
+                                    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             )
                         }
@@ -310,7 +358,7 @@ private fun QuranCompanionScaffold(
                 .padding(innerPadding)
         ) {
             if (isExpandedScreen && !hideBottomBar) {
-                NavigationRail(containerColor = ObsidianNavBg) {
+                NavigationRail(containerColor = MaterialTheme.colorScheme.surface) {
                     BottomNavTab.entries.forEach { tab ->
                         val selected = activeDestination == tab.destination
                         NavigationRailItem(
@@ -343,11 +391,11 @@ private fun QuranCompanionScaffold(
                                 )
                             },
                             colors = NavigationRailItemDefaults.colors(
-                                selectedIconColor = SoftGold,
-                                selectedTextColor = SoftGold,
-                                indicatorColor = ObsidianSurfaceVariant,
-                                unselectedIconColor = MutedSandText,
-                                unselectedTextColor = MutedSandText
+                                selectedIconColor = MaterialTheme.colorScheme.primary,
+                                selectedTextColor = MaterialTheme.colorScheme.primary,
+                                indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                                unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         )
                     }
@@ -381,10 +429,7 @@ private fun QuranCompanionScaffold(
                             searchInitialTab = 2
                             activeDestination = AppDestination.SEARCH
                         },
-                        onOpenSettings = {
-                            toolsInitialSection = ToolSection.SOURCES_SETTINGS
-                            activeDestination = AppDestination.MORE
-                        },
+                        onOpenSettings = { openSettings() },
                         onOpenOfflineLibrary = {
                             toolsInitialSection = ToolSection.OFFLINE_LIBRARY
                             activeDestination = AppDestination.MORE
@@ -405,9 +450,8 @@ private fun QuranCompanionScaffold(
                             searchInitialTab = 0
                             activeDestination = AppDestination.INDEX
                         },
-                        onOpenAudioPlayer = {
-                            showFullAudioPlayer = true
-                        }
+                        onOpenAudioPlayer = { showFullAudioPlayer = true },
+                        onOpenFullSettings = { openSettings() }
                     )
 
                     AppDestination.INDEX, AppDestination.SEARCH -> SearchAndIndexScreen(
@@ -439,10 +483,7 @@ private fun QuranCompanionScaffold(
                             toolsInitialSection = ToolSection.ARABIC_DESIGN
                             activeDestination = AppDestination.MORE
                         },
-                        onOpenSettings = {
-                            toolsInitialSection = ToolSection.SOURCES_SETTINGS
-                            activeDestination = AppDestination.MORE
-                        }
+                        onOpenSettings = { openSettings() }
                     )
 
                     AppDestination.FAVORITES -> FavoritesAndNotesScreen(
@@ -455,7 +496,40 @@ private fun QuranCompanionScaffold(
                         viewModel = viewModel,
                         initialSection = toolsInitialSection,
                         onOpenSurahAyah = { surah, ayah -> openMushaf(surah, ayah) },
+                        onOpenFullSettings = { openSettings() },
                         onSignedOut = onAuthChanged
+                    )
+
+                    AppDestination.SETTINGS -> SettingsScreen(
+                        viewModel = viewModel,
+                        onBack = { activeDestination = lastNonOverlayDestination },
+                        onOpenSearchQuran = {
+                            searchInitialTab = 0
+                            focusSearchNonce++
+                            activeDestination = AppDestination.SEARCH
+                        },
+                        onOpenSearchTafsir = {
+                            searchInitialTab = 2
+                            focusSearchNonce++
+                            activeDestination = AppDestination.SEARCH
+                        },
+                        onOpenVoiceSearchResult = { spoken ->
+                            viewModel.updateSearchQuery(spoken)
+                            searchInitialTab = 0
+                            activeDestination = AppDestination.SEARCH
+                        },
+                        onOpenBookmarks = {
+                            favoritesInitialTab = 0
+                            activeDestination = AppDestination.FAVORITES
+                        },
+                        onOpenFavorites = {
+                            favoritesInitialTab = 0
+                            activeDestination = AppDestination.FAVORITES
+                        },
+                        onOpenNotes = {
+                            favoritesInitialTab = 2
+                            activeDestination = AppDestination.FAVORITES
+                        }
                     )
                 }
             }

@@ -53,12 +53,8 @@ import com.example.data.model.ReadingSession
 import com.example.ui.QuranViewModel
 import com.example.ui.components.LuxuryHeroGradientCard
 import com.example.ui.theme.AntiqueGold
-import com.example.ui.theme.BorderHairline
 import com.example.ui.theme.DarkGoldText
-import com.example.ui.theme.LocalArabicDesignConfig
-import com.example.ui.theme.MutedSandText
-import com.example.ui.theme.ObsidianSurface
-import com.example.ui.theme.ObsidianSurfaceVariant
+import com.example.ui.theme.LocalAppSettings
 import com.example.ui.theme.SoftGold
 import com.example.ui.theme.WarmIvoryText
 import com.example.ui.theme.toComposeWeight
@@ -66,7 +62,7 @@ import com.example.ui.theme.toFontFamily
 import com.example.util.ArabicTextUtils
 import com.example.util.PrayerTimesCalculator
 
-private val SessionAccentEmerald = Color(0xFF52B788)
+private val SessionAccentEmerald = Color(0xFF1B8A5A)
 
 @Composable
 fun ReadingLogContent(
@@ -89,9 +85,9 @@ fun ReadingLogContent(
     if (showClearConfirm) {
         AlertDialog(
             onDismissRequest = { showClearConfirm = false },
-            containerColor = ObsidianSurface,
-            title = { Text("مسح سجل القراءة", color = SoftGold) },
-            text = { Text("هل تريد حذف جميع جلسات القراءة المسجلة؟ لا يؤثر هذا على الإشارات المرجعية.", color = WarmIvoryText) },
+            containerColor = MaterialTheme.colorScheme.surface,
+            title = { Text("مسح سجل القراءة", color = MaterialTheme.colorScheme.primary) },
+            text = { Text("هل تريد حذف جميع جلسات القراءة المسجلة؟ لا يؤثر هذا على الإشارات المرجعية.", color = MaterialTheme.colorScheme.onSurface) },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -104,7 +100,7 @@ fun ReadingLogContent(
             },
             dismissButton = {
                 TextButton(onClick = { showClearConfirm = false }) {
-                    Text("إلغاء", color = SoftGold)
+                    Text("إلغاء", color = MaterialTheme.colorScheme.primary)
                 }
             }
         )
@@ -120,9 +116,9 @@ fun ReadingLogContent(
             item {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
-                    color = ObsidianSurfaceVariant,
-                    border = BorderStroke(1.dp, AntiqueGold.copy(alpha = 0.65f))
+                    shape = MaterialTheme.shapes.medium,
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f))
                 ) {
                     Row(
                         modifier = Modifier
@@ -139,18 +135,18 @@ fun ReadingLogContent(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                Icon(Icons.Filled.Timer, contentDescription = null, tint = SoftGold, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Filled.Timer, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
                                 Text(
                                     text = "جلسة قراءة جارية • ${PrayerTimesCalculator.formatDurationHms(active.elapsedSeconds)}",
                                     style = MaterialTheme.typography.titleSmall,
-                                    color = SoftGold,
+                                    color = MaterialTheme.colorScheme.primary,
                                     fontWeight = FontWeight.Bold
                                 )
                             }
                             Text(
                                 text = "من ${active.startAyah.surahName} (${active.startAyah.numberInSurah}) إلى ${active.lastAyah.surahName} (${active.lastAyah.numberInSurah})",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MutedSandText
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                         Spacer(Modifier.width(8.dp))
@@ -208,7 +204,7 @@ fun ReadingLogContent(
                                 Icon(
                                     imageVector = Icons.Filled.DeleteOutline,
                                     contentDescription = "مسح سجل القراءة",
-                                    tint = MutedSandText
+                                    tint = WarmIvoryText.copy(alpha = 0.78f)
                                 )
                             }
                         }
@@ -222,7 +218,7 @@ fun ReadingLogContent(
                                     onOpenSurahAyah(wird.surahNumber.toInt(), wird.ayahNumber.toInt())
                                 },
                             shape = RoundedCornerShape(12.dp),
-                            color = ObsidianSurface.copy(alpha = 0.72f),
+                            color = Color(0xFF0E1D1B).copy(alpha = 0.72f),
                             border = BorderStroke(0.8.dp, AntiqueGold.copy(alpha = 0.45f))
                         ) {
                             Row(
@@ -274,27 +270,27 @@ fun ReadingLogContent(
                         Icon(
                             imageVector = Icons.Filled.History,
                             contentDescription = null,
-                            tint = AntiqueGold.copy(alpha = 0.75f),
+                            tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.75f),
                             modifier = Modifier.size(48.dp)
                         )
                         Text(
                             text = "سجل القراءة فارغ حالياً",
                             style = MaterialTheme.typography.titleLarge,
-                            color = WarmIvoryText
+                            color = MaterialTheme.colorScheme.onBackground
                         )
                         Text(
                             text = "عند فتح المصحف والقراءة ستُسجَّل جلساتك تلقائياً بالتاريخ الهجري والميلادي ومدة القراءة وآيتي البداية والنهاية.",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MutedSandText
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Spacer(Modifier.height(4.dp))
                         OutlinedButton(
                             onClick = { onOpenSurahAyah(1, 1) },
-                            border = BorderStroke(1.dp, AntiqueGold.copy(alpha = 0.65f))
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.65f))
                         ) {
-                            Icon(Icons.AutoMirrored.Filled.MenuBook, contentDescription = null, tint = SoftGold, modifier = Modifier.size(18.dp))
+                            Icon(Icons.AutoMirrored.Filled.MenuBook, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("ابدأ القراءة الآن", color = SoftGold)
+                            Text("ابدأ القراءة الآن", color = MaterialTheme.colorScheme.primary)
                         }
                     }
                 }
@@ -323,9 +319,9 @@ fun ReadingSessionCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("reading_session_card_${session.id}"),
-        shape = RoundedCornerShape(18.dp),
-        color = ObsidianSurface,
-        border = BorderStroke(1.dp, AntiqueGold.copy(alpha = 0.42f))
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
     ) {
         Column(
             modifier = Modifier
@@ -333,7 +329,6 @@ fun ReadingSessionCard(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // Card Header: Hijri + Gregorian Date on start side, HH:MM:SS duration on end side
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -344,12 +339,12 @@ fun ReadingSessionCard(
                         text = PrayerTimesCalculator.formatHijriDateWithDay(session.endedAtMillis),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
-                        color = WarmIvoryText
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
                         text = PrayerTimesCalculator.formatGregorianDate(session.endedAtMillis),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MutedSandText
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
 
@@ -358,7 +353,7 @@ fun ReadingSessionCard(
                         text = PrayerTimesCalculator.formatDurationHms(session.durationSeconds),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
-                        color = SoftGold
+                        color = MaterialTheme.colorScheme.primary
                     )
                     IconButton(
                         onClick = onDelete,
@@ -367,14 +362,14 @@ fun ReadingSessionCard(
                         Icon(
                             imageVector = Icons.Filled.DeleteOutline,
                             contentDescription = "حذف الجلسة",
-                            tint = MutedSandText,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(20.dp)
                         )
                     }
                 }
             }
 
-            HorizontalDivider(color = BorderHairline)
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
             // Start of Reading (بداية القراءة)
             SessionBoundaryBlock(
@@ -426,12 +421,12 @@ private fun SessionBoundaryBlock(
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelLarge,
-                color = MutedSandText
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Text(
                 text = timeText,
                 style = MaterialTheme.typography.labelLarge,
-                color = AntiqueGold,
+                color = MaterialTheme.colorScheme.primary,
                 fontWeight = FontWeight.Medium
             )
         }
@@ -441,14 +436,14 @@ private fun SessionBoundaryBlock(
             color = SessionAccentEmerald,
             fontWeight = FontWeight.Bold
         )
-        val designConfig = LocalArabicDesignConfig.current
+        val settings = LocalAppSettings.current
         Text(
-            text = ayahText,
-            fontFamily = designConfig.fontChoice.toFontFamily(),
-            fontWeight = designConfig.fontWeight.toComposeWeight(),
+            text = if (settings.showTashkeel) ayahText else ArabicTextUtils.stripTashkeel(ayahText),
+            fontFamily = settings.arabicFont.toFontFamily(),
+            fontWeight = if (settings.isQuranTextBold) settings.arabicFontWeight.toComposeWeight() else FontWeight.Normal,
             fontSize = 17.sp,
             lineHeight = 30.sp,
-            color = WarmIvoryText,
+            color = MaterialTheme.colorScheme.onSurface,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis
         )

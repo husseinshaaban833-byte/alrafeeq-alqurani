@@ -157,10 +157,10 @@ fun ArabicDesignCustomizationSection(
                         .clickable { viewModel.setArabicFont(font) }
                         .testTag("font_choice_${font.name.lowercase()}"),
                     shape = RoundedCornerShape(14.dp),
-                    color = if (isSelected) AntiqueGold.copy(alpha = 0.16f) else ObsidianSurfaceVariant,
+                    color = if (isSelected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceVariant,
                     border = BorderStroke(
                         width = if (isSelected) 1.3.dp else 0.8.dp,
-                        color = if (isSelected) AntiqueGold else BorderHairline
+                        color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
                     )
                 ) {
                     Row(
@@ -177,20 +177,20 @@ fun ArabicDesignCustomizationSection(
                             Text(
                                 text = font.arabicLabel,
                                 style = MaterialTheme.typography.titleSmall,
-                                color = if (isSelected) SoftGold else WarmIvoryText,
+                                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
                                 text = font.subtitle,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MutedSandText
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Text(
                                 text = "وَلَقَدْ يَسَّرْنَا الْقُرْآنَ لِلذِّكْرِ",
                                 fontFamily = font.toFontFamily(),
                                 fontWeight = activeFontWeight,
                                 fontSize = 18.sp,
-                                color = WarmIvoryText
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                         }
                         if (isSelected) {
@@ -198,13 +198,13 @@ fun ArabicDesignCustomizationSection(
                                 modifier = Modifier
                                     .size(28.dp)
                                     .clip(CircleShape)
-                                    .background(AntiqueGold),
+                                    .background(MaterialTheme.colorScheme.primary),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.Check,
                                     contentDescription = "محدد",
-                                    tint = Color(0xFF16130B),
+                                    tint = MaterialTheme.colorScheme.onPrimary,
                                     modifier = Modifier.size(16.dp)
                                 )
                             }
@@ -219,7 +219,7 @@ fun ArabicDesignCustomizationSection(
             Text(
                 text = "سُمك ووزن الخط",
                 style = MaterialTheme.typography.labelLarge,
-                color = SoftGold
+                color = MaterialTheme.colorScheme.primary
             )
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -238,8 +238,8 @@ fun ArabicDesignCustomizationSection(
                             )
                         },
                         colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = AntiqueGold.copy(alpha = 0.25f),
-                            selectedLabelColor = SoftGold
+                            selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer
                         )
                     )
                 }
@@ -254,11 +254,11 @@ fun ArabicDesignCustomizationSection(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Icon(Icons.Filled.FormatSize, contentDescription = null, tint = SoftGold, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Filled.FormatSize, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
                     Text(
                         text = "حجم الخط: ${ArabicTextUtils.toArabicDigits(fontSizeSp)} درجة",
                         style = MaterialTheme.typography.labelLarge,
-                        color = SoftGold
+                        color = MaterialTheme.colorScheme.primary
                     )
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -266,13 +266,13 @@ fun ArabicDesignCustomizationSection(
                         onClick = { viewModel.setFontSizeSp((fontSizeSp - 2).coerceIn(16, 38)) },
                         modifier = Modifier.size(48.dp)
                     ) {
-                        Text("أ-", color = SoftGold, fontWeight = FontWeight.Bold)
+                        Text("أ-", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                     }
                     IconButton(
                         onClick = { viewModel.setFontSizeSp((fontSizeSp + 2).coerceIn(16, 38)) },
                         modifier = Modifier.size(48.dp)
                     ) {
-                        Text("أ+", color = SoftGold, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                        Text("أ+", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                     }
                 }
             }
@@ -283,8 +283,8 @@ fun ArabicDesignCustomizationSection(
                 valueRange = 16f..38f,
                 modifier = Modifier.testTag("design_font_size_slider"),
                 colors = SliderDefaults.colors(
-                    thumbColor = AntiqueGold,
-                    activeTrackColor = AntiqueGold
+                    thumbColor = MaterialTheme.colorScheme.primary,
+                    activeTrackColor = MaterialTheme.colorScheme.primary
                 )
             )
         }
@@ -303,10 +303,10 @@ fun ArabicDesignCustomizationSection(
                             .clickable { viewModel.setReaderTheme(theme) }
                             .testTag("theme_choice_${theme.name.lowercase()}"),
                         shape = RoundedCornerShape(14.dp),
-                        color = if (isSelected) AntiqueGold.copy(alpha = 0.22f) else ObsidianSurfaceVariant,
+                        color = if (isSelected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceVariant,
                         border = BorderStroke(
                             width = if (isSelected) 1.3.dp else 0.8.dp,
-                            color = if (isSelected) AntiqueGold else BorderHairline
+                            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
                         )
                     ) {
                         Row(
@@ -319,12 +319,12 @@ fun ArabicDesignCustomizationSection(
                                     .size(20.dp)
                                     .clip(CircleShape)
                                     .background(swatch)
-                                    .border(1.dp, AntiqueGold.copy(alpha = 0.7f), CircleShape)
+                                    .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.7f), CircleShape)
                             )
                             Text(
                                 text = theme.arabicLabel,
                                 style = MaterialTheme.typography.labelLarge,
-                                color = if (isSelected) SoftGold else WarmIvoryText
+                                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                             )
                         }
                     }
@@ -349,10 +349,10 @@ fun ArabicDesignCustomizationSection(
                         .clickable { viewModel.setFrameStyle(style) }
                         .testTag("frame_choice_${style.name.lowercase()}"),
                     shape = RoundedCornerShape(14.dp),
-                    color = if (isSelected) AntiqueGold.copy(alpha = 0.16f) else ObsidianSurfaceVariant,
+                    color = if (isSelected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceVariant,
                     border = BorderStroke(
                         width = if (isSelected) 1.3.dp else 0.8.dp,
-                        color = if (isSelected) AntiqueGold else BorderHairline
+                        color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
                     )
                 ) {
                     Row(
@@ -391,18 +391,18 @@ fun ArabicDesignCustomizationSection(
                             Text(
                                 text = style.arabicLabel,
                                 style = MaterialTheme.typography.titleSmall,
-                                color = if (isSelected) SoftGold else WarmIvoryText,
+                                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
                                 text = style.description,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MutedSandText
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
 
                         if (isSelected) {
-                            Icon(Icons.Filled.Check, contentDescription = "محدد", tint = SoftGold)
+                            Icon(Icons.Filled.Check, contentDescription = "محدد", tint = MaterialTheme.colorScheme.primary)
                         }
                     }
                 }
@@ -415,11 +415,11 @@ fun ArabicDesignCustomizationSection(
                 .fillMaxWidth()
                 .height(48.dp)
                 .testTag("reset_arabic_design_button"),
-            border = BorderStroke(1.dp, AntiqueGold.copy(alpha = 0.6f))
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.6f))
         ) {
-            Icon(Icons.Filled.Refresh, contentDescription = null, tint = SoftGold)
+            Icon(Icons.Filled.Refresh, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
             Spacer(Modifier.size(8.dp))
-            Text("استعادة التصميم الافتراضي", color = SoftGold)
+            Text("استعادة التصميم الافتراضي", color = MaterialTheme.colorScheme.primary)
         }
 
         Spacer(modifier = Modifier.height(60.dp))
@@ -440,8 +440,8 @@ fun CustomBackgroundColorPicker(
 
     Surface(
         shape = RoundedCornerShape(14.dp),
-        color = ObsidianSurfaceVariant,
-        border = BorderStroke(0.9.dp, AntiqueGold.copy(alpha = 0.45f))
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        border = BorderStroke(0.9.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f))
     ) {
         Column(
             modifier = Modifier.padding(14.dp),
@@ -456,13 +456,22 @@ fun CustomBackgroundColorPicker(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Icon(Icons.Filled.Palette, contentDescription = null, tint = SoftGold, modifier = Modifier.size(18.dp))
-                    Text("اختيار لون مخصص", style = MaterialTheme.typography.titleSmall, color = SoftGold)
+                    Icon(
+                        Icons.Filled.Palette,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        "اختيار لون مخصص",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
                 }
                 Text(
                     text = hexString,
                     style = MaterialTheme.typography.labelMedium,
-                    color = WarmIvoryText
+                    color = MaterialTheme.colorScheme.onSurface
                 )
             }
 
@@ -482,7 +491,7 @@ fun CustomBackgroundColorPicker(
                             .background(Color(swatchArgb))
                             .border(
                                 width = if (isCurrent) 2.5.dp else 1.dp,
-                                color = if (isCurrent) SoftGold else BorderHairline,
+                                color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
                                 shape = CircleShape
                             ),
                         contentAlignment = Alignment.Center
@@ -491,7 +500,7 @@ fun CustomBackgroundColorPicker(
                             val checkTint = if (Color(swatchArgb).red > 0.6f && Color(swatchArgb).green > 0.6f) {
                                 Color(0xFF1A1D1F)
                             } else {
-                                SoftGold
+                                Color(0xFFF3EFE6)
                             }
                             Icon(
                                 imageVector = Icons.Filled.Check,
@@ -550,7 +559,7 @@ private fun RgbSliderRow(
         Text(
             text = "$label ($value)",
             style = MaterialTheme.typography.labelSmall,
-            color = MutedSandText,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(width = 66.dp, height = 20.dp)
         )
         Slider(
@@ -574,8 +583,8 @@ private fun DesignSectionCard(
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
-        color = ObsidianSurface,
-        border = BorderStroke(0.9.dp, AntiqueGold.copy(alpha = 0.3f))
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(0.9.dp, MaterialTheme.colorScheme.outline)
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
@@ -584,7 +593,7 @@ private fun DesignSectionCard(
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleMedium,
-                color = SoftGold,
+                color = MaterialTheme.colorScheme.primary,
                 fontWeight = FontWeight.Bold
             )
             content()

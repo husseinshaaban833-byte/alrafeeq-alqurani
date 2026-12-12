@@ -17,9 +17,12 @@ import com.example.data.model.ReadingDisplayMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
-private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "quran_companion_prefs")
+internal val Context.quranPrefsDataStore: DataStore<Preferences> by preferencesDataStore(name = "quran_companion_prefs")
 
 class UserPreferencesDataStore(private val context: Context) {
+
+    internal val dataStore: DataStore<Preferences>
+        get() = context.quranPrefsDataStore
 
     private object Keys {
         val TASBIH_COUNT = intPreferencesKey("tasbih_count")
@@ -40,44 +43,44 @@ class UserPreferencesDataStore(private val context: Context) {
         val ZEN_MODE = booleanPreferencesKey("zen_mode")
     }
 
-    val tasbihCount: Flow<Int> = context.dataStore.data.map { it[Keys.TASBIH_COUNT] ?: 0 }
-    val tasbihTotal: Flow<Long> = context.dataStore.data.map { it[Keys.TASBIH_TOTAL] ?: 0L }
-    val tasbihTarget: Flow<Int> = context.dataStore.data.map { it[Keys.TASBIH_TARGET] ?: 33 }
-    val tasbihPhrase: Flow<String> = context.dataStore.data.map { it[Keys.TASBIH_PHRASE] ?: "سبحان الله" }
-    val selectedCityName: Flow<String> = context.dataStore.data.map { it[Keys.SELECTED_CITY] ?: "مكة المكرمة" }
+    val tasbihCount: Flow<Int> = dataStore.data.map { it[Keys.TASBIH_COUNT] ?: 0 }
+    val tasbihTotal: Flow<Long> = dataStore.data.map { it[Keys.TASBIH_TOTAL] ?: 0L }
+    val tasbihTarget: Flow<Int> = dataStore.data.map { it[Keys.TASBIH_TARGET] ?: 33 }
+    val tasbihPhrase: Flow<String> = dataStore.data.map { it[Keys.TASBIH_PHRASE] ?: "سبحان الله" }
+    val selectedCityName: Flow<String> = dataStore.data.map { it[Keys.SELECTED_CITY] ?: "مكة المكرمة" }
 
-    val readerTheme: Flow<ReaderTheme> = context.dataStore.data.map {
+    val readerTheme: Flow<ReaderTheme> = dataStore.data.map {
         ReaderTheme.fromRaw(it[Keys.READER_THEME])
     }
 
-    val customBgColorArgb: Flow<Long> = context.dataStore.data.map {
+    val customBgColorArgb: Flow<Long> = dataStore.data.map {
         it[Keys.CUSTOM_BG_COLOR] ?: 0xFF152927L
     }
 
-    val arabicFont: Flow<ArabicFontChoice> = context.dataStore.data.map {
+    val arabicFont: Flow<ArabicFontChoice> = dataStore.data.map {
         ArabicFontChoice.fromRaw(it[Keys.ARABIC_FONT])
     }
 
-    val arabicFontWeight: Flow<ArabicFontWeightChoice> = context.dataStore.data.map {
+    val arabicFontWeight: Flow<ArabicFontWeightChoice> = dataStore.data.map {
         ArabicFontWeightChoice.fromRaw(it[Keys.ARABIC_FONT_WEIGHT])
     }
 
-    val frameStyle: Flow<IslamicFrameStyle> = context.dataStore.data.map {
+    val frameStyle: Flow<IslamicFrameStyle> = dataStore.data.map {
         IslamicFrameStyle.fromRaw(it[Keys.ISLAMIC_FRAME_STYLE])
     }
 
-    val displayMode: Flow<ReadingDisplayMode> = context.dataStore.data.map { prefs ->
+    val displayMode: Flow<ReadingDisplayMode> = dataStore.data.map { prefs ->
         val raw = prefs[Keys.DISPLAY_MODE]
         ReadingDisplayMode.entries.firstOrNull { it.name == raw } ?: ReadingDisplayMode.FLOW_LIST
     }
 
-    val fontSizeSp: Flow<Int> = context.dataStore.data.map { (it[Keys.FONT_SIZE_SP] ?: 24).coerceIn(16, 38) }
-    val showTajweed: Flow<Boolean> = context.dataStore.data.map { it[Keys.SHOW_TAJWEED] ?: true }
-    val showTranslation: Flow<Boolean> = context.dataStore.data.map { it[Keys.SHOW_TRANSLATION] ?: false }
-    val keepScreenOn: Flow<Boolean> = context.dataStore.data.map { it[Keys.KEEP_SCREEN_ON] ?: true }
+    val fontSizeSp: Flow<Int> = dataStore.data.map { (it[Keys.FONT_SIZE_SP] ?: 24).coerceIn(16, 38) }
+    val showTajweed: Flow<Boolean> = dataStore.data.map { it[Keys.SHOW_TAJWEED] ?: true }
+    val showTranslation: Flow<Boolean> = dataStore.data.map { it[Keys.SHOW_TRANSLATION] ?: false }
+    val keepScreenOn: Flow<Boolean> = dataStore.data.map { it[Keys.KEEP_SCREEN_ON] ?: true }
 
     suspend fun incrementTasbih() {
-        context.dataStore.edit { prefs ->
+        dataStore.edit { prefs ->
             val current = prefs[Keys.TASBIH_COUNT] ?: 0
             val target = prefs[Keys.TASBIH_TARGET] ?: 33
             prefs[Keys.TASBIH_COUNT] = if (current + 1 >= target) 0 else current + 1
@@ -86,49 +89,49 @@ class UserPreferencesDataStore(private val context: Context) {
     }
 
     suspend fun resetTasbihCount() {
-        context.dataStore.edit { it[Keys.TASBIH_COUNT] = 0 }
+        dataStore.edit { it[Keys.TASBIH_COUNT] = 0 }
     }
 
     suspend fun setTasbihTarget(target: Int) {
-        context.dataStore.edit { it[Keys.TASBIH_TARGET] = target }
+        dataStore.edit { it[Keys.TASBIH_TARGET] = target }
     }
 
     suspend fun setTasbihPhrase(phrase: String) {
-        context.dataStore.edit {
+        dataStore.edit {
             it[Keys.TASBIH_PHRASE] = phrase
             it[Keys.TASBIH_COUNT] = 0
         }
     }
 
     suspend fun setSelectedCity(cityName: String) {
-        context.dataStore.edit { it[Keys.SELECTED_CITY] = cityName }
+        dataStore.edit { it[Keys.SELECTED_CITY] = cityName }
     }
 
     suspend fun setReaderTheme(theme: ReaderTheme) {
-        context.dataStore.edit { it[Keys.READER_THEME] = theme.name }
+        dataStore.edit { it[Keys.READER_THEME] = theme.name }
     }
 
     suspend fun setCustomBgColor(argbLong: Long) {
-        context.dataStore.edit {
+        dataStore.edit {
             it[Keys.CUSTOM_BG_COLOR] = argbLong
             it[Keys.READER_THEME] = ReaderTheme.CUSTOM_COLOR.name
         }
     }
 
     suspend fun setArabicFont(choice: ArabicFontChoice) {
-        context.dataStore.edit { it[Keys.ARABIC_FONT] = choice.name }
+        dataStore.edit { it[Keys.ARABIC_FONT] = choice.name }
     }
 
     suspend fun setArabicFontWeight(weight: ArabicFontWeightChoice) {
-        context.dataStore.edit { it[Keys.ARABIC_FONT_WEIGHT] = weight.name }
+        dataStore.edit { it[Keys.ARABIC_FONT_WEIGHT] = weight.name }
     }
 
     suspend fun setFrameStyle(style: IslamicFrameStyle) {
-        context.dataStore.edit { it[Keys.ISLAMIC_FRAME_STYLE] = style.name }
+        dataStore.edit { it[Keys.ISLAMIC_FRAME_STYLE] = style.name }
     }
 
     suspend fun resetArabicDesignDefaults() {
-        context.dataStore.edit {
+        dataStore.edit {
             it[Keys.ARABIC_FONT] = ArabicFontChoice.AMIRI_QURAN.name
             it[Keys.ARABIC_FONT_WEIGHT] = ArabicFontWeightChoice.REGULAR.name
             it[Keys.FONT_SIZE_SP] = 24
@@ -138,22 +141,22 @@ class UserPreferencesDataStore(private val context: Context) {
     }
 
     suspend fun setDisplayMode(mode: ReadingDisplayMode) {
-        context.dataStore.edit { it[Keys.DISPLAY_MODE] = mode.name }
+        dataStore.edit { it[Keys.DISPLAY_MODE] = mode.name }
     }
 
     suspend fun setFontSizeSp(size: Int) {
-        context.dataStore.edit { it[Keys.FONT_SIZE_SP] = size.coerceIn(16, 38) }
+        dataStore.edit { it[Keys.FONT_SIZE_SP] = size.coerceIn(16, 38) }
     }
 
     suspend fun setShowTajweed(enabled: Boolean) {
-        context.dataStore.edit { it[Keys.SHOW_TAJWEED] = enabled }
+        dataStore.edit { it[Keys.SHOW_TAJWEED] = enabled }
     }
 
     suspend fun setShowTranslation(enabled: Boolean) {
-        context.dataStore.edit { it[Keys.SHOW_TRANSLATION] = enabled }
+        dataStore.edit { it[Keys.SHOW_TRANSLATION] = enabled }
     }
 
     suspend fun setKeepScreenOn(enabled: Boolean) {
-        context.dataStore.edit { it[Keys.KEEP_SCREEN_ON] = enabled }
+        dataStore.edit { it[Keys.KEEP_SCREEN_ON] = enabled }
     }
 }

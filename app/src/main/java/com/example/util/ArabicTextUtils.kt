@@ -10,6 +10,9 @@ object ArabicTextUtils {
 
     private val DIACRITICS_REGEX = Regex("[\\u0610-\\u061A\\u064B-\\u065F\\u0670\\u06D6-\\u06ED\\u0640]")
 
+    fun stripTashkeel(input: String): String =
+        input.replace(DIACRITICS_REGEX, "")
+
     fun normalizeForSearch(input: String): String {
         return input
             .replace(DIACRITICS_REGEX, "")
@@ -29,6 +32,16 @@ object ArabicTextUtils {
         return number.toString().map { ch ->
             if (ch in '0'..'9') digits[ch - '0'] else ch
         }.joinToString("")
+    }
+
+    fun formatTime24(hour: Int, minute: Int): String =
+        "${toArabicDigits(hour).padStart(2, '٠')}:${toArabicDigits(minute).padStart(2, '٠')}"
+
+    fun formatBytesReadable(bytes: Long): String {
+        if (bytes <= 0L) return "٠ م.ب"
+        val mb = bytes / (1024.0 * 1024.0)
+        return if (mb < 0.1) "${toArabicDigits((bytes / 1024L).toInt().coerceAtLeast(1))} ك.ب"
+        else String.format(java.util.Locale.US, "%.1f م.ب", mb)
     }
 
     /**

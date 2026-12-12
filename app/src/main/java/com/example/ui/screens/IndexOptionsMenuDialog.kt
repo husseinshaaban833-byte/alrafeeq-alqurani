@@ -59,15 +59,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.model.ReadingProgress
 import com.example.ui.CloudUiState
 import com.example.ui.QuranViewModel
-import com.example.ui.theme.AntiqueGold
-import com.example.ui.theme.BorderHairline
 import com.example.ui.theme.CalligraphyFontFamily
-import com.example.ui.theme.MutedSandText
-import com.example.ui.theme.ObsidianBg
-import com.example.ui.theme.ObsidianSurface
-import com.example.ui.theme.ObsidianSurfaceVariant
-import com.example.ui.theme.SoftGold
-import com.example.ui.theme.WarmIvoryText
 import com.example.util.ArabicTextUtils
 
 @Composable
@@ -96,19 +88,19 @@ fun IndexOptionsMenuDialog(
     if (showHelpDialog) {
         AlertDialog(
             onDismissRequest = { showHelpDialog = false },
-            containerColor = ObsidianSurface,
-            title = { Text("دليل استخدام الرفيق القرآني", color = SoftGold) },
+            containerColor = MaterialTheme.colorScheme.surface,
+            title = { Text("دليل استخدام الرفيق القرآني", color = MaterialTheme.colorScheme.primary) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("• تصفح السور والأجزاء أو ابحث بالكلمات والمعاني في شاشة الفهرس.", color = WarmIvoryText)
-                    Text("• اضغط على أي آية في المصحف لعرض التفسير الميسر، التدبر الذكي، حفظ علامة الورد، أو مشاركة بطاقة الآية.", color = WarmIvoryText)
-                    Text("• تُسجَّل جلسات القراءة تلقائياً بالتاريخ الهجري والميلادي ومدة القراءة في سجل القراءة.", color = WarmIvoryText)
-                    Text("• يمكنك تحميل المصحف كاملاً للعمل بدون إنترنت من مكتبة الأوفلاين.", color = WarmIvoryText)
+                    Text("• تصفح السور والأجزاء أو ابحث بالكلمات والمعاني في شاشة الفهرس.", color = MaterialTheme.colorScheme.onSurface)
+                    Text("• اضغط على أي آية في المصحف لعرض التفسير، التدبر الذكي، حفظ علامة الورد، أو مشاركة بطاقة الآية.", color = MaterialTheme.colorScheme.onSurface)
+                    Text("• تُسجَّل جلسات القراءة تلقائياً بالتاريخ الهجري والميلادي ومدة القراءة في سجل القراءة.", color = MaterialTheme.colorScheme.onSurface)
+                    Text("• يمكنك تحميل المصحف أو التلاوات الصوتية أو كتب التفسير من الإعدادات للعمل بدون إنترنت.", color = MaterialTheme.colorScheme.onSurface)
                 }
             },
             confirmButton = {
                 TextButton(onClick = { showHelpDialog = false }) {
-                    Text("حسناً", color = SoftGold)
+                    Text("حسناً", color = MaterialTheme.colorScheme.primary)
                 }
             }
         )
@@ -124,9 +116,9 @@ fun IndexOptionsMenuDialog(
                 .widthIn(max = 460.dp)
                 .heightIn(max = 680.dp)
                 .testTag("index_options_menu_dialog"),
-            shape = RoundedCornerShape(24.dp),
-            color = ObsidianBg,
-            border = BorderStroke(1.4.dp, AntiqueGold.copy(alpha = 0.8f)),
+            shape = MaterialTheme.shapes.extraLarge,
+            color = MaterialTheme.colorScheme.background,
+            border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)),
             tonalElevation = 8.dp
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
@@ -143,12 +135,12 @@ fun IndexOptionsMenuDialog(
                             text = "الرفيق القرآني",
                             fontFamily = CalligraphyFontFamily,
                             fontSize = 24.sp,
-                            color = SoftGold
+                            color = MaterialTheme.colorScheme.primary
                         )
                         Text(
                             text = "قائمة الفهرس والأدوات السريعة",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MutedSandText
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
 
@@ -160,15 +152,15 @@ fun IndexOptionsMenuDialog(
                     ) {
                         Surface(
                             shape = CircleShape,
-                            color = ObsidianSurfaceVariant,
-                            border = BorderStroke(0.9.dp, AntiqueGold.copy(alpha = 0.6f)),
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            border = BorderStroke(0.9.dp, MaterialTheme.colorScheme.outline),
                             modifier = Modifier.size(34.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
                                     imageVector = Icons.Filled.Close,
                                     contentDescription = "إغلاق القائمة",
-                                    tint = SoftGold,
+                                    tint = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
@@ -342,7 +334,7 @@ private fun MenuSectionHeader(title: String) {
     Text(
         text = title,
         style = MaterialTheme.typography.titleSmall,
-        color = SoftGold,
+        color = MaterialTheme.colorScheme.primary,
         fontWeight = FontWeight.Bold,
         modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
     )
@@ -361,9 +353,9 @@ private fun IndexMenuRowItem(
             .fillMaxWidth()
             .clickable(onClick = onClick)
             .testTag(testTag),
-        shape = RoundedCornerShape(16.dp),
-        color = ObsidianSurfaceVariant,
-        border = BorderStroke(0.8.dp, BorderHairline)
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outline)
     ) {
         Row(
             modifier = Modifier
@@ -375,14 +367,14 @@ private fun IndexMenuRowItem(
             Surface(
                 modifier = Modifier.size(42.dp),
                 shape = CircleShape,
-                color = ObsidianSurface,
-                border = BorderStroke(1.dp, AntiqueGold.copy(alpha = 0.5f))
+                color = MaterialTheme.colorScheme.primaryContainer,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f))
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = icon,
                         contentDescription = null,
-                        tint = SoftGold,
+                        tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(21.dp)
                     )
                 }
@@ -395,7 +387,7 @@ private fun IndexMenuRowItem(
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleSmall,
-                    color = WarmIvoryText,
+                    color = MaterialTheme.colorScheme.onSurface,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -403,7 +395,7 @@ private fun IndexMenuRowItem(
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MutedSandText,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -412,7 +404,7 @@ private fun IndexMenuRowItem(
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
                 contentDescription = null,
-                tint = SoftGold,
+                tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(20.dp)
             )
         }

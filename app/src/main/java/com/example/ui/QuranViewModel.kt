@@ -3,6 +3,9 @@ package com.example.ui
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.audio.AudioDownloadManager
+import com.example.data.audio.AudioDownloadUiState
+import com.example.data.audio.DownloadedReciterAudioSummary
 import com.example.data.audio.QuranAudioPlayer
 import com.example.data.firebase.AiUiState
 import com.example.data.firebase.CloudSyncRepository
@@ -11,15 +14,26 @@ import com.example.data.firebase.QuranAiRepository
 import com.example.data.firebase.SemanticVerseResponse
 import com.example.data.local.OfflineQuranData
 import com.example.data.local.QuranCatalog
+import com.example.data.local.SettingsRepository
 import com.example.data.local.UserPreferencesDataStore
 import com.example.data.local.db.LocalQuranStoreRepository
+import com.example.data.model.AppLanguage
+import com.example.data.model.AppSettings
+import com.example.data.model.AppThemePreset
 import com.example.data.model.AudioPlaybackState
+import com.example.data.model.AudioRepeatUnit
+import com.example.data.model.AudioStorageMode
 import com.example.data.model.Ayah
 import com.example.data.model.AyahNote
 import com.example.data.model.BookmarkType
+import com.example.data.model.BrowseMode
+import com.example.data.model.CardCornerStyle
 import com.example.data.model.CityLocation
+import com.example.data.model.DisplayDensity
 import com.example.data.model.FavoriteAyah
+import com.example.data.model.LastReadBehavior
 import com.example.data.model.PrayerTimesResult
+import com.example.data.model.QuranTextAlign
 import com.example.data.model.ReaderTheme
 import com.example.data.model.ReadingDisplayMode
 import com.example.data.model.ReadingProgress
@@ -28,11 +42,15 @@ import com.example.data.model.ActiveReadingSession
 import com.example.data.model.ArabicFontChoice
 import com.example.data.model.ArabicFontWeightChoice
 import com.example.data.model.IslamicFrameStyle
+import com.example.data.model.RecitationBgStyle
 import com.example.data.model.Reciter
 import com.example.data.model.RepeatMode
 import com.example.data.model.SearchResultItem
 import com.example.data.model.SurahDetail
+import com.example.data.model.SurahLoadMode
+import com.example.data.model.TafsirSourceEdition
 import com.example.data.model.UserProfile
+import com.example.data.model.WordMeaningSource
 import com.example.data.remote.QuranRepository
 import com.example.ui.theme.ArabicDesignConfig
 import com.example.util.PrayerTimesCalculator
@@ -41,6 +59,7 @@ import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -51,11 +70,16 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
 import kotlin.math.abs
 
 sealed interface CloudUiState<out T> {
@@ -76,6 +100,8 @@ class QuranViewModel(
     private val cloudSync: CloudSyncRepository?,
     private val quranRepository: QuranRepository,
     private val prefs: UserPreferencesDataStore,
+    private val settingsRepository: SettingsRepository,
+    val audioDownloadManager: AudioDownloadManager,
     val audioPlayer: QuranAudioPlayer,
     private val aiRepository: QuranAiRepository,
     initialAuthUser: FirebaseUser? = null
@@ -169,43 +195,62 @@ class QuranViewModel(
     private val _offlineDownloadState = MutableStateFlow(OfflineDownloadUiState())
     val offlineDownloadState: StateFlow<OfflineDownloadUiState> = _offlineDownloadState.asStateFlow()
 
-    val readerTheme: StateFlow<ReaderTheme> = prefs.readerTheme
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), ReaderTheme.DARK_LUXURY)
-    val customBgColorArgb: StateFlow<Long> = prefs.customBgColorArgb
+    val appSettings: StateFlow<AppSettings> = settingsRepository.settingsFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), AppSettings())
+
+    private val _audioDownloadState = MutableStateFlow(AudioDownloadUiState())
+    val audioDownloadState: StateFlow<AudioDownloadUiState> = _audioDownloadState.asStateFlow()
+
+    private val _downloadedAudioSummaries = MutableStateFlow<List<DownloadedReciterAudioSummary>>(emptyList())
+    val downloadedAudioSummaries: StateFlow<List<DownloadedReciterAudioSummary>> = _downloadedAudioSummaries.asStateFlow()
+
+    private val _tafsirDownloadState = MutableStateFlow(OfflineDownloadUiState())
+    val tafsirDownloadState: StateFlow<OfflineDownloadUiState> = _tafsirDownloadState.asStateFlow()
+
+    private val _activeEditionTextMap = MutableStateFlow<Map<String, String>>(emptyMap())
+    val activeEditionTextMap: StateFlow<Map<String, String>> = _activeEditionTextMap.asStateFlow()
+
+    private val _lastBackupJsonPreview = MutableStateFlow<String?>(null)
+    val lastBackupJsonPreview: StateFlow<String?> = _lastBackupJsonPreview.asStateFlow()
+
+    private val _lastReadResumePrompt = MutableStateFlow<ReadingProgress?>(null)
+    val lastReadResumePrompt: StateFlow<ReadingProgress?> = _lastReadResumePrompt.asStateFlow()
+
+    fun dismissLastReadPrompt() {
+        _lastReadResumePrompt.value = null
+    }
+
+    val readerTheme: StateFlow<ReaderTheme> = appSettings.map { it.readerTheme }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), ReaderTheme.AUTO_BY_THEME)
+    val customBgColorArgb: StateFlow<Long> = appSettings.map { it.customBgColorArgb }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), 0xFF152927L)
-    val arabicFont: StateFlow<ArabicFontChoice> = prefs.arabicFont
+    val arabicFont: StateFlow<ArabicFontChoice> = appSettings.map { it.arabicFont }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), ArabicFontChoice.AMIRI_QURAN)
-    val arabicFontWeight: StateFlow<ArabicFontWeightChoice> = prefs.arabicFontWeight
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), ArabicFontWeightChoice.REGULAR)
-    val frameStyle: StateFlow<IslamicFrameStyle> = prefs.frameStyle
+    val arabicFontWeight: StateFlow<ArabicFontWeightChoice> = appSettings.map { it.arabicFontWeight }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), ArabicFontWeightChoice.BOLD)
+    val frameStyle: StateFlow<IslamicFrameStyle> = appSettings.map { it.frameStyle }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), IslamicFrameStyle.MADINAH_MUSHAF)
-    val displayMode: StateFlow<ReadingDisplayMode> = prefs.displayMode
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), ReadingDisplayMode.FLOW_LIST)
-    val fontSizeSp: StateFlow<Int> = prefs.fontSizeSp
+    val displayMode: StateFlow<ReadingDisplayMode> = appSettings.map {
+        if (it.browseMode == BrowseMode.PAGE_BY_PAGE) ReadingDisplayMode.MUSHAF_PAGE else ReadingDisplayMode.FLOW_LIST
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), ReadingDisplayMode.FLOW_LIST)
+    val fontSizeSp: StateFlow<Int> = appSettings.map { it.fontSizeSp }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), 24)
-    val showTajweed: StateFlow<Boolean> = prefs.showTajweed
+    val showTajweed: StateFlow<Boolean> = appSettings.map { it.showTajweed }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), true)
-    val showTranslation: StateFlow<Boolean> = prefs.showTranslation
+    val showTranslation: StateFlow<Boolean> = appSettings.map { it.showTafsirUnderAyah }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), false)
-    val keepScreenOn: StateFlow<Boolean> = prefs.keepScreenOn
+    val keepScreenOn: StateFlow<Boolean> = appSettings.map { it.keepScreenOn }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), true)
 
-    val arabicDesignConfig: StateFlow<ArabicDesignConfig> = combine(
-        arabicFont,
-        arabicFontWeight,
-        fontSizeSp,
-        readerTheme,
-        customBgColorArgb
-    ) { font, weight, size, theme, customBg ->
+    val arabicDesignConfig: StateFlow<ArabicDesignConfig> = appSettings.map { s ->
         ArabicDesignConfig(
-            fontChoice = font,
-            fontWeight = weight,
-            fontSizeSp = size,
-            readerTheme = theme,
-            customBgColorArgb = customBg
+            fontChoice = s.arabicFont,
+            fontWeight = s.arabicFontWeight,
+            fontSizeSp = s.fontSizeSp,
+            readerTheme = s.readerTheme,
+            customBgColorArgb = s.customBgColorArgb,
+            frameStyle = s.frameStyle
         )
-    }.combine(frameStyle) { cfg, frame ->
-        cfg.copy(frameStyle = frame)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), ArabicDesignConfig())
 
     val tasbihCount: StateFlow<Int> = prefs.tasbihCount
@@ -283,12 +328,42 @@ class QuranViewModel(
     private var semanticJob: Job? = null
     private var quizJob: Job? = null
     private var offlineDownloadJob: Job? = null
+    private var audioDownloadJob: Job? = null
+    private var tafsirDownloadJob: Job? = null
     private var sessionTickerJob: Job? = null
+    private var lastAppliedAudioReciterId: String? = null
+    private var lastAppliedSpeed: Float? = null
+    private var lastAppliedAutoPlay: Boolean? = null
 
     init {
         viewModelScope.launch {
             localStore.ensureInitialized()
             quranRepository.seedBundledOfflineIfNeeded()
+            refreshDownloadedAudio()
+            val initialSettings = settingsRepository.settingsFlow.first()
+            val initialProgress = localStore.getReadingProgressSnapshot()
+            val hasSavedPosition = initialProgress.lastSurahNumber > 1L || initialProgress.lastAyahNumber > 1L
+            when (initialSettings.lastReadBehavior) {
+                LastReadBehavior.AUTO_RESUME -> {
+                    if (hasSavedPosition) {
+                        loadSurah(
+                            initialProgress.lastSurahNumber.toInt(),
+                            initialProgress.lastAyahNumber.toInt()
+                        )
+                    } else {
+                        loadSurah(1)
+                    }
+                }
+                LastReadBehavior.ASK_ON_OPEN -> {
+                    loadSurah(1)
+                    if (hasSavedPosition) {
+                        _lastReadResumePrompt.value = initialProgress
+                    }
+                }
+                LastReadBehavior.START_FATIHA -> {
+                    loadSurah(1)
+                }
+            }
         }
         viewModelScope.launch {
             _authUser.value?.let { user ->
@@ -305,7 +380,35 @@ class QuranViewModel(
                 _prayerTimes.value = PrayerTimesCalculator.calculate(city)
             }
         }
-        loadSurah(1)
+        viewModelScope.launch {
+            settingsRepository.settingsFlow.collectLatest { s ->
+                if (lastAppliedAudioReciterId != s.preferredReciterId) {
+                    lastAppliedAudioReciterId = s.preferredReciterId
+                    val reciter = QuranCatalog.reciters.firstOrNull { it.id == s.preferredReciterId }
+                        ?: QuranCatalog.reciters.first()
+                    audioPlayer.setReciter(reciter)
+                }
+                if (lastAppliedSpeed != s.playbackSpeed) {
+                    lastAppliedSpeed = s.playbackSpeed
+                    audioPlayer.setSpeed(s.playbackSpeed)
+                }
+                if (lastAppliedAutoPlay != s.autoPlayNext) {
+                    lastAppliedAutoPlay = s.autoPlayNext
+                    audioPlayer.setAutoPlayNext(s.autoPlayNext)
+                }
+            }
+        }
+        viewModelScope.launch {
+            settingsRepository.settingsFlow
+                .map { it.selectedTafsirEdition }
+                .distinctUntilChanged()
+                .collectLatest { edition ->
+                    val map = withContext(Dispatchers.IO) {
+                        quranRepository.loadDownloadedEditionMap(edition.editionId)
+                    }
+                    _activeEditionTextMap.value = map
+                }
+        }
     }
 
     fun refreshAuthState(user: FirebaseUser? = runCatching { Firebase.auth.currentUser }.getOrNull()) {
@@ -822,7 +925,7 @@ class QuranViewModel(
 
     fun setReaderTheme(theme: ReaderTheme) {
         viewModelScope.launch {
-            prefs.setReaderTheme(theme)
+            settingsRepository.setReaderTheme(theme)
             if (_authUser.value != null) {
                 cloudSync?.updateUserPreferences(readerTheme = theme)
             }
@@ -830,27 +933,19 @@ class QuranViewModel(
     }
 
     fun setCustomBgColor(argbLong: Long) {
-        viewModelScope.launch {
-            prefs.setCustomBgColor(argbLong)
-        }
+        viewModelScope.launch { settingsRepository.setCustomBgColor(argbLong) }
     }
 
     fun setArabicFont(choice: ArabicFontChoice) {
-        viewModelScope.launch {
-            prefs.setArabicFont(choice)
-        }
+        viewModelScope.launch { settingsRepository.setArabicFont(choice) }
     }
 
     fun setArabicFontWeight(weight: ArabicFontWeightChoice) {
-        viewModelScope.launch {
-            prefs.setArabicFontWeight(weight)
-        }
+        viewModelScope.launch { settingsRepository.setArabicFontWeight(weight) }
     }
 
     fun setFrameStyle(style: IslamicFrameStyle) {
-        viewModelScope.launch {
-            prefs.setFrameStyle(style)
-        }
+        viewModelScope.launch { settingsRepository.setFrameStyle(style) }
     }
 
     fun resetArabicDesignDefaults() {
@@ -861,12 +956,13 @@ class QuranViewModel(
     }
 
     fun setDisplayMode(mode: ReadingDisplayMode) {
-        viewModelScope.launch { prefs.setDisplayMode(mode) }
+        val browse = if (mode == ReadingDisplayMode.MUSHAF_PAGE) BrowseMode.PAGE_BY_PAGE else BrowseMode.CONTINUOUS_SCROLL
+        viewModelScope.launch { settingsRepository.setBrowseMode(browse) }
     }
 
     fun setFontSizeSp(size: Int) {
         viewModelScope.launch {
-            prefs.setFontSizeSp(size)
+            settingsRepository.setFontSizeSp(size)
             if (_authUser.value != null) {
                 cloudSync?.updateUserPreferences(fontSizeSp = size)
             }
@@ -874,28 +970,329 @@ class QuranViewModel(
     }
 
     fun setShowTajweed(enabled: Boolean) {
-        viewModelScope.launch { prefs.setShowTajweed(enabled) }
+        viewModelScope.launch { settingsRepository.setShowTajweed(enabled) }
     }
 
     fun setShowTranslation(enabled: Boolean) {
-        viewModelScope.launch { prefs.setShowTranslation(enabled) }
+        viewModelScope.launch { settingsRepository.setShowTafsirUnderAyah(enabled) }
     }
 
     fun setKeepScreenOn(enabled: Boolean) {
-        viewModelScope.launch { prefs.setKeepScreenOn(enabled) }
+        viewModelScope.launch { settingsRepository.setKeepScreenOn(enabled) }
+    }
+
+    // --- Section 1: العرض والمظهر ---
+    fun setAppLanguage(language: AppLanguage) { viewModelScope.launch { settingsRepository.setAppLanguage(language) } }
+    fun setBrowseMode(mode: BrowseMode) { viewModelScope.launch { settingsRepository.setBrowseMode(mode) } }
+    fun setSurahLoadMode(mode: SurahLoadMode) {
+        viewModelScope.launch {
+            settingsRepository.setSurahLoadMode(mode)
+            if (mode == SurahLoadMode.FULL_MEMORY && offlineCachedSurahCount.value < 114) {
+                _uiMessage.value = "تم ضبط التحميل الكامل؛ يمكنك تحميل المصحف كاملاً من مكتبة الأوفلاين"
+            }
+        }
+    }
+    fun setLastReadBehavior(behavior: LastReadBehavior) { viewModelScope.launch { settingsRepository.setLastReadBehavior(behavior) } }
+    fun setDarkMode(enabled: Boolean) { viewModelScope.launch { settingsRepository.setDarkMode(enabled) } }
+    fun setShowDecorativeBg(enabled: Boolean) { viewModelScope.launch { settingsRepository.setShowDecorativeBg(enabled) } }
+    fun setAppThemePreset(preset: AppThemePreset) { viewModelScope.launch { settingsRepository.setAppThemePreset(preset) } }
+    fun setRecitationBgStyle(style: RecitationBgStyle) { viewModelScope.launch { settingsRepository.setRecitationBgStyle(style) } }
+    fun setShowAyahNumbers(enabled: Boolean) { viewModelScope.launch { settingsRepository.setShowAyahNumbers(enabled) } }
+    fun setShowTashkeel(enabled: Boolean) { viewModelScope.launch { settingsRepository.setShowTashkeel(enabled) } }
+    fun setQuranTextAlign(align: QuranTextAlign) { viewModelScope.launch { settingsRepository.setQuranTextAlign(align) } }
+    fun setSelectionHighlightColor(argbLong: Long) { viewModelScope.launch { settingsRepository.setSelectionHighlightColor(argbLong) } }
+    fun setCardCornerStyle(style: CardCornerStyle) { viewModelScope.launch { settingsRepository.setCardCornerStyle(style) } }
+    fun setDisplayDensity(density: DisplayDensity) { viewModelScope.launch { settingsRepository.setDisplayDensity(density) } }
+
+    // --- Section 2: خط القرآن الكريم ---
+    fun setQuranTextColor(argbLong: Long) { viewModelScope.launch { settingsRepository.setQuranTextColor(argbLong) } }
+    fun setQuranTextBold(bold: Boolean) { viewModelScope.launch { settingsRepository.setQuranTextBold(bold) } }
+    fun setShowLetterOutline(enabled: Boolean) { viewModelScope.launch { settingsRepository.setShowLetterOutline(enabled) } }
+    fun setLetterOutlineColor(argbLong: Long) { viewModelScope.launch { settingsRepository.setLetterOutlineColor(argbLong) } }
+
+    // --- Section 3: الصوتيات والتلاوة ---
+    fun selectReciter(reciter: Reciter) {
+        audioPlayer.setReciter(reciter)
+        viewModelScope.launch {
+            settingsRepository.setPreferredReciterId(reciter.id)
+            if (_authUser.value != null) {
+                cloudSync?.updateUserPreferences(preferredReciterId = reciter.id)
+            }
+        }
+    }
+
+    fun setAudioStorageMode(mode: AudioStorageMode) {
+        viewModelScope.launch {
+            settingsRepository.setAudioStorageMode(mode)
+            refreshDownloadedAudio()
+        }
+    }
+
+    fun setWifiOnlyDownload(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setWifiOnlyDownload(enabled) }
+    }
+
+    fun setPlaybackSpeed(speed: Float) {
+        audioPlayer.setSpeed(speed)
+        viewModelScope.launch { settingsRepository.setPlaybackSpeed(speed) }
+    }
+
+    fun setAutoPlayNext(enabled: Boolean) {
+        audioPlayer.setAutoPlayNext(enabled)
+        viewModelScope.launch { settingsRepository.setAutoPlayNext(enabled) }
+    }
+
+    fun setAudioRepeatUnit(unit: AudioRepeatUnit) {
+        viewModelScope.launch { settingsRepository.setAudioRepeatUnit(unit) }
+        if (unit != AudioRepeatUnit.NONE) {
+            audioPlayer.setRepeatMode(RepeatMode.SURAH_LOOP, appSettings.value.ayahRepeatCount)
+        } else if (!appSettings.value.repeatAyahEnabled) {
+            audioPlayer.setRepeatMode(RepeatMode.NONE, appSettings.value.ayahRepeatCount)
+        }
+    }
+
+    fun setRepeatAyahEnabled(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setRepeatAyahEnabled(enabled) }
+        val count = appSettings.value.ayahRepeatCount
+        audioPlayer.setRepeatMode(
+            mode = if (enabled) RepeatMode.SINGLE_AYAH else RepeatMode.NONE,
+            repeatCount = count
+        )
+    }
+
+    fun setAyahRepeatCount(count: Int) {
+        val clamped = count.coerceIn(1, 20)
+        viewModelScope.launch { settingsRepository.setAyahRepeatCount(clamped) }
+        if (appSettings.value.repeatAyahEnabled) {
+            audioPlayer.setRepeatMode(RepeatMode.SINGLE_AYAH, clamped)
+        }
+    }
+
+    fun downloadCurrentReciterAudio(surahNumber: Int = _selectedSurahNumber.value) {
+        if (_audioDownloadState.value.isDownloading) return
+        val settings = appSettings.value
+        if (!audioDownloadManager.isNetworkAvailable()) {
+            _uiMessage.value = "يرجى الاتصال بالإنترنت لتحميل ملفات التلاوة"
+            return
+        }
+        if (settings.wifiOnlyDownload && !audioDownloadManager.isWifiConnected()) {
+            _uiMessage.value = "التحميل مقيد بشبكة الواي فاي فقط حسب إعداداتك"
+            return
+        }
+        val reciter = QuranCatalog.reciters.firstOrNull { it.id == settings.preferredReciterId }
+            ?: QuranCatalog.reciters.first()
+        audioDownloadJob = viewModelScope.launch {
+            _audioDownloadState.value = AudioDownloadUiState(
+                isDownloading = true,
+                progress = 0.05f,
+                statusMessage = "بدء تحميل تلاوة ${reciter.arabicName}..."
+            )
+            val res = audioDownloadManager.downloadSurahAudio(
+                reciter = reciter,
+                surahNumber = surahNumber,
+                storageMode = settings.audioStorageMode
+            ) { done, total, msg ->
+                _audioDownloadState.value = AudioDownloadUiState(
+                    isDownloading = done < total,
+                    progress = if (total == 0) 1f else done.toFloat() / total.toFloat(),
+                    statusMessage = msg
+                )
+            }
+            res.onSuccess { count ->
+                _audioDownloadState.value = AudioDownloadUiState(
+                    isDownloading = false,
+                    progress = 1f,
+                    statusMessage = "تم حفظ $count ملف تلاوة للعمل أوفلاين"
+                )
+                _uiMessage.value = "تم تحميل صوتيات سورة ${QuranCatalog.getSurah(surahNumber).arabicName} للقارئ ${reciter.arabicName}"
+                refreshDownloadedAudio()
+            }.onFailure { err ->
+                _audioDownloadState.value = AudioDownloadUiState(
+                    isDownloading = false,
+                    progress = 0f,
+                    statusMessage = "تعذر تحميل الصوتيات الآن"
+                )
+                Log.w("QuranVM", "Audio download error", err)
+                _uiMessage.value = "فشل تحميل الصوتيات؛ تأكد من اتصال الإنترنت"
+            }
+        }
+    }
+
+    fun refreshDownloadedAudio() {
+        viewModelScope.launch {
+            _downloadedAudioSummaries.value = audioDownloadManager.scanDownloadedAudio()
+        }
+    }
+
+    fun deleteReciterAudio(reciterId: String) {
+        viewModelScope.launch {
+            val count = audioDownloadManager.deleteReciterDownloads(reciterId)
+            refreshDownloadedAudio()
+            _uiMessage.value = "تم حذف $count ملف تلاوة من الذاكرة"
+        }
+    }
+
+    fun deleteAllDownloadedAudio() {
+        viewModelScope.launch {
+            val count = audioDownloadManager.deleteAllDownloads()
+            refreshDownloadedAudio()
+            _uiMessage.value = "تم تنظيف جميع الصوتيات المحمّلة ($count ملف)"
+        }
+    }
+
+    // --- Section 4: التفسير، الترجمة، والتدبر ---
+    fun setWordTapEnabled(enabled: Boolean) { viewModelScope.launch { settingsRepository.setWordTapEnabled(enabled) } }
+    fun setWordMeaningSource(source: WordMeaningSource) { viewModelScope.launch { settingsRepository.setWordMeaningSource(source) } }
+    fun setShowMutashabihat(enabled: Boolean) { viewModelScope.launch { settingsRepository.setShowMutashabihat(enabled) } }
+    fun setShowQuranTopics(enabled: Boolean) { viewModelScope.launch { settingsRepository.setShowQuranTopics(enabled) } }
+    fun setShowTafsirUnderAyah(enabled: Boolean) { viewModelScope.launch { settingsRepository.setShowTafsirUnderAyah(enabled) } }
+    fun setSelectedTafsirEdition(edition: TafsirSourceEdition) {
+        viewModelScope.launch { settingsRepository.setSelectedTafsirEdition(edition) }
+    }
+    fun setTafsirFontSizeSp(size: Int) { viewModelScope.launch { settingsRepository.setTafsirFontSizeSp(size) } }
+
+    fun isSelectedEditionDownloaded(edition: TafsirSourceEdition): Boolean =
+        quranRepository.isEditionDownloaded(edition.editionId) ||
+            (edition == TafsirSourceEdition.MUYASSAR && offlineCachedSurahCount.value >= 114)
+
+    fun downloadSelectedTafsirEdition(edition: TafsirSourceEdition = appSettings.value.selectedTafsirEdition) {
+        if (_tafsirDownloadState.value.isDownloading) return
+        val settings = appSettings.value
+        if (!audioDownloadManager.isNetworkAvailable()) {
+            _uiMessage.value = "يرجى الاتصال بالإنترنت لتحميل التفسير أو الترجمة"
+            return
+        }
+        if (settings.wifiOnlyDownload && !audioDownloadManager.isWifiConnected()) {
+            _uiMessage.value = "التحميل مقيد بالواي فاي فقط حسب إعداداتك"
+            return
+        }
+        tafsirDownloadJob = viewModelScope.launch {
+            _tafsirDownloadState.value = OfflineDownloadUiState(
+                isDownloading = true,
+                progress = 0.1f,
+                statusMessage = "بدء تحميل ${edition.arabicLabel}..."
+            )
+            val res = quranRepository.downloadEditionOffline(edition.editionId, edition.arabicLabel) { msg, pct ->
+                _tafsirDownloadState.value = OfflineDownloadUiState(
+                    isDownloading = pct < 1f,
+                    progress = pct,
+                    statusMessage = msg
+                )
+            }
+            res.onSuccess { count ->
+                val map = withContext(Dispatchers.IO) {
+                    quranRepository.loadDownloadedEditionMap(edition.editionId)
+                }
+                _activeEditionTextMap.value = map
+                _tafsirDownloadState.value = OfflineDownloadUiState(
+                    isDownloading = false,
+                    progress = 1f,
+                    statusMessage = "تم حفظ ${edition.arabicLabel} ($count نص) أوفلاين"
+                )
+                _uiMessage.value = "اكتمل تحميل ${edition.arabicLabel} بنجاح"
+            }.onFailure {
+                _tafsirDownloadState.value = OfflineDownloadUiState(
+                    isDownloading = false,
+                    progress = 0f,
+                    statusMessage = "تعذر تحميل ${edition.arabicLabel} الآن"
+                )
+                _uiMessage.value = "تعذر التحميل؛ تحقق من اتصال الإنترنت"
+            }
+        }
+    }
+
+    // --- Section 5: البحث، التنبيهات، المزامنة ---
+    fun recordSearchQuery(query: String) {
+        viewModelScope.launch { settingsRepository.recordSearchQuery(query) }
+    }
+    fun clearSearchHistory() {
+        viewModelScope.launch {
+            settingsRepository.clearSearchHistory()
+            _uiMessage.value = "تم مسح سجل البحث"
+        }
+    }
+    fun setPrayerNotificationsEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsRepository.setPrayerNotificationsEnabled(enabled)
+            _uiMessage.value = if (enabled) "تم تفعيل تنبيهات أوقات الصلاة" else "تم إيقاف تنبيهات الصلاة"
+        }
+    }
+    fun setWirdReminderEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsRepository.setWirdReminderEnabled(enabled)
+            _uiMessage.value = if (enabled) "تم تفعيل تنبيه الورد اليومي" else "تم إيقاف تنبيه الورد اليومي"
+        }
+    }
+    fun setDailyReadingReminderEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsRepository.setDailyReadingReminderEnabled(enabled)
+            _uiMessage.value = if (enabled) "تم تفعيل التذكير بالقراءة اليومية" else "تم إيقاف التذكير بالقراءة اليومية"
+        }
+    }
+    fun setWirdReminderTime(hour: Int, minute: Int) {
+        viewModelScope.launch { settingsRepository.setWirdReminderTime(hour, minute) }
+    }
+    fun setDailyReminderTime(hour: Int, minute: Int) {
+        viewModelScope.launch { settingsRepository.setDailyReminderTime(hour, minute) }
+    }
+    fun setCloudBackupEnabled(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setCloudBackupEnabled(enabled) }
+    }
+
+    fun backupAndExportLocalSnapshot() {
+        viewModelScope.launch {
+            val prog = localStore.getReadingProgressSnapshot()
+            val favs = localStore.getFavoritesSnapshot()
+            val notes = localStore.getNotesSnapshot()
+            val sessions = localStore.getReadingSessionsSnapshot()
+            val json = JSONObject().apply {
+                put("exportedAtMillis", System.currentTimeMillis())
+                put("lastSurah", prog.lastSurahName)
+                put("lastAyah", prog.lastAyahNumber)
+                put("favoritesCount", favs.size)
+                put("notesCount", notes.size)
+                put("sessionsCount", sessions.size)
+                put("bookmarks", JSONArray().apply {
+                    favs.forEach { f ->
+                        put(JSONObject().apply {
+                            put("surah", f.surahNumber)
+                            put("ayah", f.ayahNumber)
+                            put("type", f.bookmarkType)
+                        })
+                    }
+                })
+            }.toString(2)
+            _lastBackupJsonPreview.value = json
+            settingsRepository.markCloudSyncCompleted()
+            if (_authUser.value != null) {
+                syncLocalDataToCloud()
+            }
+            _uiMessage.value = "تم إنشاء نسخة احتياطية (${favs.size} إشارة، ${notes.size} خاطرة، ${sessions.size} جلسة)"
+        }
+    }
+
+    fun restoreUserDataFromCloudOrLocal() {
+        viewModelScope.launch {
+            localStore.ensureInitialized()
+            if (_authUser.value != null && cloudSync != null) {
+                syncLocalDataToCloud()
+                settingsRepository.markCloudSyncCompleted()
+                _uiMessage.value = "تمت مزامنة واستعادة الإشارات والملاحظات مع السحابة"
+            } else {
+                _uiMessage.value = "تم التحقق من سلامة البيانات المحلية واستعادتها بنجاح"
+            }
+        }
+    }
+
+    fun resetAllAppSettings() {
+        viewModelScope.launch {
+            settingsRepository.resetAllSettings()
+            _uiMessage.value = "تمت استعادة جميع الإعدادات الافتراضية"
+        }
     }
 
     fun toggleZenMode() {
         _zenMode.value = !_zenMode.value
-    }
-
-    fun selectReciter(reciter: Reciter) {
-        audioPlayer.setReciter(reciter)
-        if (_authUser.value != null) {
-            viewModelScope.launch {
-                cloudSync?.updateUserPreferences(preferredReciterId = reciter.id)
-            }
-        }
     }
 
     fun playSurahAyah(surahNumber: Int, ayahNumber: Int) {

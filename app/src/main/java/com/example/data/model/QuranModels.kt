@@ -54,6 +54,7 @@ data class Reciter(
 )
 
 enum class ReaderTheme(val arabicLabel: String) {
+    AUTO_BY_THEME("تلقائية حسب الثيم"),
     ANTIQUE_PARCHMENT("رقّ مصحف عتيق"),
     PURE_WHITE("أبيض ناصع"),
     WARM_SAND_BEIGE("بيج رملي دافئ"),
@@ -64,7 +65,7 @@ enum class ReaderTheme(val arabicLabel: String) {
     fun toCloudThemeName(): String = when (this) {
         ANTIQUE_PARCHMENT, WARM_SAND_BEIGE -> "SEPIA_PARCHMENT"
         PURE_WHITE -> "SOFT_DAYLIGHT"
-        DARK_LUXURY, ISLAMIC_EMERALD_DARK, CUSTOM_COLOR -> "DARK_LUXURY"
+        AUTO_BY_THEME, DARK_LUXURY, ISLAMIC_EMERALD_DARK, CUSTOM_COLOR -> "DARK_LUXURY"
     }
 
     companion object {
@@ -72,7 +73,7 @@ enum class ReaderTheme(val arabicLabel: String) {
             "OLED_BLACK" -> DARK_LUXURY
             "SEPIA_PARCHMENT" -> WARM_SAND_BEIGE
             "SOFT_DAYLIGHT" -> PURE_WHITE
-            else -> entries.firstOrNull { it.name == raw } ?: DARK_LUXURY
+            else -> entries.firstOrNull { it.name == raw } ?: AUTO_BY_THEME
         }
     }
 }
@@ -150,6 +151,7 @@ data class AudioPlaybackState(
     val totalAyahsInSurah: Int = 78,
     val reciter: Reciter = Reciter("ar.alafasy", "مشاري راشد العفاسي", "مرتل"),
     val playbackSpeed: Float = 1.0f,
+    val autoPlayNext: Boolean = true,
     val repeatMode: RepeatMode = RepeatMode.NONE,
     val repeatCountTarget: Int = 3,
     val repeatCountRemaining: Int = 0,

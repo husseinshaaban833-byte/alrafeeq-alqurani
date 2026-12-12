@@ -1,0 +1,231 @@
+package com.example.data.model
+
+import androidx.compose.runtime.Immutable
+
+enum class AppLanguage(val arabicLabel: String, val code: String) {
+    ARABIC("العربية", "ar"),
+    ENGLISH("English (مع واجهة عربية)", "en"),
+    FRENCH("Français (مع واجهة عربية)", "fr");
+
+    companion object {
+        fun fromRaw(raw: String?): AppLanguage =
+            entries.firstOrNull { it.name == raw } ?: ARABIC
+    }
+}
+
+enum class BrowseMode(val arabicLabel: String, val description: String) {
+    PAGE_BY_PAGE("التنقل بين الصفحات", "عرض كل صفحة مصحف متصلة مع أرقام الصفحات"),
+    CONTINUOUS_SCROLL("التمرير المستمر", "عرض الآيات متتابعة مع إمكانية التفسير أسفل كل آية"),
+    SWIPE_UP("السحب لأعلى", "بطاقات مركزة بمساحة قراءة واسعة للسحب السريع");
+
+    companion object {
+        fun fromRaw(raw: String?): BrowseMode =
+            entries.firstOrNull { it.name == raw } ?: CONTINUOUS_SCROLL
+    }
+}
+
+enum class SurahLoadMode(val arabicLabel: String, val description: String) {
+    FULL_MEMORY("تحميل النص القرآني كاملاً في الذاكرة", "حفظ المصحف كاملاً لقراءة فورية بدون إنترنت"),
+    SINGLE_SURAH("السورة فقط", "تحميل السورة المفتوحة لتوفير المساحة"),
+    JUZ("الجزء كاملاً", "تهيئة سور الجزء الحالي تلقائياً"),
+    HIZB_QUARTER("الربع", "تحميل الربع الحزبي النشط فقط");
+
+    companion object {
+        fun fromRaw(raw: String?): SurahLoadMode =
+            entries.firstOrNull { it.name == raw } ?: SINGLE_SURAH
+    }
+}
+
+enum class LastReadBehavior(val arabicLabel: String) {
+    AUTO_RESUME("الانتقال تلقائياً لآخر موضع قراءة"),
+    ASK_ON_OPEN("عرض تأكيد قبل الانتقال لآخر موضع"),
+    START_FATIHA("البدء دائماً من سورة الفاتحة");
+
+    companion object {
+        fun fromRaw(raw: String?): LastReadBehavior =
+            entries.firstOrNull { it.name == raw } ?: AUTO_RESUME
+    }
+}
+
+enum class AppThemePreset(
+    val arabicLabel: String,
+    val subtitle: String,
+    val primaryHex: Long,
+    val secondaryHex: Long,
+    val accentHex: Long
+) {
+    EMERALD_ISLAMIC("زمردي إسلامي", "أخضر زمردي وذهبي مستوحى من المصحف", 0xFF0E6B54L, 0xFF148F84L, 0xFFC9A961L),
+    CALM_TURQUOISE("تركواز هادئ", "تركواز نقي وهادئ للقراءة الطويلة", 0xFF0F766EL, 0xFF2AA198L, 0xFFD4B26EL),
+    LUXURY_GOLD_NIGHT("ذهبي فاخر", "سبائك ذهبية دافئة مع خلفية عميقة", 0xFFC9A961L, 0xFF1F4745L, 0xFFE0C78BL),
+    CLASSIC_PARCHMENT("رقّ تراثي", "ألوان مخطوطات المصحف الكلاسيكية", 0xFF8C6520L, 0xFF2B6E5AL, 0xFFC9A961L);
+
+    companion object {
+        fun fromRaw(raw: String?): AppThemePreset =
+            entries.firstOrNull { it.name == raw } ?: EMERALD_ISLAMIC
+    }
+}
+
+enum class RecitationBgStyle(
+    val arabicLabel: String,
+    val startHex: Long,
+    val midHex: Long,
+    val endHex: Long
+) {
+    EMERALD_DOME("قبّة زمردية", 0xFF174F49L, 0xFF0D2D2AL, 0xFF091416L),
+    ANDALUSIAN_TURQUOISE("تركواز أندلسي", 0xFF136F68L, 0xFF0B3B3AL, 0xFF07161AL),
+    GILDED_NIGHT("ليل مذهّب", 0xFF2B2212L, 0xFF16130BL, 0xFF0C0E10L),
+    LAZULI_DAWN("فجر لازوردي", 0xFF163D6BL, 0xFF0E233FL, 0xFF09111CL),
+    ANTIQUE_PARCHMENT("رقّ عتيق", 0xFF473923L, 0xFF271F13L, 0xFF14110CL);
+
+    companion object {
+        fun fromRaw(raw: String?): RecitationBgStyle =
+            entries.firstOrNull { it.name == raw } ?: EMERALD_DOME
+    }
+}
+
+enum class QuranTextAlign(val arabicLabel: String) {
+    JUSTIFY("ضبط متساوي"),
+    START("محاذاة لليمين"),
+    CENTER("توسيط");
+
+    companion object {
+        fun fromRaw(raw: String?): QuranTextAlign =
+            entries.firstOrNull { it.name == raw } ?: START
+    }
+}
+
+enum class CardCornerStyle(val arabicLabel: String, val cornerDp: Int) {
+    SOFT("ناعمة متوسطة", 16),
+    ROUNDED("مستديرة واسعة", 24),
+    CRISP("حادة أنيقة", 8);
+
+    companion object {
+        fun fromRaw(raw: String?): CardCornerStyle =
+            entries.firstOrNull { it.name == raw } ?: SOFT
+    }
+}
+
+enum class DisplayDensity(val arabicLabel: String, val cardPaddingDp: Int, val lineHeightMultiplier: Float) {
+    COMFORTABLE("مريح (واسع)", 18, 1.95f),
+    BALANCED("متوازن", 14, 1.82f),
+    COMPACT("مضغوط", 10, 1.65f);
+
+    companion object {
+        fun fromRaw(raw: String?): DisplayDensity =
+            entries.firstOrNull { it.name == raw } ?: BALANCED
+    }
+}
+
+enum class AudioStorageMode(val arabicLabel: String, val subtitle: String) {
+    INTERNAL_APP("ذاكرة التطبيق الداخلية (آمن)", "ملفات التلاوة محمية داخل التطبيق"),
+    APP_EXTERNAL_MEDIA("مساحة الوسائط الخارجية للتطبيق", "مجلد الصوتيات المخصص داخل التخزين");
+
+    companion object {
+        fun fromRaw(raw: String?): AudioStorageMode =
+            entries.firstOrNull { it.name == raw } ?: INTERNAL_APP
+    }
+}
+
+enum class AudioRepeatUnit(val arabicLabel: String) {
+    NONE("بدون تكرار وحدة"),
+    SURAH("تكرار السورة كاملة"),
+    JUZ("تكرار الجزء كاملاً"),
+    HIZB_QUARTER("تكرار الربع الحزبي");
+
+    companion object {
+        fun fromRaw(raw: String?): AudioRepeatUnit =
+            entries.firstOrNull { it.name == raw } ?: NONE
+    }
+}
+
+enum class WordMeaningSource(val arabicLabel: String) {
+    ALMUJAM_ALMUFAHRAS("معاني مفردات القرآن الكريم"),
+    JALALAYN_CONCISE("تفسير الجلالين الموجز"),
+    IRAB_MUYASSAR("الإعراب الميسر للمفردات");
+
+    companion object {
+        fun fromRaw(raw: String?): WordMeaningSource =
+            entries.firstOrNull { it.name == raw } ?: ALMUJAM_ALMUFAHRAS
+    }
+}
+
+enum class TafsirSourceEdition(
+    val arabicLabel: String,
+    val editionId: String,
+    val isTranslation: Boolean = false
+) {
+    MUYASSAR("التفسير الميسر - مجمع الملك فهد", "ar.muyassar"),
+    JALALAYN("تفسير الجلالين", "ar.jalalayn"),
+    WASEET("التفسير الوسيط", "ar.waseet"),
+    SAHIH_EN("الترجمة الإنجليزية (Sahih International)", "en.sahih", isTranslation = true),
+    HAMIDULLAH_FR("الترجمة الفرنسية (Hamidullah)", "fr.hamidullah", isTranslation = true);
+
+    companion object {
+        fun fromRaw(raw: String?): TafsirSourceEdition =
+            entries.firstOrNull { it.name == raw } ?: MUYASSAR
+    }
+}
+
+@Immutable
+data class AppSettings(
+    // 1. العرض والمظهر
+    val keepScreenOn: Boolean = true,
+    val appLanguage: AppLanguage = AppLanguage.ARABIC,
+    val browseMode: BrowseMode = BrowseMode.CONTINUOUS_SCROLL,
+    val surahLoadMode: SurahLoadMode = SurahLoadMode.SINGLE_SURAH,
+    val lastReadBehavior: LastReadBehavior = LastReadBehavior.AUTO_RESUME,
+    val isDarkMode: Boolean = true,
+    val showDecorativeBg: Boolean = true,
+    val appThemePreset: AppThemePreset = AppThemePreset.EMERALD_ISLAMIC,
+    val readerTheme: ReaderTheme = ReaderTheme.AUTO_BY_THEME,
+    val customBgColorArgb: Long = 0xFF152927L,
+    val recitationBgStyle: RecitationBgStyle = RecitationBgStyle.EMERALD_DOME,
+    val showAyahNumbers: Boolean = true,
+    val showTashkeel: Boolean = true,
+    val quranTextAlign: QuranTextAlign = QuranTextAlign.START,
+    val selectionHighlightColorArgb: Long = 0xFFC9A961L,
+    val cardCornerStyle: CardCornerStyle = CardCornerStyle.SOFT,
+    val displayDensity: DisplayDensity = DisplayDensity.BALANCED,
+    val frameStyle: IslamicFrameStyle = IslamicFrameStyle.MADINAH_MUSHAF,
+
+    // 2. خط القرآن الكريم
+    val fontSizeSp: Int = 24,
+    val arabicFont: ArabicFontChoice = ArabicFontChoice.AMIRI_QURAN,
+    val arabicFontWeight: ArabicFontWeightChoice = ArabicFontWeightChoice.BOLD,
+    val quranTextColorArgb: Long = 0L, // 0L = تلقائي حسب الثيم
+    val isQuranTextBold: Boolean = true,
+    val showLetterOutline: Boolean = false,
+    val letterOutlineColorArgb: Long = 0xFFD32F2FL, // افتراضي أحمر
+
+    // 3. الصوتيات والتلاوة
+    val preferredReciterId: String = "ar.alafasy",
+    val audioStorageMode: AudioStorageMode = AudioStorageMode.INTERNAL_APP,
+    val wifiOnlyDownload: Boolean = false,
+    val playbackSpeed: Float = 1.0f,
+    val autoPlayNext: Boolean = true,
+    val audioRepeatUnit: AudioRepeatUnit = AudioRepeatUnit.NONE,
+    val repeatAyahEnabled: Boolean = false,
+    val ayahRepeatCount: Int = 3,
+
+    // 4. التفسير، الترجمة، والتدبر
+    val wordTapEnabled: Boolean = true,
+    val wordMeaningSource: WordMeaningSource = WordMeaningSource.ALMUJAM_ALMUFAHRAS,
+    val showMutashabihat: Boolean = true,
+    val showQuranTopics: Boolean = true,
+    val showTajweed: Boolean = true,
+    val showTafsirUnderAyah: Boolean = false,
+    val selectedTafsirEdition: TafsirSourceEdition = TafsirSourceEdition.MUYASSAR,
+    val tafsirFontSizeSp: Int = 15,
+
+    // 5. البحث، التنبيهات، المزامنة، والمعلومات
+    val searchHistory: List<String> = emptyList(),
+    val prayerNotificationsEnabled: Boolean = false,
+    val wirdReminderEnabled: Boolean = false,
+    val dailyReadingReminderEnabled: Boolean = false,
+    val wirdReminderHour: Int = 6,
+    val wirdReminderMinute: Int = 30,
+    val dailyReminderHour: Int = 21,
+    val dailyReminderMinute: Int = 0,
+    val cloudBackupEnabled: Boolean = false,
+    val lastCloudSyncMillis: Long = 0L
+)
