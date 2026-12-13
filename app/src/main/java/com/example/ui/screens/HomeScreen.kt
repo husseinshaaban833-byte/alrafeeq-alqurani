@@ -145,14 +145,20 @@ fun HomeScreen(
     val lastSurahInfo = QuranCatalog.getSurah(lastSurahNum)
     val lastSurahName = activePluginPos?.surahName ?: (progress?.lastSurahName?.ifBlank { lastSurahInfo.arabicName } ?: lastSurahInfo.arabicName)
     val lastAyahNum = activePluginPos?.ayahNumber ?: (progress?.lastAyahNumber ?: 1L).toInt().coerceAtLeast(1)
-    val lastPageNum = activePluginPos?.pageNumber ?: (progress?.lastPageNumber ?: 1L).toInt().coerceIn(1, 604)
     val totalMushafPages = activePlugin?.pageMap?.totalPages ?: 604
+    val lastPageNum = (activePluginPos?.pageNumber ?: (progress?.lastPageNumber ?: 1L).toInt()).coerceIn(1, totalMushafPages)
     val khatmahPercent = if (activePluginPos != null) {
         ((activePluginPos.pageNumber / totalMushafPages.toDouble()) * 100.0).toInt().coerceIn(0, 100)
     } else {
         (progress?.khatmahProgressPercent ?: 1L).toInt().coerceIn(0, 100)
     }
-    val surahProgressPercent = progress?.effectiveSurahProgressPercent(lastSurahInfo.ayahCount) ?: 14
+    val surahProgressPercent = if (activePluginPos != null) {
+        ((lastAyahNum.toFloat() / lastSurahInfo.ayahCount.coerceAtLeast(1).toFloat()) * 100f)
+            .toInt()
+            .coerceIn(1, 100)
+    } else {
+        progress?.effectiveSurahProgressPercent(lastSurahInfo.ayahCount) ?: 14
+    }
     val lastReadTimeMillis = activePluginPos?.updatedAtMillis ?: (progress?.effectiveLastReadTimeMillis() ?: 0L)
     val relativeLastRead = ArabicTextUtils.formatRelativeTimeArabic(lastReadTimeMillis)
     val streakDays = (progress?.streakCount ?: 1L).toInt()
