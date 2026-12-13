@@ -188,6 +188,24 @@ class ExampleRobolectricTest {
       assertEquals(11, sessions.first().endJuzNumber)
       assertEquals("00:02:11", com.example.util.PrayerTimesCalculator.formatDurationHms(sessions.first().durationSeconds))
       assertTrue(com.example.util.PrayerTimesCalculator.formatHijriDateWithDay(endMillis).isNotBlank())
+
+      // Upserting the same session id updates end boundary in-place without duplicating
+      val insertedId = sessions.first().id
+      assertTrue(insertedId > 0L)
+      repo.saveReadingSession(
+        sessions.first().copy(
+          id = insertedId,
+          endedAtMillis = endMillis + 30_000L,
+          durationSeconds = 161L,
+          endAyahNumber = 99,
+          endPageNumber = 203
+        )
+      )
+      val afterUpsert = repo.getReadingSessionsSnapshot()
+      assertEquals(1, afterUpsert.size)
+      assertEquals(99, afterUpsert.first().endAyahNumber)
+      assertEquals(203, afterUpsert.first().endPageNumber)
+      assertEquals(161L, afterUpsert.first().durationSeconds)
     } finally {
       db.close()
     }
