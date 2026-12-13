@@ -67,7 +67,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -80,6 +82,7 @@ import com.example.data.model.Ayah
 import com.example.data.model.RecitationBgStyle
 import com.example.ui.theme.AntiqueGold
 import com.example.ui.theme.CalligraphyFontFamily
+import com.example.ui.theme.quranTextStyle
 import com.example.util.ArabicTextUtils
 import com.example.util.ShareCardHelper
 
@@ -95,27 +98,42 @@ fun OutlinedQuranText(
     outlineColor: Color = Color(0xFFD32F2F),
     modifier: Modifier = Modifier
 ) {
+    val baseStyle = quranTextStyle(
+        fontFamily = fontFamily,
+        fontWeight = fontWeight,
+        fontSize = fontSize,
+        lineHeight = lineHeight,
+        textAlign = textAlign
+    )
     if (!showOutline) {
         Text(
             text = annotatedText,
-            fontFamily = fontFamily,
-            fontWeight = fontWeight,
-            fontSize = fontSize,
-            lineHeight = lineHeight,
-            textAlign = textAlign,
+            style = baseStyle,
             modifier = modifier
         )
     } else {
-        Box(modifier = modifier) {
+        // Mirror every non-color span attribute (fontWeight, fontFamily, fontFeatureSettings, etc.)
+        // into the outline layer so stroke and fill share identical horizontal glyph metrics.
+        val outlineAnnotated = androidx.compose.runtime.remember(annotatedText, outlineColor) {
+            buildAnnotatedString {
+                append(annotatedText.text)
+                annotatedText.spanStyles.forEach { range ->
+                    addStyle(
+                        style = range.item.copy(
+                            color = outlineColor,
+                            background = Color.Unspecified
+                        ),
+                        start = range.start,
+                        end = range.end
+                    )
+                }
+            }
+        }
+        Box(modifier = modifier.padding(horizontal = 2.dp, vertical = 2.dp)) {
             Text(
-                text = annotatedText.text,
-                color = outlineColor,
-                style = TextStyle(
-                    fontFamily = fontFamily,
-                    fontWeight = fontWeight,
-                    fontSize = fontSize,
-                    lineHeight = lineHeight,
-                    textAlign = textAlign,
+                text = outlineAnnotated,
+                style = baseStyle.copy(
+                    color = outlineColor,
                     drawStyle = Stroke(
                         width = 3.2f,
                         join = StrokeJoin.Round
@@ -125,11 +143,7 @@ fun OutlinedQuranText(
             )
             Text(
                 text = annotatedText,
-                fontFamily = fontFamily,
-                fontWeight = fontWeight,
-                fontSize = fontSize,
-                lineHeight = lineHeight,
-                textAlign = textAlign,
+                style = baseStyle,
                 modifier = Modifier.fillMaxWidth()
             )
         }
@@ -754,10 +768,13 @@ fun QuranImageCardGeneratorDialog(
                         )
                         Text(
                             text = "﴿${activeAyah.textUthmani}﴾",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = Color(0xFFF5F0E6),
-                            textAlign = TextAlign.Center,
-                            lineHeight = 30.sp
+                            style = quranTextStyle(
+                                fontFamily = com.example.ui.theme.QuranFontFamily,
+                                fontSize = 18.sp,
+                                lineHeight = 35.sp,
+                                textAlign = TextAlign.Center,
+                                color = Color(0xFFF5F0E6)
+                            )
                         )
                         Text(
                             text = "سورة ${activeAyah.surahName} • الآية ${ArabicTextUtils.toArabicDigits(activeAyah.numberInSurah)}",

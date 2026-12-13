@@ -106,9 +106,9 @@ enum class CardCornerStyle(val arabicLabel: String, val cornerDp: Int) {
 }
 
 enum class DisplayDensity(val arabicLabel: String, val cardPaddingDp: Int, val lineHeightMultiplier: Float) {
-    COMFORTABLE("مريح (واسع)", 18, 1.95f),
-    BALANCED("متوازن", 14, 1.82f),
-    COMPACT("مضغوط", 10, 1.65f);
+    COMFORTABLE("مريح (واسع)", 18, 2.12f),
+    BALANCED("متوازن", 14, 1.96f),
+    COMPACT("مضغوط", 10, 1.84f);
 
     companion object {
         fun fromRaw(raw: String?): DisplayDensity =

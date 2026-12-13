@@ -403,12 +403,22 @@ fun SurahHeaderCartouche(
                 color = accentColor,
                 textAlign = TextAlign.Center
             )
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
                 Text(
                     text = "سُورَةُ $surahName",
-                    fontFamily = headerFontFamily,
-                    fontSize = 24.sp,
-                    color = textColor
+                    style = com.example.ui.theme.quranTextStyle(
+                        fontFamily = headerFontFamily,
+                        fontSize = 24.sp,
+                        lineHeight = 42.sp,
+                        textAlign = TextAlign.Center,
+                        color = textColor
+                    ),
+                    modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(

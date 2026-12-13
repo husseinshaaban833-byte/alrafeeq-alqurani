@@ -749,13 +749,12 @@ fun MushafScreen(
                             } else {
                                 ArabicTextUtils.stripTashkeel(ayah.textUthmani)
                             }
-                            val rendered = if (showTajweed) {
-                                ArabicTextUtils.buildTajweedAnnotatedText(displayAyahText, baseColor = palette.textPrimary)
-                            } else {
-                                buildAnnotatedString {
-                                    withStyle(SpanStyle(color = palette.textPrimary)) { append(displayAyahText) }
-                                }
-                            }
+                            val rendered = ArabicTextUtils.buildTajweedAnnotatedText(
+                                text = displayAyahText,
+                                baseColor = palette.textPrimary,
+                                fontChoice = settings.arabicFont,
+                                enableTajweed = showTajweed
+                            )
                             val editionText = activeEditionMap["${ayah.surahNumber}_${ayah.numberInSurah}"]
                             val underText = when {
                                 !editionText.isNullOrBlank() -> editionText
@@ -975,11 +974,14 @@ fun MushafScreen(
                                         } else {
                                             "بسم الله الرحمن الرحيم"
                                         },
-                                        fontFamily = activeFontFamily,
-                                        fontWeight = activeFontWeight,
-                                        fontSize = (fontSizeSp + 2).sp,
-                                        color = palette.accent,
-                                        textAlign = TextAlign.Center,
+                                        style = com.example.ui.theme.quranTextStyle(
+                                            fontFamily = activeFontFamily,
+                                            fontWeight = activeFontWeight,
+                                            fontSize = (fontSizeSp + 2).sp,
+                                            lineHeight = ((fontSizeSp + 2) * 1.96f).sp,
+                                            textAlign = TextAlign.Center,
+                                            color = palette.accent
+                                        ),
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .padding(vertical = 6.dp)
@@ -1013,22 +1015,12 @@ fun MushafScreen(
                                                     } else {
                                                         ArabicTextUtils.stripTashkeel(ayah.textUthmani)
                                                     }
-                                                    val textSpan = if (showTajweed) {
-                                                        ArabicTextUtils.buildTajweedAnnotatedText(
-                                                            ayahStr,
-                                                            baseColor = if (isPlayingThis) palette.accent else palette.textPrimary
-                                                        )
-                                                    } else {
-                                                        buildAnnotatedString {
-                                                            withStyle(
-                                                                SpanStyle(
-                                                                    color = if (isPlayingThis) palette.accent else palette.textPrimary
-                                                                )
-                                                            ) {
-                                                                append(ayahStr)
-                                                            }
-                                                        }
-                                                    }
+                                                    val textSpan = ArabicTextUtils.buildTajweedAnnotatedText(
+                                                        text = ayahStr,
+                                                        baseColor = if (isPlayingThis) palette.accent else palette.textPrimary,
+                                                        fontChoice = settings.arabicFont,
+                                                        enableTajweed = showTajweed
+                                                    )
                                                     append(textSpan)
                                                     if (settings.showAyahNumbers) {
                                                         withStyle(SpanStyle(color = palette.accent, fontWeight = FontWeight.Bold)) {
@@ -1292,18 +1284,12 @@ fun MushafScreen(
                                         } else {
                                             ArabicTextUtils.stripTashkeel(ayah.textUthmani)
                                         }
-                                        val rendered = if (showTajweed) {
-                                            ArabicTextUtils.buildTajweedAnnotatedText(
-                                                ayahStr,
-                                                baseColor = palette.textPrimary
-                                            )
-                                        } else {
-                                            buildAnnotatedString {
-                                                withStyle(SpanStyle(color = palette.textPrimary)) {
-                                                    append(ayahStr)
-                                                }
-                                            }
-                                        }
+                                        val rendered = ArabicTextUtils.buildTajweedAnnotatedText(
+                                            text = ayahStr,
+                                            baseColor = palette.textPrimary,
+                                            fontChoice = settings.arabicFont,
+                                            enableTajweed = showTajweed
+                                        )
                                         OutlinedQuranText(
                                             annotatedText = rendered,
                                             fontFamily = activeFontFamily,
@@ -1714,13 +1700,21 @@ private fun AyahDetailBottomSheet(
                 color = MaterialTheme.colorScheme.primary
             )
 
+            val sheetAyahRaw = "﴿${if (settings.showTashkeel) ayah.textUthmani else ArabicTextUtils.stripTashkeel(ayah.textUthmani)}﴾"
             Text(
-                text = "﴿${if (settings.showTashkeel) ayah.textUthmani else ArabicTextUtils.stripTashkeel(ayah.textUthmani)}﴾",
-                fontFamily = settings.arabicFont.toFontFamily(),
-                fontWeight = if (settings.isQuranTextBold) settings.arabicFontWeight.toComposeWeight() else FontWeight.Normal,
-                fontSize = 20.sp,
-                lineHeight = 34.sp,
-                color = MaterialTheme.colorScheme.onSurface
+                text = ArabicTextUtils.buildTajweedAnnotatedText(
+                    text = sheetAyahRaw,
+                    baseColor = MaterialTheme.colorScheme.onSurface,
+                    fontChoice = settings.arabicFont,
+                    enableTajweed = settings.showTajweed
+                ),
+                style = com.example.ui.theme.quranTextStyle(
+                    fontFamily = settings.arabicFont.toFontFamily(),
+                    fontWeight = if (settings.isQuranTextBold) settings.arabicFontWeight.toComposeWeight() else FontWeight.Normal,
+                    fontSize = 20.sp,
+                    lineHeight = 39.sp,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
             )
 
             // Quick Actions
@@ -1876,6 +1870,7 @@ private fun AyahDetailBottomSheet(
                             text = "معاني الكلمات: ${ayah.wordMeaning}",
                             fontFamily = TafsirFontFamily,
                             fontSize = settings.tafsirFontSizeSp.sp,
+                            lineHeight = (settings.tafsirFontSizeSp * 1.75f).sp,
                             color = MaterialTheme.colorScheme.primary
                         )
                     }

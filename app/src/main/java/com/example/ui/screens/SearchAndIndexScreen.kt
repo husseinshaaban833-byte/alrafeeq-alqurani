@@ -367,13 +367,24 @@ fun SearchAndIndexScreen(
                                         style = MaterialTheme.typography.labelLarge,
                                         color = MaterialTheme.colorScheme.primary
                                     )
+                                    val shownResultAyah = if (settings.showTashkeel) res.ayahText else ArabicTextUtils.stripTashkeel(res.ayahText)
                                     Text(
-                                        text = if (settings.showTashkeel) res.ayahText else ArabicTextUtils.stripTashkeel(res.ayahText),
-                                        fontFamily = activeQuranFont,
-                                        fontWeight = activeQuranWeight,
-                                        fontSize = 18.sp,
-                                        lineHeight = 30.sp,
-                                        color = MaterialTheme.colorScheme.onSurface
+                                        text = ArabicTextUtils.buildTajweedAnnotatedText(
+                                            text = shownResultAyah,
+                                            baseColor = MaterialTheme.colorScheme.onSurface,
+                                            fontChoice = settings.arabicFont,
+                                            searchQuery = searchQuery,
+                                            searchHighlightBg = AntiqueGold.copy(alpha = 0.28f),
+                                            searchHighlightFg = MaterialTheme.colorScheme.primary,
+                                            enableTajweed = settings.showTajweed
+                                        ),
+                                        style = com.example.ui.theme.quranTextStyle(
+                                            fontFamily = activeQuranFont,
+                                            fontWeight = activeQuranWeight,
+                                            fontSize = 18.sp,
+                                            lineHeight = 35.sp,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
                                     )
                                     if (res.tafsirSnippet.isNotBlank()) {
                                         Text(
@@ -408,7 +419,7 @@ fun SearchAndIndexScreen(
                                     OutlinedTextField(
                                         value = pageInput,
                                         onValueChange = { if (it.length <= 3 && it.all(Char::isDigit)) pageInput = it },
-                                        label = { Text("انتقال برقم الصفحة (1..$totalMushafPages)") },
+                                        label = { Text("انتقال برقم الصفحة (${ArabicTextUtils.toArabicDigits(1)}..${ArabicTextUtils.toArabicDigits(totalMushafPages)})") },
                                         singleLine = true,
                                         modifier = Modifier.weight(1f)
                                     )
@@ -659,12 +670,19 @@ fun SearchAndIndexScreen(
                                                     color = MaterialTheme.colorScheme.primary
                                                 )
                                                 Text(
-                                                    text = "﴿${v.ayahText}﴾",
-                                                    fontFamily = activeQuranFont,
-                                                    fontWeight = activeQuranWeight,
-                                                    fontSize = 19.sp,
-                                                    lineHeight = 32.sp,
-                                                    color = MaterialTheme.colorScheme.onSurface
+                                                    text = ArabicTextUtils.buildTajweedAnnotatedText(
+                                                        text = "﴿${v.ayahText}﴾",
+                                                        baseColor = MaterialTheme.colorScheme.onSurface,
+                                                        fontChoice = settings.arabicFont,
+                                                        enableTajweed = false
+                                                    ),
+                                                    style = com.example.ui.theme.quranTextStyle(
+                                                        fontFamily = activeQuranFont,
+                                                        fontWeight = activeQuranWeight,
+                                                        fontSize = 19.sp,
+                                                        lineHeight = 37.sp,
+                                                        color = MaterialTheme.colorScheme.onSurface
+                                                    )
                                                 )
                                                 Text(
                                                     text = v.reflection,

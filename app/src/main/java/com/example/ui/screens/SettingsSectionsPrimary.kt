@@ -93,11 +93,14 @@ fun SettingsLivePreviewCard(
     val rawVerse = "الْحَمْدُ لِلَّهِ رَبِّ الْعَالَمِينَ"
     val shownVerse = if (settings.showTashkeel) rawVerse else ArabicTextUtils.stripTashkeel(rawVerse)
     val annotated = buildAnnotatedString {
-        if (settings.showTajweed) {
-            append(ArabicTextUtils.buildTajweedAnnotatedText(shownVerse, baseColor = palette.textPrimary))
-        } else {
-            withStyle(SpanStyle(color = palette.textPrimary)) { append(shownVerse) }
-        }
+        append(
+            ArabicTextUtils.buildTajweedAnnotatedText(
+                text = shownVerse,
+                baseColor = palette.textPrimary,
+                fontChoice = settings.arabicFont,
+                enableTajweed = settings.showTajweed
+            )
+        )
         if (settings.showAyahNumbers) {
             withStyle(SpanStyle(color = palette.accent, fontWeight = FontWeight.Bold)) {
                 append(" ﴿٢﴾")

@@ -1,0 +1,264 @@
+package com.example
+
+import android.content.Context
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.test.core.app.ApplicationProvider
+import com.example.data.model.AppSettings
+import com.example.data.model.ArabicFontChoice
+import com.example.data.model.Ayah
+import com.example.data.model.DisplayDensity
+import com.example.ui.components.OutlinedQuranText
+import com.example.ui.components.SurahHeaderCartouche
+import com.example.ui.theme.QuranCompanionTheme
+import com.example.ui.theme.toComposeWeight
+import com.example.ui.theme.toFontFamily
+import com.example.util.ArabicTextUtils
+import com.example.util.ShareCardHelper
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36], qualifiers = "w411dp-h891dp-xxhdpi")
+class QuranUiRenderingRobolectricTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private fun extractTextLayouts(node: SemanticsNode): List<TextLayoutResult> {
+        val out = mutableListOf<TextLayoutResult>()
+        val action = node.config[SemanticsActions.GetTextLayoutResult]
+        action.action?.invoke(out)
+        return out
+    }
+
+    private fun assertAllTextNodesNoOverflow(tagOrTextMatcher: SemanticsMatcher, label: String) {
+        val nodes = composeRule.onAllNodes(tagOrTextMatcher, useUnmergedTree = true).fetchSemanticsNodes()
+        assertTrue("Expected at least one Text node for $label", nodes.isNotEmpty())
+        nodes.forEachIndexed { idx, node ->
+            if (SemanticsActions.GetTextLayoutResult in node.config) {
+                val layouts = extractTextLayouts(node)
+                assertTrue("Expected non-empty TextLayoutResult for $label[$idx]", layouts.isNotEmpty())
+                layouts.forEach { layout ->
+                    assertFalse(
+                        "$label[$idx] height overflowed (size=${layout.size}, lines=${layout.lineCount})",
+                        layout.didOverflowHeight
+                    )
+                    assertFalse(
+                        "$label[$idx] width overflowed (size=${layout.size}, lines=${layout.lineCount})",
+                        layout.didOverflowWidth
+                    )
+                    assertTrue("$label[$idx] should have at least 1 line", layout.lineCount >= 1)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `OutlinedQuranText renders RTL without overflow across 16sp 24sp 38sp and all fonts`() {
+        val sampleVerse =
+            "إِنَّا أَعْطَيْنَاكَ الْكَوْثَرَ ۖ فَصَلِّ لِرَبِّكَ وَانْحَرْ ۩ وَالضُّحَىٰ وَاللَّيْلِ إِذَا سَجَىٰ ﴿١﴾"
+        val testConfigs = listOf(
+            Triple(16, DisplayDensity.COMPACT, ArabicFontChoice.AMIRI_QURAN),
+            Triple(20, DisplayDensity.BALANCED, ArabicFontChoice.AMIRI),
+            Triple(24, DisplayDensity.BALANCED, ArabicFontChoice.SCHEHERAZADE_NEW),
+            Triple(28, DisplayDensity.COMFORTABLE, ArabicFontChoice.NOTO_NASKH),
+            Triple(38, DisplayDensity.COMFORTABLE, ArabicFontChoice.CAIRO)
+        )
+
+        var activeCaseIndex by mutableIntStateOf(0)
+        composeRule.setContent {
+            val (fontSp, density, font) = testConfigs[activeCaseIndex]
+            val settings = AppSettings(
+                fontSizeSp = fontSp,
+                displayDensity = density,
+                arabicFont = font,
+                showLetterOutline = true,
+                showTajweed = true
+            )
+            QuranCompanionTheme(appSettings = settings) {
+                val annotated = ArabicTextUtils.buildTajweedAnnotatedText(
+                    text = sampleVerse,
+                    baseColor = Color(0xFFF5F0E6),
+                    fontChoice = font,
+                    searchQuery = "الكوثر",
+                    enableTajweed = true
+                )
+                OutlinedQuranText(
+                    annotatedText = annotated,
+                    fontFamily = font.toFontFamily(),
+                    fontWeight = settings.arabicFontWeight.toComposeWeight(),
+                    fontSize = fontSp.sp,
+                    lineHeight = (fontSp * density.lineHeightMultiplier).sp,
+                    textAlign = TextAlign.Start,
+                    showOutline = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp)
+                        .testTag("quran_text_case_$activeCaseIndex")
+                )
+            }
+        }
+
+        testConfigs.forEachIndexed { idx, (fontSp, density, font) ->
+            activeCaseIndex = idx
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("quran_text_case_$idx").assertIsDisplayed()
+            assertAllTextNodesNoOverflow(
+                hasText(sampleVerse, substring = false),
+                "case_${idx}_${font.name}_${fontSp}sp_${density.name}"
+            )
+        }
+    }
+
+    @Test
+    @Config(sdk = [36], qualifiers = "w320dp-h640dp-mdpi")
+    fun `Long Uthmanic verse renders cleanly on compact 320dp width with 1_4x system fontScale`() {
+        val longVerse =
+            "فَتَعَالَى اللَّهُ الْمَلِكُ الْحَقُّ ۖ لَا إِلَٰهَ إِلَّا هُوَ رَبُّ الْعَرْشِ الْكَرِيمِ ۩ وَأَنَّهُۥ كَانَ يَقُولُ سَفِيهُنَا عَلَى اللَّهِ شَطَطٗا ﴿٤﴾"
+        val settings = AppSettings(
+            fontSizeSp = 30,
+            displayDensity = DisplayDensity.COMFORTABLE,
+            arabicFont = ArabicFontChoice.AMIRI_QURAN,
+            showTajweed = true
+        )
+        composeRule.setContent {
+            val currentDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = currentDensity.density, fontScale = 1.4f)
+            ) {
+                QuranCompanionTheme(appSettings = settings) {
+                    val annotated = ArabicTextUtils.buildTajweedAnnotatedText(
+                        text = longVerse,
+                        baseColor = Color(0xFFF5F0E6),
+                        fontChoice = settings.arabicFont,
+                        searchQuery = "الملك",
+                        enableTajweed = true
+                    )
+                    OutlinedQuranText(
+                        annotatedText = annotated,
+                        fontFamily = settings.arabicFont.toFontFamily(),
+                        fontWeight = settings.arabicFontWeight.toComposeWeight(),
+                        fontSize = settings.fontSizeSp.sp,
+                        lineHeight = (settings.fontSizeSp * settings.displayDensity.lineHeightMultiplier).sp,
+                        textAlign = TextAlign.Start,
+                        showOutline = false,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp)
+                            .testTag("compact_large_scale_verse")
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("compact_large_scale_verse").assertIsDisplayed()
+        assertAllTextNodesNoOverflow(
+            SemanticsMatcher.expectValue(
+                androidx.compose.ui.semantics.SemanticsProperties.TestTag,
+                "compact_large_scale_verse"
+            ),
+            "compact_320dp_1.4x"
+        )
+    }
+
+    @Test
+    fun `QuranCompanionTheme forces RTL layout direction and displays SurahHeaderCartouche with full tashkeel`() {
+        var resolvedLayoutDirection: LayoutDirection? = null
+        composeRule.setContent {
+            QuranCompanionTheme(appSettings = AppSettings()) {
+                resolvedLayoutDirection = LocalLayoutDirection.current
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    SurahHeaderCartouche(
+                        surahName = "الْفَاتِحَةِ",
+                        revelationType = "مكية",
+                        ayahCount = 7,
+                        juzNumber = 1
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        assertEquals(LayoutDirection.Rtl, resolvedLayoutDirection)
+        composeRule.onNodeWithText("سُورَةُ الْفَاتِحَةِ").assertIsDisplayed()
+        val node = composeRule.onNodeWithText("سُورَةُ الْفَاتِحَةِ").fetchSemanticsNode()
+        val layouts = extractTextLayouts(node)
+        assertTrue(layouts.isNotEmpty())
+        val layout = layouts.first()
+        assertFalse(
+            "Surah title must not overflow (didOverflowHeight=${layout.didOverflowHeight}, didOverflowWidth=${layout.didOverflowWidth}, size=${layout.size}, lines=${layout.lineCount})",
+            layout.didOverflowHeight || layout.didOverflowWidth
+        )
+        assertTrue(layout.lineCount >= 1)
+    }
+
+    @Test
+    @Config(sdk = [36], qualifiers = "w411dp-h891dp-xxhdpi")
+    fun `Ayat al-Kursi and short verse render cleanly on Canvas ShareCard without vertical overflow`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val shortAyah = Ayah(
+            globalNumber = 6222,
+            surahNumber = 112,
+            surahName = "الإخلاص",
+            numberInSurah = 1,
+            page = 604,
+            juz = 30,
+            textUthmani = "قُلْ هُوَ اللَّهُ أَحَدٌ",
+            tafsirMuyassar = "",
+            translationEn = ""
+        )
+        val ayatAlKursi = Ayah(
+            globalNumber = 262,
+            surahNumber = 2,
+            surahName = "البقرة",
+            numberInSurah = 255,
+            page = 42,
+            juz = 3,
+            textUthmani = "اللَّهُ لَا إِلَٰهَ إِلَّا هُوَ الْحَيُّ الْقَيُّومُ ۚ لَا تَأْخُذُهُ سِنَةٌ وَلَا نَوْمٌ ۚ لَّهُ مَا فِي السَّمَاوَاتِ وَمَا فِي الْأَرْضِ ۗ مَن ذَا الَّذِي يَشْفَعُ عِندَهُ إِلَّا بِإِذْنِهِ ۚ يَعْلَمُ مَا بَيْنَ أَيْدِيهِمْ وَمَا خَلْفَهُمْ ۖ وَلَا يُحِيطُونَ بِشَيْءٍ مِّنْ عِلْمِهِ إِلَّا بِمَا شَاءَ ۚ وَسِعَ كُرْسِيُّهُ السَّمَاوَاتِ وَالْأَرْضَ ۖ وَلَا يَئُودُهُ حِفْظُهُمَا ۚ وَهُوَ الْعَلِيُّ الْعَظِيمُ",
+            tafsirMuyassar = "",
+            translationEn = ""
+        )
+
+        val shortBmp = ShareCardHelper.renderAyahCardBitmap(context, shortAyah)
+        val longBmp = ShareCardHelper.renderAyahCardBitmap(context, ayatAlKursi)
+        try {
+            assertEquals(1080, shortBmp.width)
+            assertEquals(1350, shortBmp.height)
+            assertEquals(1080, longBmp.width)
+            assertEquals(1350, longBmp.height)
+        } finally {
+            shortBmp.recycle()
+            longBmp.recycle()
+        }
+    }
+}

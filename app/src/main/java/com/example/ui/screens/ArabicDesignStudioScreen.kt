@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -126,21 +127,25 @@ fun ArabicDesignCustomizationSection(
                     ) {
                         Text(
                             text = "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ",
-                            fontFamily = activeFontFamily,
-                            fontWeight = activeFontWeight,
-                            fontSize = fontSizeSp.sp,
-                            lineHeight = (fontSizeSp * 1.7f).sp,
-                            color = palette.accent,
-                            textAlign = TextAlign.Center
+                            style = com.example.ui.theme.quranTextStyle(
+                                fontFamily = activeFontFamily,
+                                fontWeight = activeFontWeight,
+                                fontSize = fontSizeSp.sp,
+                                lineHeight = (fontSizeSp * 1.96f).sp,
+                                textAlign = TextAlign.Center,
+                                color = palette.accent
+                            )
                         )
                         Text(
                             text = "الْحَمْدُ لِلَّهِ رَبِّ الْعَالَمِينَ ﴿٢﴾",
-                            fontFamily = activeFontFamily,
-                            fontWeight = activeFontWeight,
-                            fontSize = fontSizeSp.sp,
-                            lineHeight = (fontSizeSp * 1.8f).sp,
-                            color = palette.textPrimary,
-                            textAlign = TextAlign.Center
+                            style = com.example.ui.theme.quranTextStyle(
+                                fontFamily = activeFontFamily,
+                                fontWeight = activeFontWeight,
+                                fontSize = fontSizeSp.sp,
+                                lineHeight = (fontSizeSp * 1.96f).sp,
+                                textAlign = TextAlign.Center,
+                                color = palette.textPrimary
+                            )
                         )
                     }
                 }
@@ -187,10 +192,13 @@ fun ArabicDesignCustomizationSection(
                             )
                             Text(
                                 text = "وَلَقَدْ يَسَّرْنَا الْقُرْآنَ لِلذِّكْرِ",
-                                fontFamily = font.toFontFamily(),
-                                fontWeight = activeFontWeight,
-                                fontSize = 18.sp,
-                                color = MaterialTheme.colorScheme.onSurface
+                                style = com.example.ui.theme.quranTextStyle(
+                                    fontFamily = font.toFontFamily(),
+                                    fontWeight = activeFontWeight,
+                                    fontSize = 18.sp,
+                                    lineHeight = 35.sp,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
                             )
                         }
                         if (isSelected) {
@@ -362,7 +370,7 @@ fun ArabicDesignCustomizationSection(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Box(modifier = Modifier.size(width = 76.dp, height = 52.dp)) {
+                        Box(modifier = Modifier.width(76.dp)) {
                             IslamicOrnamentalFrame(
                                 frameStyle = style,
                                 palette = palette,
@@ -371,14 +379,18 @@ fun ArabicDesignCustomizationSection(
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(34.dp),
+                                        .padding(vertical = 8.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(
                                         text = "آية",
-                                        fontFamily = activeFontFamily,
-                                        fontSize = 13.sp,
-                                        color = palette.textPrimary
+                                        style = com.example.ui.theme.quranTextStyle(
+                                            fontFamily = activeFontFamily,
+                                            fontSize = 13.sp,
+                                            lineHeight = 25.sp,
+                                            textAlign = TextAlign.Center,
+                                            color = palette.textPrimary
+                                        )
                                     )
                                 }
                             }

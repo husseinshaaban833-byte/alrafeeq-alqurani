@@ -102,7 +102,7 @@ class QuranRepository(
         val cachedFile = File(cacheDir, "surah_$safeNumber.json")
         if (cachedFile.exists()) {
             try {
-                val cachedAyahs = parseCachedSurah(cachedFile.readText(), info.arabicName)
+                val cachedAyahs = parseCachedSurah(cachedFile.readText(Charsets.UTF_8), info.arabicName)
                 if (cachedAyahs.isNotEmpty()) {
                     localDao.upsertAyahs(cachedAyahs.map { it.toEntity() })
                     return@withContext SurahDetail(info = info, ayahs = cachedAyahs, isFromNetwork = true)
@@ -185,24 +185,38 @@ class QuranRepository(
             val enSurahs = enRoot.getJSONObject("data").getJSONArray("surahs")
 
             onStatus("جاري حفظ 6,236 آية في قاعدة البيانات المحلية للعمل أوفلاين...", 0.88f)
+            val tafsirMap = HashMap<Pair<Int, Int>, String>(6236)
+            for (sIdx in 0 until tafsirSurahs.length()) {
+                val tSurah = tafsirSurahs.optJSONObject(sIdx) ?: continue
+                val sNum = tSurah.optInt("number", sIdx + 1)
+                val tAyahs = tSurah.optJSONArray("ayahs") ?: continue
+                for (aIdx in 0 until tAyahs.length()) {
+                    val t = tAyahs.optJSONObject(aIdx) ?: continue
+                    tafsirMap[sNum to t.optInt("numberInSurah", aIdx + 1)] = t.optString("text", "")
+                }
+            }
+            val enMap = HashMap<Pair<Int, Int>, String>(6236)
+            for (sIdx in 0 until enSurahs.length()) {
+                val eSurah = enSurahs.optJSONObject(sIdx) ?: continue
+                val sNum = eSurah.optInt("number", sIdx + 1)
+                val eAyahs = eSurah.optJSONArray("ayahs") ?: continue
+                for (aIdx in 0 until eAyahs.length()) {
+                    val e = eAyahs.optJSONObject(aIdx) ?: continue
+                    enMap[sNum to e.optInt("numberInSurah", aIdx + 1)] = e.optString("text", "")
+                }
+            }
+
             val allEntities = ArrayList<CachedAyahEntity>(6236)
             for (sIdx in 0 until uthmaniSurahs.length()) {
                 val uSurah = uthmaniSurahs.getJSONObject(sIdx)
-                val tSurah = tafsirSurahs.optJSONObject(sIdx)
-                val eSurah = enSurahs.optJSONObject(sIdx)
-
                 val surahNum = uSurah.optInt("number", sIdx + 1)
                 val surahName = QuranCatalog.getSurah(surahNum).arabicName
-
                 val uAyahs = uSurah.getJSONArray("ayahs")
-                val tAyahs = tSurah?.optJSONArray("ayahs")
-                val eAyahs = eSurah?.optJSONArray("ayahs")
 
                 for (aIdx in 0 until uAyahs.length()) {
                     val u = uAyahs.getJSONObject(aIdx)
-                    val t = tAyahs?.optJSONObject(aIdx)
-                    val e = eAyahs?.optJSONObject(aIdx)
                     val numberInSurah = u.optInt("numberInSurah", aIdx + 1)
+                    val key = surahNum to numberInSurah
                     allEntities.add(
                         CachedAyahEntity(
                             globalNumber = u.optInt("number", QuranCatalog.getGlobalAyahNumber(surahNum, numberInSurah)),
@@ -212,8 +226,8 @@ class QuranRepository(
                             page = u.optInt("page", 1),
                             juz = u.optInt("juz", 1),
                             textUthmani = u.optString("text", ""),
-                            tafsirMuyassar = t?.optString("text", "").orEmpty(),
-                            translationEn = e?.optString("text", "").orEmpty(),
+                            tafsirMuyassar = tafsirMap[key].orEmpty(),
+                            translationEn = enMap[key].orEmpty(),
                             wordMeaning = ""
                         )
                     )
@@ -255,7 +269,8 @@ class QuranRepository(
                 }
             }
             onStatus("جاري حفظ $editionLabel للعمل أوفلاين...", 0.85f)
-            File(cacheDir, "edition_${editionId.replace(".", "_")}.json").writeText(flatMap.toString())
+            File(cacheDir, "edition_${editionId.replace(".", "_")}.json")
+                .writeText(flatMap.toString(), Charsets.UTF_8)
             if (editionId == "ar.muyassar" || editionId == "en.sahih") {
                 if (localDao.countCachedAyahs() < 6236) {
                     downloadFullQuranOffline(onStatus)
@@ -278,7 +293,7 @@ class QuranRepository(
         val f = File(cacheDir, "edition_${editionId.replace(".", "_")}.json")
         if (!f.exists()) return emptyMap()
         return runCatching {
-            val obj = JSONObject(f.readText())
+            val obj = JSONObject(f.readText(Charsets.UTF_8))
             val out = HashMap<String, String>(obj.length())
             val keys = obj.keys()
             while (keys.hasNext()) {
@@ -374,11 +389,20 @@ class QuranRepository(
         val tafsirAyahs = dataArray.getJSONObject(1).getJSONArray("ayahs")
         val enAyahs = dataArray.getJSONObject(2).getJSONArray("ayahs")
 
+        val tafsirByNum = HashMap<Int, String>(tafsirAyahs.length())
+        for (i in 0 until tafsirAyahs.length()) {
+            val t = tafsirAyahs.optJSONObject(i) ?: continue
+            tafsirByNum[t.optInt("numberInSurah", i + 1)] = t.optString("text", "")
+        }
+        val enByNum = HashMap<Int, String>(enAyahs.length())
+        for (i in 0 until enAyahs.length()) {
+            val e = enAyahs.optJSONObject(i) ?: continue
+            enByNum[e.optInt("numberInSurah", i + 1)] = e.optString("text", "")
+        }
+
         val list = ArrayList<Ayah>(uthmaniAyahs.length())
         for (i in 0 until uthmaniAyahs.length()) {
             val u = uthmaniAyahs.getJSONObject(i)
-            val t = tafsirAyahs.optJSONObject(i)
-            val e = enAyahs.optJSONObject(i)
             val numberInSurah = u.optInt("numberInSurah", i + 1)
             list.add(
                 Ayah(
@@ -389,8 +413,8 @@ class QuranRepository(
                     page = u.optInt("page", 1),
                     juz = u.optInt("juz", 1),
                     textUthmani = u.optString("text", ""),
-                    tafsirMuyassar = t?.optString("text", "").orEmpty(),
-                    translationEn = e?.optString("text", "").orEmpty(),
+                    tafsirMuyassar = tafsirByNum[numberInSurah].orEmpty(),
+                    translationEn = enByNum[numberInSurah].orEmpty(),
                     wordMeaning = ""
                 )
             )
@@ -414,7 +438,7 @@ class QuranRepository(
                 }
             )
         }
-        file.writeText(arr.toString())
+        file.writeText(arr.toString(), Charsets.UTF_8)
     }
 
     private fun parseCachedSurah(raw: String, surahName: String): List<Ayah> {

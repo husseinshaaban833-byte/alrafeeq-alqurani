@@ -175,14 +175,22 @@ fun BookmarkEditorBottomSheet(
                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
                 border = BorderStroke(0.7.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.7f))
             ) {
+                val previewRaw = "﴿${if (settings.showTashkeel) ayahText else ArabicTextUtils.stripTashkeel(ayahText)}﴾"
                 Text(
-                    text = "﴿${if (settings.showTashkeel) ayahText else ArabicTextUtils.stripTashkeel(ayahText)}﴾",
-                    fontFamily = settings.arabicFont.toFontFamily(),
-                    fontWeight = if (settings.isQuranTextBold) settings.arabicFontWeight.toComposeWeight() else FontWeight.Normal,
-                    fontSize = 18.sp,
-                    lineHeight = 30.sp,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 2,
+                    text = ArabicTextUtils.buildTajweedAnnotatedText(
+                        text = previewRaw,
+                        baseColor = MaterialTheme.colorScheme.onSurface,
+                        fontChoice = settings.arabicFont,
+                        enableTajweed = false
+                    ),
+                    style = com.example.ui.theme.quranTextStyle(
+                        fontFamily = settings.arabicFont.toFontFamily(),
+                        fontWeight = if (settings.isQuranTextBold) settings.arabicFontWeight.toComposeWeight() else FontWeight.Normal,
+                        fontSize = 18.sp,
+                        lineHeight = 35.sp,
+                        color = MaterialTheme.colorScheme.onSurface
+                    ),
+                    maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -328,14 +336,22 @@ fun QuickAyahActionSheet(
                 fontWeight = FontWeight.Bold
             )
 
+            val quickPreviewRaw = "﴿${if (settings.showTashkeel) ayah.textUthmani else ArabicTextUtils.stripTashkeel(ayah.textUthmani)}﴾"
             Text(
-                text = "﴿${if (settings.showTashkeel) ayah.textUthmani else ArabicTextUtils.stripTashkeel(ayah.textUthmani)}﴾",
-                fontFamily = settings.arabicFont.toFontFamily(),
-                fontWeight = if (settings.isQuranTextBold) settings.arabicFontWeight.toComposeWeight() else FontWeight.Normal,
-                fontSize = 18.sp,
-                lineHeight = 30.sp,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 2,
+                text = ArabicTextUtils.buildTajweedAnnotatedText(
+                    text = quickPreviewRaw,
+                    baseColor = MaterialTheme.colorScheme.onSurface,
+                    fontChoice = settings.arabicFont,
+                    enableTajweed = false
+                ),
+                style = com.example.ui.theme.quranTextStyle(
+                    fontFamily = settings.arabicFont.toFontFamily(),
+                    fontWeight = if (settings.isQuranTextBold) settings.arabicFontWeight.toComposeWeight() else FontWeight.Normal,
+                    fontSize = 18.sp,
+                    lineHeight = 35.sp,
+                    color = MaterialTheme.colorScheme.onSurface
+                ),
+                maxLines = 3,
                 overflow = TextOverflow.Ellipsis
             )
 

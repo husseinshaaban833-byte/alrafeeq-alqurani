@@ -559,14 +559,22 @@ fun FavoritesAndNotesScreen(
                                                 }
                                             }
 
+                                            val favPreviewRaw = "﴿${if (settings.showTashkeel) fav.ayahText else ArabicTextUtils.stripTashkeel(fav.ayahText)}﴾"
                                             Text(
-                                                text = "﴿${if (settings.showTashkeel) fav.ayahText else ArabicTextUtils.stripTashkeel(fav.ayahText)}﴾",
-                                                fontFamily = activeQuranFont,
-                                                fontWeight = activeQuranWeight,
-                                                fontSize = 18.sp,
-                                                lineHeight = 30.sp,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                maxLines = 2,
+                                                text = ArabicTextUtils.buildTajweedAnnotatedText(
+                                                    text = favPreviewRaw,
+                                                    baseColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    fontChoice = settings.arabicFont,
+                                                    enableTajweed = false
+                                                ),
+                                                style = com.example.ui.theme.quranTextStyle(
+                                                    fontFamily = activeQuranFont,
+                                                    fontWeight = activeQuranWeight,
+                                                    fontSize = 18.sp,
+                                                    lineHeight = 35.sp,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                ),
+                                                maxLines = 3,
                                                 overflow = TextOverflow.Ellipsis
                                             )
 
@@ -689,12 +697,21 @@ fun FavoritesAndNotesScreen(
                                                 }
                                             }
                                             Text(
-                                                text = "﴿${note.ayahText}﴾",
-                                                fontFamily = activeQuranFont,
-                                                fontWeight = activeQuranWeight,
-                                                fontSize = 17.sp,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                maxLines = 2
+                                                text = ArabicTextUtils.buildTajweedAnnotatedText(
+                                                    text = "﴿${note.ayahText}﴾",
+                                                    baseColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    fontChoice = settings.arabicFont,
+                                                    enableTajweed = false
+                                                ),
+                                                style = com.example.ui.theme.quranTextStyle(
+                                                    fontFamily = activeQuranFont,
+                                                    fontWeight = activeQuranWeight,
+                                                    fontSize = 17.sp,
+                                                    lineHeight = 34.sp,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                ),
+                                                maxLines = 3,
+                                                overflow = TextOverflow.Ellipsis
                                             )
                                             Text(
                                                 text = note.noteText,

@@ -14,6 +14,7 @@ import android.graphics.Shader
 import android.graphics.Typeface
 import android.text.Layout
 import android.text.StaticLayout
+import android.text.TextDirectionHeuristics
 import android.text.TextPaint
 import androidx.core.content.FileProvider
 import androidx.core.content.res.ResourcesCompat
@@ -48,13 +49,18 @@ object ShareCardHelper {
         context.startActivity(Intent.createChooser(intent, "مشاركة الآية"))
     }
 
-    fun shareAyahAsImageCard(
+    /**
+     * Renders the shareable 1080x1350 Ayah card bitmap with explicit RTL BiDi direction,
+     * font-padding preservation, and adaptive verse sizing so long verses (e.g. 2:255) never
+     * collide with the ornament or footer bounds.
+     */
+    fun renderAyahCardBitmap(
         context: Context,
         ayah: Ayah,
         bgStartHex: Int = Color.parseColor("#174F49"),
         bgMidHex: Int = Color.parseColor("#0D2D2A"),
         bgEndHex: Int = Color.parseColor("#091416")
-    ) {
+    ): Bitmap {
         val width = 1080
         val height = 1350
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
@@ -106,21 +112,36 @@ object ShareCardHelper {
         }
         canvas.drawText("الرفيق القرآني", width / 2f, 140f, headerPaint)
 
-        val versePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#F5F0E6")
-            textSize = 54f
-            typeface = quranTypeface
-        }
+        val topSafeY = 320f
+        val bottomSafeY = height - 210f
+        val maxVerseHeight = (bottomSafeY - topSafeY).toInt()
         val verseText = "﴿ ${ayah.textUthmani} ﴾"
         val textWidth = width - 190
-        val layout = StaticLayout.Builder.obtain(verseText, 0, verseText.length, versePaint, textWidth)
-            .setAlignment(Layout.Alignment.ALIGN_CENTER)
-            .setLineSpacing(18f, 1.15f)
-            .build()
+
+        var candidateSize = 54f
+        var layout: StaticLayout
+        while (true) {
+            val versePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.parseColor("#F5F0E6")
+                textSize = candidateSize
+                typeface = quranTypeface
+            }
+            layout = StaticLayout.Builder.obtain(verseText, 0, verseText.length, versePaint, textWidth)
+                .setAlignment(Layout.Alignment.ALIGN_CENTER)
+                .setTextDirection(TextDirectionHeuristics.RTL)
+                .setIncludePad(true)
+                .setLineSpacing(16f, 1.25f)
+                .build()
+            if (layout.height <= maxVerseHeight || candidateSize <= 24f) {
+                break
+            }
+            candidateSize -= 2f
+        }
 
         canvas.save()
-        val verseStartY = (height / 2f) - (layout.height / 2f) - 20f
-        canvas.translate(95f, verseStartY.coerceAtLeast(320f))
+        val centeredY = (topSafeY + bottomSafeY) / 2f - (layout.height / 2f)
+        val clampedY = centeredY.coerceIn(topSafeY, (bottomSafeY - layout.height).coerceAtLeast(topSafeY))
+        canvas.translate(95f, clampedY)
         layout.draw(canvas)
         canvas.restore()
 
@@ -135,6 +156,24 @@ object ShareCardHelper {
             width / 2f,
             height - 150f,
             refPaint
+        )
+
+        return bitmap
+    }
+
+    fun shareAyahAsImageCard(
+        context: Context,
+        ayah: Ayah,
+        bgStartHex: Int = Color.parseColor("#174F49"),
+        bgMidHex: Int = Color.parseColor("#0D2D2A"),
+        bgEndHex: Int = Color.parseColor("#091416")
+    ) {
+        val bitmap = renderAyahCardBitmap(
+            context = context,
+            ayah = ayah,
+            bgStartHex = bgStartHex,
+            bgMidHex = bgMidHex,
+            bgEndHex = bgEndHex
         )
 
         val dir = File(context.cacheDir, "shared_cards").apply { mkdirs() }

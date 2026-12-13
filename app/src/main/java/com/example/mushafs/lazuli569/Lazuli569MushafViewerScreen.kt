@@ -1136,10 +1136,22 @@ fun Lazuli569MushafViewerScreen(
                                         )
                                     }
                                     Text(
-                                        text = res.ayahText,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 2,
+                                        text = ArabicTextUtils.buildTajweedAnnotatedText(
+                                            text = if (settings.showTashkeel) res.ayahText else ArabicTextUtils.stripTashkeel(res.ayahText),
+                                            baseColor = MaterialTheme.colorScheme.onSurface,
+                                            fontChoice = settings.arabicFont,
+                                            searchQuery = localQuery,
+                                            searchHighlightBg = AntiqueGold.copy(alpha = 0.28f),
+                                            searchHighlightFg = MaterialTheme.colorScheme.primary,
+                                            enableTajweed = settings.showTajweed
+                                        ),
+                                        style = com.example.ui.theme.quranTextStyle(
+                                            fontFamily = com.example.ui.theme.QuranFontFamily,
+                                            fontSize = 16.sp,
+                                            lineHeight = 31.sp,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        ),
+                                        maxLines = 3,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 }

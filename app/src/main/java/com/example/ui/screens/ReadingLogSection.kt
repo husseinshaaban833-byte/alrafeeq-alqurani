@@ -431,20 +431,28 @@ private fun SessionBoundaryBlock(
             )
         }
         Text(
-            text = "$surahName - آية $ayahNumber (جزء $juzNumber)",
+            text = "$surahName - آية ${ArabicTextUtils.toArabicDigits(ayahNumber)} (جزء ${ArabicTextUtils.toArabicDigits(juzNumber)})",
             style = MaterialTheme.typography.titleSmall,
             color = SessionAccentEmerald,
             fontWeight = FontWeight.Bold
         )
         val settings = LocalAppSettings.current
+        val sessionAyahRaw = if (settings.showTashkeel) ayahText else ArabicTextUtils.stripTashkeel(ayahText)
         Text(
-            text = if (settings.showTashkeel) ayahText else ArabicTextUtils.stripTashkeel(ayahText),
-            fontFamily = settings.arabicFont.toFontFamily(),
-            fontWeight = if (settings.isQuranTextBold) settings.arabicFontWeight.toComposeWeight() else FontWeight.Normal,
-            fontSize = 17.sp,
-            lineHeight = 30.sp,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 2,
+            text = ArabicTextUtils.buildTajweedAnnotatedText(
+                text = sessionAyahRaw,
+                baseColor = MaterialTheme.colorScheme.onSurface,
+                fontChoice = settings.arabicFont,
+                enableTajweed = false
+            ),
+            style = com.example.ui.theme.quranTextStyle(
+                fontFamily = settings.arabicFont.toFontFamily(),
+                fontWeight = if (settings.isQuranTextBold) settings.arabicFontWeight.toComposeWeight() else FontWeight.Normal,
+                fontSize = 17.sp,
+                lineHeight = 34.sp,
+                color = MaterialTheme.colorScheme.onSurface
+            ),
+            maxLines = 3,
             overflow = TextOverflow.Ellipsis
         )
     }

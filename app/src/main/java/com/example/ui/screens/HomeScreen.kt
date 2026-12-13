@@ -807,16 +807,16 @@ fun HomeScreen(
                                     "﴿${ArabicTextUtils.stripTashkeel(dailyVerse.textUthmani)}﴾"
                                 }
                                 OutlinedQuranText(
-                                    annotatedText = androidx.compose.ui.text.AnnotatedString(
+                                    annotatedText = ArabicTextUtils.buildTajweedAnnotatedText(
                                         text = dailyText,
-                                        spanStyle = androidx.compose.ui.text.SpanStyle(
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
+                                        baseColor = MaterialTheme.colorScheme.onSurface,
+                                        fontChoice = settings.arabicFont,
+                                        enableTajweed = false
                                     ),
                                     fontFamily = activeQuranFont,
                                     fontWeight = activeQuranWeight,
                                     fontSize = 21.sp,
-                                    lineHeight = 36.sp,
+                                    lineHeight = 42.sp,
                                     showOutline = settings.showLetterOutline,
                                     outlineColor = androidx.compose.ui.graphics.Color(settings.letterOutlineColorArgb)
                                 )

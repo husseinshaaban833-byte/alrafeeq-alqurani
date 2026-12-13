@@ -421,19 +421,20 @@ object OfflineQuranAssistant {
         }
 
         // Question 2: Ayah completion from another verse in the Surah
+        val whitespaceSplit = Regex("\\s+")
         val completionTarget = surahAyahs
-            .filter { it.textUthmani.split(" ").size >= 4 }
-            .ifEmpty { surahAyahs.filter { it.textUthmani.split(" ").size >= 3 } }
+            .filter { it.textUthmani.trim().split(whitespaceSplit).size >= 4 }
+            .ifEmpty { surahAyahs.filter { it.textUthmani.trim().split(whitespaceSplit).size >= 3 } }
             .randomOrNull()
         if (completionTarget != null) {
-            val words = completionTarget.textUthmani.split(" ")
+            val words = completionTarget.textUthmani.trim().split(whitespaceSplit)
             val splitPoint = (words.size / 2).coerceIn(1, (words.size - 1).coerceAtLeast(1))
             val prefix = words.take(splitPoint).joinToString(" ")
             val suffix = words.drop(splitPoint).joinToString(" ")
             val otherSuffixes = (surahAyahs + OfflineQuranData.getAllOfflineAyahs().shuffled())
                 .filter { it.globalNumber != completionTarget.globalNumber }
                 .mapNotNull { candidate ->
-                    val w = candidate.textUthmani.split(" ")
+                    val w = candidate.textUthmani.trim().split(whitespaceSplit)
                     if (w.size >= 3) w.drop(w.size / 2).joinToString(" ") else null
                 }
                 .filter { it != suffix }
