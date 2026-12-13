@@ -78,16 +78,27 @@ import com.example.ui.theme.toComposeWeight
 import com.example.ui.theme.toFontFamily
 import com.example.util.ArabicTextUtils
 
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
+import com.example.mushafs.core.MushafBookmarkEntry
+import com.example.mushafs.core.MushafsRegistry
+import kotlinx.coroutines.launch
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun FavoritesAndNotesScreen(
     viewModel: QuranViewModel,
     initialTab: Int = 0,
-    onOpenSurahAyah: (surahNumber: Int, ayahNumber: Int) -> Unit
+    onOpenSurahAyah: (surahNumber: Int, ayahNumber: Int) -> Unit,
+    onOpenPluginBookmark: (mushafId: String, pageNumber: Int) -> Unit = { _, _ -> }
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val favoritesState by viewModel.favoritesState.collectAsStateWithLifecycle()
     val notesState by viewModel.notesState.collectAsStateWithLifecycle()
     val activeWird by viewModel.activeWirdBookmark.collectAsStateWithLifecycle()
+    val pluginBookmarks by MushafsRegistry.observeAllPluginBookmarks(context)
+        .collectAsStateWithLifecycle(initialValue = emptyList())
     val settings = LocalAppSettings.current
     val activeQuranFont = settings.arabicFont.toFontFamily()
     val activeQuranWeight = if (settings.isQuranTextBold) {
@@ -101,6 +112,7 @@ fun FavoritesAndNotesScreen(
     var sortOrder by remember { mutableStateOf(BookmarkSortOrder.NEWEST) }
     var filterTab by remember { mutableStateOf(BookmarkFilterTab.ALL) }
     var editingBookmark by remember { mutableStateOf<FavoriteAyah?>(null) }
+    var editingPluginBookmark by remember { mutableStateOf<MushafBookmarkEntry?>(null) }
 
     Box(
         modifier = Modifier.fillMaxSize(),
@@ -304,7 +316,29 @@ fun FavoritesAndNotesScreen(
                                 }
                             }
 
-                        if (filtered.isEmpty()) {
+                        val filteredPluginBookmarks = pluginBookmarks
+                            .filter { bm -> filterTab.matches(bm.colorTag, bm.colorTag.mappedType) }
+                            .filter { bm ->
+                                if (normalizedQuery.isEmpty()) {
+                                    true
+                                } else {
+                                    bm.surahName.contains(normalizedQuery, ignoreCase = true) ||
+                                        bm.note.contains(normalizedQuery, ignoreCase = true) ||
+                                        bm.pageNumber.toString() == normalizedQuery ||
+                                        MushafsRegistry.findDefinition(bm.mushafId).arabicTitle.contains(normalizedQuery, ignoreCase = true)
+                                }
+                            }
+                            .let { list ->
+                                when (sortOrder) {
+                                    BookmarkSortOrder.NEWEST -> list.sortedByDescending { it.updatedAtMillis }
+                                    BookmarkSortOrder.OLDEST -> list.sortedBy { it.updatedAtMillis }
+                                    BookmarkSortOrder.SURAH_NAME -> list.sortedWith(
+                                        compareBy<MushafBookmarkEntry> { it.surahName }.thenBy { it.pageNumber }
+                                    )
+                                }
+                            }
+
+                        if (filtered.isEmpty() && filteredPluginBookmarks.isEmpty()) {
                             EmptyStateBox(
                                 icon = Icons.Filled.Bookmark,
                                 title = if (normalizedQuery.isNotEmpty()) "لا توجد نتائج مطابقة" else "لا توجد إشارات مرجعية بعد",
@@ -319,6 +353,115 @@ fun FavoritesAndNotesScreen(
                                 contentPadding = PaddingValues(16.dp),
                                 verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
+                                if (filteredPluginBookmarks.isNotEmpty()) {
+                                    item(key = "plugin_bookmarks_header") {
+                                        Text(
+                                            text = "إشارات المصاحف المضافة (${ArabicTextUtils.toArabicDigits(filteredPluginBookmarks.size)})",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                    items(filteredPluginBookmarks, key = { "plugin_${it.id}" }) { bm ->
+                                        val tagColor = Color(bm.colorTag.colorHex)
+                                        val mushafDef = MushafsRegistry.findDefinition(bm.mushafId)
+                                        val dateText = ArabicTextUtils.formatGregorianArabicDate(bm.updatedAtMillis)
+                                        Surface(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clickable { onOpenPluginBookmark(bm.mushafId, bm.pageNumber) }
+                                                .testTag("plugin_bookmark_card_${bm.id}"),
+                                            shape = RoundedCornerShape(16.dp),
+                                            color = MaterialTheme.colorScheme.surface,
+                                            border = BorderStroke(1.dp, tagColor.copy(alpha = 0.45f))
+                                        ) {
+                                            Column(
+                                                modifier = Modifier.padding(16.dp),
+                                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Surface(
+                                                        shape = RoundedCornerShape(8.dp),
+                                                        color = Color(mushafDef.accentColorHex).copy(alpha = 0.16f)
+                                                    ) {
+                                                        Text(
+                                                            text = mushafDef.shortArabicTitle,
+                                                            style = MaterialTheme.typography.labelMedium,
+                                                            color = MaterialTheme.colorScheme.primary,
+                                                            fontWeight = FontWeight.Bold,
+                                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                                        )
+                                                    }
+                                                    if (dateText.isNotBlank()) {
+                                                        Text(
+                                                            text = dateText,
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                        )
+                                                    }
+                                                }
+                                                Text(
+                                                    text = "سورة ${bm.surahName} • الصفحة ${ArabicTextUtils.toArabicDigits(bm.pageNumber)}",
+                                                    style = MaterialTheme.typography.titleMedium,
+                                                    color = MaterialTheme.colorScheme.primary,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                                if (bm.note.isNotBlank()) {
+                                                    Text(
+                                                        text = "📝 ${bm.note}",
+                                                        style = MaterialTheme.typography.bodyMedium,
+                                                        color = MaterialTheme.colorScheme.onSurface
+                                                    )
+                                                }
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Button(
+                                                        onClick = { onOpenPluginBookmark(bm.mushafId, bm.pageNumber) },
+                                                        modifier = Modifier
+                                                            .weight(1f)
+                                                            .height(44.dp),
+                                                        shape = RoundedCornerShape(12.dp)
+                                                    ) {
+                                                        Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                        Spacer(Modifier.width(4.dp))
+                                                        Text("انتقال", fontWeight = FontWeight.SemiBold)
+                                                    }
+                                                    OutlinedButton(
+                                                        onClick = { editingPluginBookmark = bm },
+                                                        modifier = Modifier.height(44.dp),
+                                                        shape = RoundedCornerShape(12.dp)
+                                                    ) {
+                                                        Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                        Spacer(Modifier.width(4.dp))
+                                                        Text("تعديل")
+                                                    }
+                                                    IconButton(
+                                                        onClick = {
+                                                            scope.launch {
+                                                                MushafsRegistry.findPlugin(bm.mushafId)
+                                                                    ?.deleteBookmark(context, bm.id)
+                                                            }
+                                                        },
+                                                        modifier = Modifier.size(48.dp)
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = Icons.Filled.DeleteOutline,
+                                                            contentDescription = "حذف الإشارة",
+                                                            tint = MaterialTheme.colorScheme.error
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                                 items(filtered, key = { it.id }) { fav ->
                                     val tag = fav.colorTagEnum()
                                     val tagColor = Color(tag.colorHex)
@@ -597,6 +740,37 @@ fun FavoritesAndNotesScreen(
                     existingId = fav.id
                 )
                 editingBookmark = null
+            }
+        )
+    }
+
+    editingPluginBookmark?.let { bm ->
+        BookmarkEditorBottomSheet(
+            surahNumber = bm.surahNumber,
+            surahName = bm.surahName,
+            ayahNumber = bm.ayahNumber,
+            pageNumber = bm.pageNumber,
+            ayahText = "${MushafsRegistry.findDefinition(bm.mushafId).shortArabicTitle} • صفحة ${ArabicTextUtils.toArabicDigits(bm.pageNumber)}",
+            initialColorTag = bm.colorTag,
+            initialNote = bm.note,
+            initialPageLevel = bm.pageLevel,
+            existingBookmarkId = bm.id,
+            onDismiss = { editingPluginBookmark = null },
+            onSave = { colorTag, note, pageLevel ->
+                scope.launch {
+                    MushafsRegistry.findPlugin(bm.mushafId)?.saveOrUpdateBookmark(
+                        context = context,
+                        pageNumber = bm.pageNumber,
+                        surahNumber = bm.surahNumber,
+                        surahName = bm.surahName,
+                        ayahNumber = bm.ayahNumber,
+                        colorTag = colorTag,
+                        note = note,
+                        pageLevel = pageLevel,
+                        existingId = bm.id
+                    )
+                }
+                editingPluginBookmark = null
             }
         )
     }

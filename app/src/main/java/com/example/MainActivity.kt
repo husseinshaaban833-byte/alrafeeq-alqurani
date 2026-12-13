@@ -89,10 +89,15 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
 
+import com.example.mushafs.core.MushafsRegistry
+import com.example.mushafs.ui.MushafsScreen
+
 private enum class AppDestination {
     HOME,
     INDEX,
     MUSHAF,
+    MUSHAFS,
+    PLUGIN_MUSHAF,
     SEARCH,
     FAVORITES,
     MORE,
@@ -257,6 +262,14 @@ private fun QuranCompanionScaffold(
     var settingsFocusPrayer by remember { mutableStateOf(false) }
     var showFullAudioPlayer by remember { mutableStateOf(false) }
 
+    val context = LocalContext.current
+    val activeMushafId by MushafsRegistry.observeActiveMushafId(context)
+        .collectAsStateWithLifecycle(initialValue = MushafsRegistry.BUILTIN_MADINAH_ID)
+    var activePluginId by remember { mutableStateOf(MushafsRegistry.BUILTIN_MADINAH_ID) }
+    var pluginInitialPage by remember { mutableStateOf<Int?>(null) }
+    var pluginInitialSurah by remember { mutableStateOf<Int?>(null) }
+    var pluginInitialAyah by remember { mutableStateOf<Int?>(null) }
+
     LaunchedEffect(notificationLaunchTarget) {
         when (notificationLaunchTarget) {
             PrayerAlarmReceiver.TARGET_PRAYER -> {
@@ -272,12 +285,43 @@ private fun QuranCompanionScaffold(
         }
     }
 
-    fun openMushaf(surah: Int, ayah: Int?) {
-        if (activeDestination != AppDestination.MUSHAF && activeDestination != AppDestination.SETTINGS) {
+    fun openMushafsHub() {
+        if (activeDestination != AppDestination.MUSHAFS &&
+            activeDestination != AppDestination.MUSHAF &&
+            activeDestination != AppDestination.PLUGIN_MUSHAF &&
+            activeDestination != AppDestination.SETTINGS
+        ) {
             lastNonOverlayDestination = activeDestination
         }
-        viewModel.loadSurah(surah, ayah)
-        activeDestination = AppDestination.MUSHAF
+        activeDestination = AppDestination.MUSHAFS
+    }
+
+    fun openPluginMushaf(mushafId: String, page: Int? = null, surah: Int? = null, ayah: Int? = null) {
+        if (activeDestination != AppDestination.MUSHAF &&
+            activeDestination != AppDestination.PLUGIN_MUSHAF &&
+            activeDestination != AppDestination.SETTINGS
+        ) {
+            lastNonOverlayDestination = activeDestination
+        }
+        activePluginId = mushafId
+        pluginInitialPage = page
+        pluginInitialSurah = surah
+        pluginInitialAyah = ayah
+        activeDestination = AppDestination.PLUGIN_MUSHAF
+    }
+
+    fun openMushaf(surah: Int, ayah: Int?) {
+        val plugin = MushafsRegistry.findPlugin(activeMushafId)
+        if (plugin != null) {
+            val mappedPage = plugin.pageMap.getPageForAyah(surah, ayah ?: 1)
+            openPluginMushaf(plugin.definition.id, page = mappedPage, surah = surah, ayah = ayah)
+        } else {
+            if (activeDestination != AppDestination.MUSHAF && activeDestination != AppDestination.SETTINGS) {
+                lastNonOverlayDestination = activeDestination
+            }
+            viewModel.loadSurah(surah, ayah)
+            activeDestination = AppDestination.MUSHAF
+        }
     }
 
     fun openSettings(focusPrayer: Boolean = false) {
@@ -333,7 +377,8 @@ private fun QuranCompanionScaffold(
     }
 
     val isExpandedScreen = LocalConfiguration.current.screenWidthDp >= 840
-    val hideBottomBar = (activeDestination == AppDestination.MUSHAF && zenMode)
+    val hideBottomBar = (activeDestination == AppDestination.MUSHAF && zenMode) ||
+        activeDestination == AppDestination.PLUGIN_MUSHAF
 
     if (showFullAudioPlayer) {
         BackHandler { showFullAudioPlayer = false }
@@ -346,10 +391,10 @@ private fun QuranCompanionScaffold(
 
     if (activeDestination != AppDestination.HOME) {
         BackHandler {
-            activeDestination = if (activeDestination == AppDestination.MUSHAF || activeDestination == AppDestination.SETTINGS) {
-                lastNonOverlayDestination
-            } else {
-                AppDestination.HOME
+            activeDestination = when (activeDestination) {
+                AppDestination.MUSHAF, AppDestination.PLUGIN_MUSHAF, AppDestination.SETTINGS -> lastNonOverlayDestination
+                AppDestination.MUSHAFS -> AppDestination.HOME
+                else -> AppDestination.HOME
             }
         }
     }
@@ -510,7 +555,8 @@ private fun QuranCompanionScaffold(
                         onOpenWirdBookmarks = {
                             favoritesInitialTab = 0
                             activeDestination = AppDestination.FAVORITES
-                        }
+                        },
+                        onOpenMushafs = { openMushafsHub() }
                     )
 
                     AppDestination.MUSHAF -> MushafScreen(
@@ -523,10 +569,46 @@ private fun QuranCompanionScaffold(
                         onOpenFullSettings = { openSettings() }
                     )
 
+                    AppDestination.MUSHAFS -> MushafsScreen(
+                        viewModel = viewModel,
+                        onBack = { activeDestination = lastNonOverlayDestination },
+                        onOpenBuiltinMushaf = {
+                            lastNonOverlayDestination = AppDestination.MUSHAFS
+                            activeDestination = AppDestination.MUSHAF
+                        },
+                        onOpenPluginMushaf = { mushafId, initialPage ->
+                            lastNonOverlayDestination = AppDestination.MUSHAFS
+                            openPluginMushaf(mushafId, page = initialPage)
+                        }
+                    )
+
+                    AppDestination.PLUGIN_MUSHAF -> {
+                        val plugin = MushafsRegistry.findPlugin(activePluginId)
+                        if (plugin != null) {
+                            plugin.ViewerScreen(
+                                viewModel = viewModel,
+                                initialPage = pluginInitialPage,
+                                initialSurah = pluginInitialSurah,
+                                initialAyah = pluginInitialAyah,
+                                onBackToMushafs = { activeDestination = AppDestination.MUSHAFS },
+                                onOpenBookmarks = {
+                                    favoritesInitialTab = 0
+                                    activeDestination = AppDestination.FAVORITES
+                                },
+                                onOpenAudioPlayer = { showFullAudioPlayer = true },
+                                onSearchVerses = { query -> viewModel.searchVersesReadOnly(query) }
+                            )
+                        } else {
+                            activeDestination = AppDestination.MUSHAFS
+                        }
+                    }
+
                     AppDestination.INDEX, AppDestination.SEARCH -> SearchAndIndexScreen(
                         viewModel = viewModel,
                         initialTab = if (activeDestination == AppDestination.INDEX) 0 else searchInitialTab,
                         focusSearchNonce = if (activeDestination == AppDestination.SEARCH) focusSearchNonce else 0,
+                        activeMushafId = activeMushafId,
+                        onOpenMushafs = { openMushafsHub() },
                         onSelectSurahAyah = { surah, ayah -> openMushaf(surah, ayah) },
                         onOpenReadingLog = {
                             favoritesInitialTab = 1
@@ -558,13 +640,17 @@ private fun QuranCompanionScaffold(
                     AppDestination.FAVORITES -> FavoritesAndNotesScreen(
                         viewModel = viewModel,
                         initialTab = favoritesInitialTab,
-                        onOpenSurahAyah = { surah, ayah -> openMushaf(surah, ayah) }
+                        onOpenSurahAyah = { surah, ayah -> openMushaf(surah, ayah) },
+                        onOpenPluginBookmark = { mushafId, pageNumber ->
+                            openPluginMushaf(mushafId, page = pageNumber)
+                        }
                     )
 
                     AppDestination.MORE -> ToolsHubScreen(
                         viewModel = viewModel,
                         initialSection = toolsInitialSection,
                         onOpenSurahAyah = { surah, ayah -> openMushaf(surah, ayah) },
+                        onOpenMushafs = { openMushafsHub() },
                         onOpenFullSettings = { openSettings(focusPrayer = false) },
                         onOpenPrayerSettings = { openSettings(focusPrayer = true) },
                         onSignedOut = onAuthChanged

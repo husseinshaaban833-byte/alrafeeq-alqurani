@@ -1,0 +1,1359 @@
+package com.example.mushafs.lazuli569
+
+import android.graphics.Bitmap
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.Bookmarks
+import androidx.compose.material.icons.filled.CenterFocusStrong
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.SwapVert
+import androidx.compose.material.icons.filled.ViewCarousel
+import androidx.compose.material.icons.filled.ZoomIn
+import androidx.compose.material.icons.filled.ZoomOut
+import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.model.BookmarkColorTag
+import com.example.data.model.SearchResultItem
+import com.example.mushafs.core.MushafBookmarkEntry
+import com.example.ui.QuranViewModel
+import com.example.ui.components.AyahRosetteBadge
+import com.example.ui.components.BookmarkEditorBottomSheet
+import com.example.ui.theme.AntiqueGold
+import com.example.ui.theme.CalligraphyFontFamily
+import com.example.ui.theme.DarkGoldText
+import com.example.ui.theme.LocalAppSettings
+import com.example.ui.theme.SoftGold
+import com.example.util.ArabicTextUtils
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun Lazuli569MushafViewerScreen(
+    viewModel: QuranViewModel,
+    initialPage: Int?,
+    initialSurah: Int?,
+    initialAyah: Int?,
+    onBackToMushafs: () -> Unit,
+    onOpenBookmarks: () -> Unit,
+    onOpenAudioPlayer: () -> Unit,
+    onSearchVerses: suspend (String) -> List<SearchResultItem>
+) {
+    val context = LocalContext.current
+    val view = LocalView.current
+    val settings = LocalAppSettings.current
+    val scope = rememberCoroutineScope()
+
+    val dataStore = remember(context) { Lazuli569DataStore(context.applicationContext) }
+    val pdfRenderer = remember(context) { Lazuli569PdfRenderer(context.applicationContext) }
+
+    DisposableEffect(settings.keepScreenOn) {
+        view.keepScreenOn = settings.keepScreenOn
+        onDispose { view.keepScreenOn = false }
+    }
+
+    DisposableEffect(pdfRenderer) {
+        onDispose { pdfRenderer.close() }
+    }
+
+    val totalPages by produceState(initialValue = Lazuli569MushafProfile.TOTAL_PAGES, pdfRenderer) {
+        value = pdfRenderer.getPageCount().coerceAtLeast(1)
+    }
+    val bookmarks by dataStore.bookmarks.collectAsStateWithLifecycle(initialValue = emptyList())
+    val isVerticalScroll by dataStore.isVerticalScroll.collectAsStateWithLifecycle(initialValue = false)
+    val followAudio by dataStore.followAudioRecitation.collectAsStateWithLifecycle(initialValue = true)
+    val audioState by viewModel.audioState.collectAsStateWithLifecycle()
+
+    var currentPage by remember {
+        val computed = when {
+            initialPage != null -> initialPage.coerceIn(1, Lazuli569MushafProfile.TOTAL_PAGES)
+            initialSurah != null -> Lazuli569MushafPageMap.getPageForAyah(initialSurah, initialAyah ?: 1)
+            else -> 1
+        }
+        mutableIntStateOf(computed)
+    }
+    var hasInitializedLastPosition by remember { mutableStateOf(false) }
+    var resumeBannerMessage by remember { mutableStateOf<String?>(null) }
+
+    // Resolve last saved reading position when opened without an explicit target
+    LaunchedEffect(initialPage, initialSurah, initialAyah) {
+        if (initialPage != null) {
+            currentPage = initialPage.coerceIn(1, totalPages)
+            hasInitializedLastPosition = true
+        } else if (initialSurah != null) {
+            currentPage = Lazuli569MushafPageMap.getPageForAyah(initialSurah, initialAyah ?: 1)
+            hasInitializedLastPosition = true
+        } else if (!hasInitializedLastPosition) {
+            val saved = dataStore.getLastPositionSnapshot()
+            if (saved != null && saved.pageNumber > 1) {
+                currentPage = saved.pageNumber.coerceIn(1, totalPages)
+                resumeBannerMessage =
+                    "متابعة القراءة من آخر موضع • صفحة ${ArabicTextUtils.toArabicDigits(currentPage)} (سورة ${saved.surahName})"
+            }
+            hasInitializedLastPosition = true
+        }
+    }
+
+    LaunchedEffect(resumeBannerMessage) {
+        if (resumeBannerMessage != null) {
+            delay(4500L)
+            resumeBannerMessage = null
+        }
+    }
+
+    var zenMode by remember { mutableStateOf(false) }
+    var showJumpSheet by remember { mutableStateOf(false) }
+    var showSearchSheet by remember { mutableStateOf(false) }
+    var showBookmarksSheet by remember { mutableStateOf(false) }
+    var showAyahRecitePicker by remember { mutableStateOf(false) }
+    var bookmarkSheetOpen by remember { mutableStateOf(false) }
+    var editingBookmark by remember { mutableStateOf<MushafBookmarkEntry?>(null) }
+    var zoomScale by remember { mutableFloatStateOf(1f) }
+    var panOffset by remember { mutableStateOf(Offset.Zero) }
+
+    val pagerState = rememberPagerState(
+        initialPage = (currentPage - 1).coerceIn(0, totalPages - 1),
+        pageCount = { totalPages }
+    )
+    val verticalListState = rememberLazyListState(
+        initialFirstVisibleItemIndex = (currentPage - 1).coerceIn(0, totalPages - 1)
+    )
+
+    // Keep pager / list synced when currentPage changes programmatically
+    LaunchedEffect(currentPage, isVerticalScroll) {
+        val targetIndex = (currentPage - 1).coerceIn(0, totalPages - 1)
+        if (!isVerticalScroll && pagerState.currentPage != targetIndex) {
+            pagerState.scrollToPage(targetIndex)
+        } else if (isVerticalScroll && verticalListState.firstVisibleItemIndex != targetIndex) {
+            verticalListState.scrollToItem(targetIndex)
+        }
+        zoomScale = 1f
+        panOffset = Offset.Zero
+    }
+
+    // Track user swipes in horizontal pager
+    LaunchedEffect(pagerState, isVerticalScroll) {
+        if (!isVerticalScroll) {
+            snapshotFlow { pagerState.currentPage }
+                .distinctUntilChanged()
+                .collect { pageIndex ->
+                    val newPage = (pageIndex + 1).coerceIn(1, totalPages)
+                    if (newPage != currentPage) {
+                        currentPage = newPage
+                    }
+                }
+        }
+    }
+
+    // Track user scrolls in vertical list
+    LaunchedEffect(verticalListState, isVerticalScroll) {
+        if (isVerticalScroll) {
+            snapshotFlow { verticalListState.firstVisibleItemIndex }
+                .distinctUntilChanged()
+                .collect { itemIndex ->
+                    val newPage = (itemIndex + 1).coerceIn(1, totalPages)
+                    if (newPage != currentPage) {
+                        currentPage = newPage
+                    }
+                }
+        }
+    }
+
+    // Automatically persist Last Reading Position & preload adjacent PDF pages
+    LaunchedEffect(currentPage, hasInitializedLastPosition) {
+        if (!hasInitializedLastPosition) return@LaunchedEffect
+        val primarySurah = Lazuli569MushafPageMap.getPrimarySurahForPage(currentPage)
+        val range = Lazuli569MushafPageMap.getAyahRangeForPage(currentPage)
+        dataStore.saveLastPosition(
+            pageNumber = currentPage,
+            surahNumber = primarySurah,
+            ayahNumber = range.first.ayahNumber
+        )
+        pdfRenderer.preloadAdjacentPages(currentPage)
+    }
+
+    // Sync PDF page with live audio recitation when followAudio is enabled
+    LaunchedEffect(audioState.surahNumber, audioState.currentAyahNumber, audioState.isPlaying, followAudio) {
+        if (followAudio && audioState.isPlaying) {
+            val audioPage = Lazuli569MushafPageMap.getPageForAyah(
+                surahNumber = audioState.surahNumber,
+                ayahNumber = audioState.currentAyahNumber
+            )
+            if (audioPage != currentPage) {
+                currentPage = audioPage
+            }
+        }
+    }
+
+    val currentPrimarySurah = remember(currentPage) {
+        Lazuli569MushafPageMap.getPrimarySurahForPage(currentPage)
+    }
+    val currentSurahEntry = remember(currentPrimarySurah) {
+        Lazuli569MushafPageMap.getSurahEntry(currentPrimarySurah)
+    }
+    val currentJuz = remember(currentPage) {
+        Lazuli569MushafPageMap.getJuzForPage(currentPage)
+    }
+    val currentSegments = remember(currentPage) {
+        Lazuli569MushafPageMap.getSurahAyahSegmentsOnPage(currentPage)
+    }
+    val currentPageBookmarks = remember(bookmarks, currentPage) {
+        bookmarks.filter { it.pageNumber == currentPage }
+    }
+
+    val lazuliHeaderColor = Color(0xFF0D2B52)
+    val lazuliBorderGold = AntiqueGold
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xFF091321))
+            .testTag("lazuli569_viewer_root"),
+        contentAlignment = Alignment.TopCenter
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .widthIn(max = 720.dp)
+        ) {
+            // Top Toolbar (hidden in Zen mode)
+            AnimatedVisibility(visible = !zenMode) {
+                Surface(
+                    color = lazuliHeaderColor,
+                    border = BorderStroke(0.7.dp, lazuliBorderGold.copy(alpha = 0.45f))
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 6.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                IconButton(
+                                    onClick = onBackToMushafs,
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .testTag("lazuli569_back_btn")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                        contentDescription = "العودة إلى المصاحف",
+                                        tint = SoftGold
+                                    )
+                                }
+
+                                Surface(
+                                    modifier = Modifier
+                                        .clickable { showJumpSheet = true }
+                                        .testTag("lazuli569_page_jumper_pill"),
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = Color(0xFF133B6E),
+                                    border = BorderStroke(0.9.dp, lazuliBorderGold.copy(alpha = 0.65f))
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                    ) {
+                                        Text(
+                                            text = "سورة ${currentSurahEntry.arabicName}",
+                                            fontFamily = CalligraphyFontFamily,
+                                            fontSize = 15.sp,
+                                            color = Color.White,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = "ص ${ArabicTextUtils.toArabicDigits(currentPage)} / ${ArabicTextUtils.toArabicDigits(totalPages)} • ج ${ArabicTextUtils.toArabicDigits(currentJuz)}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = SoftGold
+                                        )
+                                    }
+                                }
+                            }
+
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                IconButton(
+                                    onClick = { showSearchSheet = true },
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .testTag("lazuli569_search_btn")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Search,
+                                        contentDescription = "البحث في المصحف",
+                                        tint = SoftGold
+                                    )
+                                }
+                                IconButton(
+                                    onClick = {
+                                        editingBookmark = currentPageBookmarks.firstOrNull { it.pageLevel }
+                                        bookmarkSheetOpen = true
+                                    },
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .testTag("lazuli569_bookmark_page_btn")
+                                ) {
+                                    Icon(
+                                        imageVector = if (currentPageBookmarks.isNotEmpty()) {
+                                            Icons.Filled.Bookmark
+                                        } else {
+                                            Icons.Outlined.BookmarkBorder
+                                        },
+                                        contentDescription = "حفظ إشارة مرجعية للصفحة",
+                                        tint = if (currentPageBookmarks.isNotEmpty()) AntiqueGold else Color.White
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { showBookmarksSheet = true },
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .testTag("lazuli569_bookmarks_list_btn")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Bookmarks,
+                                        contentDescription = "قائمة إشارات المصحف",
+                                        tint = Color.White
+                                    )
+                                }
+                                IconButton(
+                                    onClick = {
+                                        scope.launch { dataStore.setVerticalScroll(!isVerticalScroll) }
+                                    },
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .testTag("lazuli569_scroll_mode_btn")
+                                ) {
+                                    Icon(
+                                        imageVector = if (isVerticalScroll) Icons.Filled.ViewCarousel else Icons.Filled.SwapVert,
+                                        contentDescription = if (isVerticalScroll) "التمرير الأفقي" else "التمرير العمودي",
+                                        tint = SoftGold
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Resume Last Reading Position Banner
+            AnimatedVisibility(visible = resumeBannerMessage != null && !zenMode) {
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                        .testTag("lazuli569_resume_banner"),
+                    shape = RoundedCornerShape(12.dp),
+                    color = AntiqueGold.copy(alpha = 0.2f),
+                    border = BorderStroke(0.9.dp, AntiqueGold)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = resumeBannerMessage.orEmpty(),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = SoftGold,
+                            modifier = Modifier.weight(1f)
+                        )
+                        IconButton(
+                            onClick = { resumeBannerMessage = null },
+                            modifier = Modifier.size(32.dp)
+                        ) {
+                            Icon(Icons.Filled.Close, contentDescription = "إخفاء", tint = SoftGold, modifier = Modifier.size(16.dp))
+                        }
+                    }
+                }
+            }
+
+            // Main PDF Canvas Area
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+            ) {
+                if (!isVerticalScroll) {
+                    HorizontalPager(
+                        state = pagerState,
+                        userScrollEnabled = zoomScale <= 1.05f,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .testTag("lazuli569_horizontal_pager")
+                    ) { pageIndex ->
+                        val pageNum = pageIndex + 1
+                        PdfPageCard(
+                            pageNumber = pageNum,
+                            pdfRenderer = pdfRenderer,
+                            zoomScale = if (pageNum == currentPage) zoomScale else 1f,
+                            panOffset = if (pageNum == currentPage) panOffset else Offset.Zero,
+                            onDoubleTapZoom = {
+                                if (zoomScale > 1.05f) {
+                                    zoomScale = 1f
+                                    panOffset = Offset.Zero
+                                } else {
+                                    zoomScale = 2.0f
+                                }
+                            },
+                            onSingleTap = { zenMode = !zenMode },
+                            onTransform = { zoomChange, panChange ->
+                                val nextScale = (zoomScale * zoomChange).coerceIn(1f, 3f)
+                                zoomScale = nextScale
+                                panOffset = if (nextScale > 1.02f) {
+                                    panOffset + panChange
+                                } else {
+                                    Offset.Zero
+                                }
+                            }
+                        )
+                    }
+                } else {
+                    LazyColumn(
+                        state = verticalListState,
+                        contentPadding = PaddingValues(vertical = 8.dp, horizontal = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .testTag("lazuli569_vertical_list")
+                    ) {
+                        items(totalPages, key = { it }) { pageIndex ->
+                            val pageNum = pageIndex + 1
+                            PdfPageCard(
+                                pageNumber = pageNum,
+                                pdfRenderer = pdfRenderer,
+                                zoomScale = if (pageNum == currentPage) zoomScale else 1f,
+                                panOffset = if (pageNum == currentPage) panOffset else Offset.Zero,
+                                onDoubleTapZoom = {
+                                    if (zoomScale > 1.05f) {
+                                        zoomScale = 1f
+                                        panOffset = Offset.Zero
+                                    } else {
+                                        zoomScale = 2.0f
+                                    }
+                                },
+                                onSingleTap = { zenMode = !zenMode },
+                                onTransform = { zoomChange, panChange ->
+                                    val nextScale = (zoomScale * zoomChange).coerceIn(1f, 3f)
+                                    zoomScale = nextScale
+                                    panOffset = if (nextScale > 1.02f) {
+                                        panOffset + panChange
+                                    } else {
+                                        Offset.Zero
+                                    }
+                                }
+                            )
+                        }
+                    }
+                }
+
+                // Floating Zoom & Zen Controls
+                if (zenMode) {
+                    Surface(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(12.dp)
+                            .clickable { zenMode = false },
+                        shape = RoundedCornerShape(20.dp),
+                        color = lazuliHeaderColor.copy(alpha = 0.88f),
+                        border = BorderStroke(1.dp, AntiqueGold.copy(alpha = 0.6f))
+                    ) {
+                        Text(
+                            text = "إظهار الأدوات",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = SoftGold,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                        )
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        if (zoomScale > 1.05f) {
+                            Surface(
+                                modifier = Modifier.clickable {
+                                    zoomScale = 1f
+                                    panOffset = Offset.Zero
+                                },
+                                shape = RoundedCornerShape(16.dp),
+                                color = lazuliHeaderColor.copy(alpha = 0.9f),
+                                border = BorderStroke(0.8.dp, AntiqueGold)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(Icons.Filled.ZoomOut, contentDescription = "إعادة الحجم", tint = SoftGold, modifier = Modifier.size(16.dp))
+                                    Text("${(zoomScale * 100).toInt()}%", style = MaterialTheme.typography.labelSmall, color = Color.White)
+                                }
+                            }
+                        } else {
+                            Surface(
+                                modifier = Modifier.clickable { zoomScale = 1.85f },
+                                shape = CircleShape,
+                                color = lazuliHeaderColor.copy(alpha = 0.82f),
+                                border = BorderStroke(0.8.dp, AntiqueGold.copy(alpha = 0.6f))
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.ZoomIn,
+                                    contentDescription = "تكبير الصفحة",
+                                    tint = SoftGold,
+                                    modifier = Modifier
+                                        .padding(8.dp)
+                                        .size(18.dp)
+                                )
+                            }
+                        }
+                        Surface(
+                            modifier = Modifier.clickable { zenMode = true },
+                            shape = CircleShape,
+                            color = lazuliHeaderColor.copy(alpha = 0.82f),
+                            border = BorderStroke(0.8.dp, AntiqueGold.copy(alpha = 0.6f))
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.CenterFocusStrong,
+                                contentDescription = "وضع التركيز الكامل",
+                                tint = SoftGold,
+                                modifier = Modifier
+                                    .padding(8.dp)
+                                    .size(18.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Bottom Recitation & Page Footer Bar
+            AnimatedVisibility(visible = !zenMode) {
+                Surface(
+                    color = lazuliHeaderColor,
+                    border = BorderStroke(0.7.dp, lazuliBorderGold.copy(alpha = 0.45f))
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        val surahSummary = remember(currentSegments) {
+                            currentSegments.joinToString(" • ") {
+                                "${it.surahName} (${ArabicTextUtils.toArabicDigits(it.startAyah)}-${ArabicTextUtils.toArabicDigits(it.endAyah)})"
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = surahSummary,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = Color.White.copy(alpha = 0.9f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                text = "صفحة ${ArabicTextUtils.toArabicDigits(currentPage)} من ${ArabicTextUtils.toArabicDigits(totalPages)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = SoftGold
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            val firstSegment = currentSegments.firstOrNull()
+                            Button(
+                                onClick = {
+                                    if (currentSegments.size > 1) {
+                                        showAyahRecitePicker = true
+                                    } else if (firstSegment != null) {
+                                        viewModel.playSurahAyah(firstSegment.surahNumber, firstSegment.startAyah)
+                                    }
+                                },
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = AntiqueGold,
+                                    contentColor = DarkGoldText
+                                ),
+                                shape = RoundedCornerShape(12.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                modifier = Modifier
+                                    .height(42.dp)
+                                    .testTag("lazuli569_play_page_btn")
+                            ) {
+                                Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("تلاوة الصفحة", fontWeight = FontWeight.Bold)
+                            }
+
+                            if (audioState.isPlaying || audioState.isBuffering || audioState.currentPositionMs > 0) {
+                                OutlinedButton(
+                                    onClick = { viewModel.audioPlayer.togglePlayPause() },
+                                    shape = RoundedCornerShape(12.dp),
+                                    border = BorderStroke(0.9.dp, SoftGold.copy(alpha = 0.7f)),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                    modifier = Modifier
+                                        .height(42.dp)
+                                        .weight(1f)
+                                        .testTag("lazuli569_audio_toggle_btn")
+                                ) {
+                                    Icon(
+                                        imageVector = if (audioState.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                                        contentDescription = "تشغيل أو إيقاف التلاوة",
+                                        tint = SoftGold,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(
+                                        text = "${audioState.surahName} (${ArabicTextUtils.toArabicDigits(audioState.currentAyahNumber)})",
+                                        color = Color.White,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        style = MaterialTheme.typography.labelMedium
+                                    )
+                                }
+                                IconButton(
+                                    onClick = onOpenAudioPlayer,
+                                    modifier = Modifier.size(42.dp)
+                                ) {
+                                    Icon(Icons.Filled.GraphicEq, contentDescription = "مشغل التلاوة", tint = SoftGold)
+                                }
+                            } else {
+                                Spacer(Modifier.weight(1f))
+                            }
+
+                            FilterChip(
+                                selected = followAudio,
+                                onClick = {
+                                    scope.launch { dataStore.setFollowAudioRecitation(!followAudio) }
+                                },
+                                modifier = Modifier.testTag("lazuli569_follow_audio_chip"),
+                                label = {
+                                    Text("تتبع التلاوة", style = MaterialTheme.typography.labelSmall)
+                                },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = Color(0xFF1A4F91),
+                                    selectedLabelColor = SoftGold,
+                                    labelColor = Color.White.copy(alpha = 0.78f)
+                                )
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Quick Surah / Juz / Page Jumper Sheet
+    if (showJumpSheet) {
+        val jumpSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        var jumpTab by remember { mutableIntStateOf(0) }
+        var pageInput by remember(currentPage) { mutableStateOf(currentPage.toString()) }
+
+        ModalBottomSheet(
+            onDismissRequest = { showJumpSheet = false },
+            sheetState = jumpSheetState,
+            containerColor = MaterialTheme.colorScheme.surface
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 580.dp)
+            ) {
+                Text(
+                    text = "فهرس المصحف المذهّب (${ArabicTextUtils.toArabicDigits(totalPages)} صفحة)",
+                    fontFamily = CalligraphyFontFamily,
+                    fontSize = 22.sp,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+                )
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedTextField(
+                        value = pageInput,
+                        onValueChange = { if (it.length <= 3 && it.all(Char::isDigit)) pageInput = it },
+                        label = { Text("انتقال لصفحة (١..٥٦٩)") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("lazuli569_jump_page_input")
+                    )
+                    Button(
+                        onClick = {
+                            val target = pageInput.toIntOrNull()?.coerceIn(1, totalPages) ?: return@Button
+                            currentPage = target
+                            showJumpSheet = false
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = AntiqueGold, contentColor = DarkGoldText),
+                        modifier = Modifier
+                            .height(52.dp)
+                            .testTag("lazuli569_jump_page_btn")
+                    ) {
+                        Text("انتقال", fontWeight = FontWeight.Bold)
+                    }
+                }
+
+                TabRow(selectedTabIndex = jumpTab) {
+                    Tab(selected = jumpTab == 0, onClick = { jumpTab = 0 }, text = { Text("السور (١١٤)") })
+                    Tab(selected = jumpTab == 1, onClick = { jumpTab = 1 }, text = { Text("الأجزاء (٣٠)") })
+                }
+
+                if (jumpTab == 0) {
+                    LazyColumn(
+                        contentPadding = PaddingValues(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(Lazuli569MushafPageMap.surahs, key = { it.number }) { surah ->
+                            Surface(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        currentPage = surah.bannerStartPage
+                                        showJumpSheet = false
+                                    }
+                                    .testTag("lazuli569_surah_item_${surah.number}"),
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(0.7.dp, MaterialTheme.colorScheme.outline)
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        AyahRosetteBadge(
+                                            number = surah.number,
+                                            accentColor = MaterialTheme.colorScheme.primary,
+                                            textColor = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        Column {
+                                            Text(
+                                                text = "سورة ${surah.arabicName}",
+                                                fontFamily = CalligraphyFontFamily,
+                                                fontSize = 18.sp,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                            Text(
+                                                text = "${ArabicTextUtils.toArabicDigits(surah.ayahCount)} آية • الجزء ${ArabicTextUtils.toArabicDigits(surah.juzNumber)}",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            text = "ص ${ArabicTextUtils.toArabicDigits(surah.bannerStartPage)}",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = null)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    LazyColumn(
+                        contentPadding = PaddingValues(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(Lazuli569MushafPageMap.ajza, key = { it.number }) { juz ->
+                            Surface(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        currentPage = juz.startPage
+                                        showJumpSheet = false
+                                    }
+                                    .testTag("lazuli569_juz_item_${juz.number}"),
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(0.7.dp, MaterialTheme.colorScheme.outline)
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        AyahRosetteBadge(
+                                            number = juz.number,
+                                            accentColor = MaterialTheme.colorScheme.primary,
+                                            textColor = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        Column {
+                                            Text(juz.arabicTitle, style = MaterialTheme.typography.titleMedium)
+                                            Text(
+                                                text = "سورة ${juz.startSurahName} • آية ${ArabicTextUtils.toArabicDigits(juz.startAyah)}",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        text = "ص ${ArabicTextUtils.toArabicDigits(juz.startPage)}",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // In-Mushaf Search Sheet (connected to existing search engine + mapped to 569 pages)
+    if (showSearchSheet) {
+        val searchSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        var localQuery by remember { mutableStateOf("") }
+        var localResults by remember { mutableStateOf<List<SearchResultItem>>(emptyList()) }
+        var isSearching by remember { mutableStateOf(false) }
+
+        LaunchedEffect(localQuery) {
+            if (localQuery.isBlank()) {
+                localResults = emptyList()
+                isSearching = false
+            } else {
+                isSearching = true
+                delay(180L)
+                localResults = onSearchVerses(localQuery)
+                isSearching = false
+            }
+        }
+
+        ModalBottomSheet(
+            onDismissRequest = { showSearchSheet = false },
+            sheetState = searchSheetState,
+            containerColor = MaterialTheme.colorScheme.surface
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 560.dp)
+                    .padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = "البحث في المصحف الشريف (٥٦٩ صفحة)",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                OutlinedTextField(
+                    value = localQuery,
+                    onValueChange = { localQuery = it },
+                    placeholder = { Text("ابحث عن آية أو كلمة أو اسم سورة...") },
+                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                    trailingIcon = {
+                        if (localQuery.isNotEmpty()) {
+                            IconButton(onClick = { localQuery = "" }) {
+                                Icon(Icons.Filled.Close, contentDescription = "مسح")
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("lazuli569_search_input")
+                )
+
+                if (isSearching) {
+                    Box(Modifier.fillMaxWidth().padding(20.dp), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator()
+                    }
+                } else if (localQuery.isBlank()) {
+                    Text(
+                        text = "اكتب كلمة أو اسم سورة للانتقال الفوري إلى صفحتها في هذا المصحف.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = 12.dp)
+                    )
+                } else if (localResults.isEmpty()) {
+                    Text(
+                        text = "لا توجد نتائج مطابقة للبحث.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = 12.dp)
+                    )
+                } else {
+                    LazyColumn(
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        contentPadding = PaddingValues(bottom = 24.dp)
+                    ) {
+                        items(localResults) { res ->
+                            val mappedPage = Lazuli569MushafPageMap.getPageForAyah(res.surahNumber, res.ayahNumber)
+                            Surface(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        currentPage = mappedPage
+                                        showSearchSheet = false
+                                    },
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                                border = BorderStroke(0.7.dp, MaterialTheme.colorScheme.outline)
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(
+                                            text = "سورة ${res.surahName} • آية ${ArabicTextUtils.toArabicDigits(res.ayahNumber)}",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                        Text(
+                                            text = "ص ${ArabicTextUtils.toArabicDigits(mappedPage)}",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = AntiqueGold,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                    Text(
+                                        text = res.ayahText,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Choose Surah/Ayah on Multi-Surah Pages for Recitation
+    if (showAyahRecitePicker) {
+        val pickerSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { showAyahRecitePicker = false },
+            sheetState = pickerSheetState,
+            containerColor = MaterialTheme.colorScheme.surface
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = "اختر السورة للتلاوة من صفحة ${ArabicTextUtils.toArabicDigits(currentPage)}",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                currentSegments.forEach { seg ->
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                showAyahRecitePicker = false
+                                viewModel.playSurahAyah(seg.surahNumber, seg.startAyah)
+                            },
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outline)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column {
+                                Text("سورة ${seg.surahName}", style = MaterialTheme.typography.titleMedium)
+                                Text(
+                                    text = "من الآية ${ArabicTextUtils.toArabicDigits(seg.startAyah)} إلى ${ArabicTextUtils.toArabicDigits(seg.endAyah)}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Icon(Icons.Filled.PlayArrow, contentDescription = "تشغيل", tint = MaterialTheme.colorScheme.primary)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(16.dp))
+            }
+        }
+    }
+
+    // Bookmark Editor Sheet for Current Page / Ayah
+    if (bookmarkSheetOpen) {
+        val editing = editingBookmark
+        val firstSeg = currentSegments.firstOrNull()
+        val targetSurah = editing?.surahNumber ?: firstSeg?.surahNumber ?: currentPrimarySurah
+        val targetSurahName = editing?.surahName ?: Lazuli569MushafPageMap.getSurahEntry(targetSurah).arabicName
+        val targetAyah = editing?.ayahNumber ?: firstSeg?.startAyah ?: 1
+        val targetPage = editing?.pageNumber ?: currentPage
+        BookmarkEditorBottomSheet(
+            surahNumber = targetSurah,
+            surahName = targetSurahName,
+            ayahNumber = targetAyah,
+            pageNumber = targetPage,
+            ayahText = "المصحف المذهّب (٥٦٩ صفحة) • صفحة ${ArabicTextUtils.toArabicDigits(targetPage)}",
+            initialColorTag = editing?.colorTag ?: BookmarkColorTag.BLUE,
+            initialNote = editing?.note.orEmpty(),
+            initialPageLevel = editing?.pageLevel ?: true,
+            existingBookmarkId = editing?.id,
+            onDismiss = {
+                bookmarkSheetOpen = false
+                editingBookmark = null
+            },
+            onSave = { colorTag, note, pageLevel ->
+                scope.launch {
+                    dataStore.saveOrUpdateBookmark(
+                        pageNumber = targetPage,
+                        surahNumber = targetSurah,
+                        surahName = targetSurahName,
+                        ayahNumber = targetAyah,
+                        colorTag = colorTag,
+                        note = note,
+                        pageLevel = pageLevel,
+                        existingId = editing?.id
+                    )
+                }
+                bookmarkSheetOpen = false
+                editingBookmark = null
+            }
+        )
+    }
+
+    // Bookmarks List Sheet for this Mushaf
+    if (showBookmarksSheet) {
+        val bookmarksSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { showBookmarksSheet = false },
+            sheetState = bookmarksSheetState,
+            containerColor = MaterialTheme.colorScheme.surface
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 540.dp)
+                    .padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "إشارات المصحف المذهّب (${ArabicTextUtils.toArabicDigits(bookmarks.size)})",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    TextButton(
+                        onClick = {
+                            showBookmarksSheet = false
+                            onOpenBookmarks()
+                        }
+                    ) {
+                        Text("كل الإشارات")
+                    }
+                }
+
+                if (bookmarks.isEmpty()) {
+                    Text(
+                        text = "لا توجد إشارات محفوظة في هذا المصحف بعد. اضغط على أيقونة الإشارة بالأعلى لحفظ الصفحة الحالية.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = 18.dp)
+                    )
+                } else {
+                    LazyColumn(
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        contentPadding = PaddingValues(bottom = 24.dp)
+                    ) {
+                        items(bookmarks, key = { it.id }) { item ->
+                            val tagColor = Color(item.colorTag.colorHex)
+                            Surface(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        currentPage = item.pageNumber
+                                        showBookmarksSheet = false
+                                    },
+                                shape = RoundedCornerShape(14.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                                border = BorderStroke(0.9.dp, tagColor.copy(alpha = 0.5f))
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                                    ) {
+                                        Text(
+                                            text = "ص ${ArabicTextUtils.toArabicDigits(item.pageNumber)} • سورة ${item.surahName}",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        if (item.note.isNotBlank()) {
+                                            Text(
+                                                text = item.note,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                        }
+                                        Text(
+                                            text = "${item.colorTag.shortLabel} • ${ArabicTextUtils.formatGregorianArabicDate(item.updatedAtMillis)}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = tagColor
+                                        )
+                                    }
+                                    Row {
+                                        IconButton(
+                                            onClick = {
+                                                editingBookmark = item
+                                                showBookmarksSheet = false
+                                                bookmarkSheetOpen = true
+                                            },
+                                            modifier = Modifier.size(42.dp)
+                                        ) {
+                                            Icon(Icons.Filled.Edit, contentDescription = "تعديل الإشارة")
+                                        }
+                                        IconButton(
+                                            onClick = {
+                                                scope.launch { dataStore.deleteBookmark(item.id) }
+                                            },
+                                            modifier = Modifier.size(42.dp)
+                                        ) {
+                                            Icon(
+                                                Icons.Filled.DeleteOutline,
+                                                contentDescription = "حذف الإشارة",
+                                                tint = MaterialTheme.colorScheme.error
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PdfPageCard(
+    pageNumber: Int,
+    pdfRenderer: Lazuli569PdfRenderer,
+    zoomScale: Float,
+    panOffset: Offset,
+    onDoubleTapZoom: () -> Unit,
+    onSingleTap: () -> Unit,
+    onTransform: (zoomChange: Float, panChange: Offset) -> Unit
+) {
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 6.dp, vertical = 4.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        val targetWidthPx = remember(maxWidth) {
+            (maxWidth.value * 2.4f).toInt().coerceIn(720, 1800)
+        }
+        val bitmap by produceState<Bitmap?>(initialValue = null, pageNumber, targetWidthPx) {
+            value = pdfRenderer.renderPage(pageNumber, targetWidthPx)
+        }
+
+        val frameModifier = Modifier
+            .fillMaxWidth()
+            .aspectRatio(bitmap?.let { it.width.toFloat() / it.height.coerceAtLeast(1).toFloat() } ?: 0.707f)
+            .clip(RoundedCornerShape(10.dp))
+            .background(Color.White)
+            .pointerInput(pageNumber) {
+                detectTapGestures(
+                    onDoubleTap = { onDoubleTapZoom() },
+                    onTap = { onSingleTap() }
+                )
+            }
+            .then(
+                if (zoomScale > 1.02f) {
+                    Modifier.pointerInput(pageNumber) {
+                        detectTransformGestures { _, pan, zoom, _ ->
+                            onTransform(zoom, pan)
+                        }
+                    }
+                } else {
+                    Modifier
+                }
+            )
+            .graphicsLayer {
+                scaleX = zoomScale
+                scaleY = zoomScale
+                translationX = panOffset.x
+                translationY = panOffset.y
+            }
+
+        Surface(
+            modifier = frameModifier,
+            shape = RoundedCornerShape(10.dp),
+            color = Color.White,
+            border = BorderStroke(1.dp, AntiqueGold.copy(alpha = 0.45f)),
+            shadowElevation = 4.dp
+        ) {
+            val rendered = bitmap
+            if (rendered != null && !rendered.isRecycled) {
+                Image(
+                    bitmap = rendered.asImageBitmap(),
+                    contentDescription = "صفحة المصحف الشريف رقم $pageNumber",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        CircularProgressIndicator(color = Color(0xFF1D4ED8))
+                        Text(
+                            text = "جاري عرض الصفحة ${ArabicTextUtils.toArabicDigits(pageNumber)}...",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Color(0xFF1E293B)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Close
@@ -74,14 +75,23 @@ fun IndexOptionsMenuDialog(
     onOpenKhatmah: () -> Unit,
     onOpenOfflineLibrary: () -> Unit,
     onOpenArabicDesign: () -> Unit = {},
+    onOpenMushafs: () -> Unit = {},
+    activeMushafLabel: String? = null,
+    activePluginLastSurahName: String? = null,
+    activePluginLastPage: Int? = null,
     onOpenSettings: () -> Unit
 ) {
     val context = LocalContext.current
     val progressState by viewModel.readingProgressState.collectAsStateWithLifecycle()
     val progress: ReadingProgress? = (progressState as? CloudUiState.Success)?.data
     val lastSurahNum = (progress?.lastSurahNumber ?: 1L).toInt()
-    val lastSurahName = progress?.lastSurahName ?: "الفاتحة"
+    val lastSurahName = activePluginLastSurahName ?: (progress?.lastSurahName ?: "الفاتحة")
     val lastAyahNum = (progress?.lastAyahNumber ?: 1L).toInt()
+    val lastPositionSubtitle = if (activePluginLastPage != null) {
+        "سورة $lastSurahName • صفحة ${ArabicTextUtils.toArabicDigits(activePluginLastPage)}"
+    } else {
+        "سورة $lastSurahName • آية ${ArabicTextUtils.toArabicDigits(lastAyahNum)}"
+    }
 
     var showHelpDialog by remember { mutableStateOf(false) }
 
@@ -189,9 +199,21 @@ fun IndexOptionsMenuDialog(
                     }
                     item {
                         IndexMenuRowItem(
+                            icon = Icons.AutoMirrored.Filled.MenuBook,
+                            title = "المصاحف الشريفة",
+                            subtitle = activeMushafLabel ?: "اختيار المصحف النشط والنسخ المعتمدة",
+                            testTag = "menu_item_mushafs",
+                            onClick = {
+                                onDismiss()
+                                onOpenMushafs()
+                            }
+                        )
+                    }
+                    item {
+                        IndexMenuRowItem(
                             icon = Icons.Filled.Restore,
                             title = "إلى آخر موضع قراءة",
-                            subtitle = "سورة $lastSurahName • آية ${ArabicTextUtils.toArabicDigits(lastAyahNum)}",
+                            subtitle = lastPositionSubtitle,
                             testTag = "menu_item_last_position",
                             onClick = {
                                 onDismiss()

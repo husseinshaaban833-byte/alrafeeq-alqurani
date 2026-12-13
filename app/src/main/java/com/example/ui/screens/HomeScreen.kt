@@ -52,6 +52,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -71,6 +72,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.local.QuranCatalog
 import com.example.data.model.ReadingProgress
+import com.example.mushafs.core.MushafsRegistry
 import com.example.ui.CloudUiState
 import com.example.ui.QuranViewModel
 import com.example.ui.components.GoldCircularProgressRing
@@ -112,7 +114,8 @@ fun HomeScreen(
     onOpenSettings: () -> Unit,
     onOpenOfflineLibrary: () -> Unit = {},
     onOpenReadingLog: () -> Unit = {},
-    onOpenWirdBookmarks: () -> Unit = {}
+    onOpenWirdBookmarks: () -> Unit = {},
+    onOpenMushafs: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val settings = LocalAppSettings.current
@@ -129,15 +132,28 @@ fun HomeScreen(
     val sessions by viewModel.readingSessions.collectAsStateWithLifecycle()
     val dailyVerse = viewModel.dailyVerse
 
+    val activeMushafId by MushafsRegistry.observeActiveMushafId(context)
+        .collectAsStateWithLifecycle(initialValue = MushafsRegistry.BUILTIN_MADINAH_ID)
+    val pluginPositions by MushafsRegistry.observeAllPluginPositions(context)
+        .collectAsStateWithLifecycle(initialValue = emptyMap())
+    val activeMushafDef = remember(activeMushafId) { MushafsRegistry.findDefinition(activeMushafId) }
+    val activePlugin = remember(activeMushafId) { MushafsRegistry.findPlugin(activeMushafId) }
+    val activePluginPos = pluginPositions[activeMushafId]
+
     val progress: ReadingProgress? = (progressState as? CloudUiState.Success)?.data
-    val lastSurahNum = (progress?.lastSurahNumber ?: 1L).toInt().coerceIn(1, 114)
+    val lastSurahNum = activePluginPos?.surahNumber ?: (progress?.lastSurahNumber ?: 1L).toInt().coerceIn(1, 114)
     val lastSurahInfo = QuranCatalog.getSurah(lastSurahNum)
-    val lastSurahName = progress?.lastSurahName?.ifBlank { lastSurahInfo.arabicName } ?: lastSurahInfo.arabicName
-    val lastAyahNum = (progress?.lastAyahNumber ?: 1L).toInt().coerceAtLeast(1)
-    val lastPageNum = (progress?.lastPageNumber ?: 1L).toInt().coerceIn(1, 604)
-    val khatmahPercent = (progress?.khatmahProgressPercent ?: 1L).toInt().coerceIn(0, 100)
+    val lastSurahName = activePluginPos?.surahName ?: (progress?.lastSurahName?.ifBlank { lastSurahInfo.arabicName } ?: lastSurahInfo.arabicName)
+    val lastAyahNum = activePluginPos?.ayahNumber ?: (progress?.lastAyahNumber ?: 1L).toInt().coerceAtLeast(1)
+    val lastPageNum = activePluginPos?.pageNumber ?: (progress?.lastPageNumber ?: 1L).toInt().coerceIn(1, 604)
+    val totalMushafPages = activePlugin?.pageMap?.totalPages ?: 604
+    val khatmahPercent = if (activePluginPos != null) {
+        ((activePluginPos.pageNumber / totalMushafPages.toDouble()) * 100.0).toInt().coerceIn(0, 100)
+    } else {
+        (progress?.khatmahProgressPercent ?: 1L).toInt().coerceIn(0, 100)
+    }
     val surahProgressPercent = progress?.effectiveSurahProgressPercent(lastSurahInfo.ayahCount) ?: 14
-    val lastReadTimeMillis = progress?.effectiveLastReadTimeMillis() ?: 0L
+    val lastReadTimeMillis = activePluginPos?.updatedAtMillis ?: (progress?.effectiveLastReadTimeMillis() ?: 0L)
     val relativeLastRead = ArabicTextUtils.formatRelativeTimeArabic(lastReadTimeMillis)
     val streakDays = (progress?.streakCount ?: 1L).toInt()
     val pagesToday = (progress?.pagesReadToday ?: 0L).toInt()
@@ -616,6 +632,59 @@ fun HomeScreen(
                             icon = Icons.Filled.CalendarMonth,
                             testTag = "quick_khatmah_btn",
                             onClick = onOpenKhatmah
+                        )
+                    }
+                }
+            }
+
+            // Mushafs Hub Banner: المصاحف الشريفة
+            item {
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onOpenMushafs() }
+                        .testTag("home_mushafs_banner"),
+                    shape = MaterialTheme.shapes.medium,
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, AntiqueGold.copy(alpha = 0.55f))
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.MenuBook,
+                                contentDescription = "المصاحف الشريفة",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Column {
+                                Text(
+                                    text = "المصاحف الشريفة (${ArabicTextUtils.toArabicDigits(MushafsRegistry.allDefinitions.size)})",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Text(
+                                    text = "النشط: ${activeMushafDef.arabicTitle}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                            contentDescription = "فتح شاشة المصاحف",
+                            tint = MaterialTheme.colorScheme.primary
                         )
                     }
                 }

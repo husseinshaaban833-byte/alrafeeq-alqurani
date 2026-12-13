@@ -1125,6 +1125,9 @@ class QuranViewModel(
         }
     }
 
+    suspend fun searchVersesReadOnly(query: String): List<SearchResultItem> =
+        quranRepository.searchVerses(query)
+
     fun runSemanticSearch(query: String) {
         if (query.isBlank()) return
         semanticJob?.cancel()

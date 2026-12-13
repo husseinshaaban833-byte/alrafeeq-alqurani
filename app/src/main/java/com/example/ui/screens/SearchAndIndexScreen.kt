@@ -55,6 +55,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -62,6 +63,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.firebase.AiUiState
 import com.example.data.local.QuranCatalog
+import com.example.mushafs.core.MushafsRegistry
 import com.example.ui.QuranViewModel
 import com.example.ui.components.AyahRosetteBadge
 import com.example.ui.theme.AntiqueGold
@@ -77,6 +79,8 @@ fun SearchAndIndexScreen(
     viewModel: QuranViewModel,
     initialTab: Int = 0,
     focusSearchNonce: Int = 0,
+    activeMushafId: String = MushafsRegistry.BUILTIN_MADINAH_ID,
+    onOpenMushafs: () -> Unit = {},
     onSelectSurahAyah: (surahNumber: Int, ayahNumber: Int?) -> Unit,
     onOpenReadingLog: () -> Unit = {},
     onOpenBookmarks: () -> Unit = {},
@@ -86,6 +90,14 @@ fun SearchAndIndexScreen(
     onOpenArabicDesign: () -> Unit = {},
     onOpenSettings: () -> Unit = {}
 ) {
+    val context = LocalContext.current
+    val activePlugin = remember(activeMushafId) { MushafsRegistry.findPlugin(activeMushafId) }
+    val activePageMap = activePlugin?.pageMap
+    val activeMushafDef = remember(activeMushafId) { MushafsRegistry.findDefinition(activeMushafId) }
+    val pluginPositions by MushafsRegistry.observeAllPluginPositions(context)
+        .collectAsStateWithLifecycle(initialValue = emptyMap())
+    val activePluginPos = pluginPositions[activeMushafId]
+    val totalMushafPages = activePageMap?.totalPages ?: 604
     val settings = LocalAppSettings.current
     val activeQuranFont = settings.arabicFont.toFontFamily()
     val activeQuranWeight = if (settings.isQuranTextBold) {
@@ -139,6 +151,10 @@ fun SearchAndIndexScreen(
             onOpenKhatmah = onOpenKhatmah,
             onOpenOfflineLibrary = onOpenOfflineLibrary,
             onOpenArabicDesign = onOpenArabicDesign,
+            onOpenMushafs = onOpenMushafs,
+            activeMushafLabel = activeMushafDef.arabicTitle,
+            activePluginLastSurahName = activePluginPos?.surahName,
+            activePluginLastPage = activePluginPos?.pageNumber,
             onOpenSettings = onOpenSettings
         )
     }
@@ -253,6 +269,39 @@ fun SearchAndIndexScreen(
                 }
             }
 
+            if (activePlugin != null) {
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp)
+                        .clickable { onOpenMushafs() }
+                        .testTag("index_active_mushaf_pill"),
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
+                    border = BorderStroke(0.8.dp, AntiqueGold.copy(alpha = 0.55f))
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "المصحف النشط: ${activeMushafDef.shortArabicTitle}",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Text(
+                            text = "تبديل المصحف",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = AntiqueGold,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+
             Spacer(modifier = Modifier.height(6.dp))
 
             TabRow(
@@ -311,8 +360,10 @@ fun SearchAndIndexScreen(
                                     modifier = Modifier.padding(14.dp),
                                     verticalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
+                                    val displayPage = activePageMap?.getPageForAyah(res.surahNumber, res.ayahNumber)
+                                        ?: res.pageNumber
                                     Text(
-                                        text = "سورة ${res.surahName} • آية ${ArabicTextUtils.toArabicDigits(res.ayahNumber)} (ص ${ArabicTextUtils.toArabicDigits(res.pageNumber)})",
+                                        text = "سورة ${res.surahName} • آية ${ArabicTextUtils.toArabicDigits(res.ayahNumber)} (ص ${ArabicTextUtils.toArabicDigits(displayPage)})",
                                         style = MaterialTheme.typography.labelLarge,
                                         color = MaterialTheme.colorScheme.primary
                                     )
@@ -357,15 +408,20 @@ fun SearchAndIndexScreen(
                                     OutlinedTextField(
                                         value = pageInput,
                                         onValueChange = { if (it.length <= 3 && it.all(Char::isDigit)) pageInput = it },
-                                        label = { Text("انتقال برقم الصفحة (1..604)") },
+                                        label = { Text("انتقال برقم الصفحة (1..$totalMushafPages)") },
                                         singleLine = true,
                                         modifier = Modifier.weight(1f)
                                     )
                                     Button(
                                         onClick = {
-                                            val p = pageInput.toIntOrNull()?.coerceIn(1, 604) ?: return@Button
-                                            val surah = QuranCatalog.getSurahForPage(p)
-                                            onSelectSurahAyah(surah.number, 1)
+                                            val p = pageInput.toIntOrNull()?.coerceIn(1, totalMushafPages) ?: return@Button
+                                            if (activePageMap != null) {
+                                                val range = activePageMap.getAyahRangeForPage(p)
+                                                onSelectSurahAyah(range.first.surahNumber, range.first.ayahNumber)
+                                            } else {
+                                                val surah = QuranCatalog.getSurahForPage(p)
+                                                onSelectSurahAyah(surah.number, 1)
+                                            }
                                         },
                                         enabled = pageInput.isNotBlank(),
                                         colors = ButtonDefaults.buttonColors(containerColor = AntiqueGold, contentColor = DarkGoldText),
@@ -416,8 +472,9 @@ fun SearchAndIndexScreen(
                                             }
                                         }
                                         Row(verticalAlignment = Alignment.CenterVertically) {
+                                            val displayStartPage = activePageMap?.getSurahStartPage(surah.number) ?: surah.startPage
                                             Text(
-                                                text = "ص ${ArabicTextUtils.toArabicDigits(surah.startPage)}",
+                                                text = "ص ${ArabicTextUtils.toArabicDigits(displayStartPage)}",
                                                 style = MaterialTheme.typography.labelMedium,
                                                 color = MaterialTheme.colorScheme.primary
                                             )
@@ -476,8 +533,9 @@ fun SearchAndIndexScreen(
                                                 )
                                             }
                                         }
+                                        val displayJuzPage = activePageMap?.getJuzStartPage(juz.number) ?: juz.startPage
                                         Text(
-                                            text = "ص ${ArabicTextUtils.toArabicDigits(juz.startPage)}",
+                                            text = "ص ${ArabicTextUtils.toArabicDigits(displayJuzPage)}",
                                             style = MaterialTheme.typography.labelMedium,
                                             color = MaterialTheme.colorScheme.primary
                                         )

@@ -30,6 +30,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.Login
 import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CloudDone
@@ -119,6 +120,7 @@ fun ToolsHubScreen(
     viewModel: QuranViewModel,
     initialSection: ToolSection = ToolSection.HUB,
     onOpenSurahAyah: (surahNumber: Int, ayahNumber: Int) -> Unit = { _, _ -> },
+    onOpenMushafs: () -> Unit = {},
     onOpenFullSettings: () -> Unit = {},
     onOpenPrayerSettings: () -> Unit = onOpenFullSettings,
     onSignedOut: () -> Unit
@@ -204,6 +206,15 @@ fun ToolsHubScreen(
                         }
                     }
 
+                    item {
+                        ToolTileCard(
+                            icon = Icons.AutoMirrored.Filled.MenuBook,
+                            title = "المصاحف الشريفة",
+                            subtitle = "التنقل بين مصحف المدينة التفاعلي والمصحف الشريف المذهّب (٥٦٩ صفحة)",
+                            testTag = "tool_mushafs_card",
+                            onClick = onOpenMushafs
+                        )
+                    }
                     item {
                         ToolTileCard(
                             icon = Icons.Filled.Settings,
