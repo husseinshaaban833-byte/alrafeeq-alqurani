@@ -1,6 +1,9 @@
 package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -38,6 +41,7 @@ import androidx.compose.material.icons.automirrored.filled.NoteAdd
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkAdd
+import androidx.compose.material.icons.filled.BookmarkAdded
 import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Info
@@ -46,7 +50,6 @@ import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.SwipeUp
-import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material3.Button
@@ -78,9 +81,11 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -92,6 +97,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.firebase.AiUiState
 import com.example.data.model.ArabicFontChoice
@@ -122,8 +130,9 @@ import com.example.ui.theme.toComposeWeight
 import com.example.ui.theme.toFontFamily
 import com.example.ui.theme.toPalette
 import com.example.util.ArabicTextUtils
-import com.example.util.PrayerTimesCalculator
 import com.example.util.ShareCardHelper
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
 
 private data class BookmarkModalRequest(
     val ayah: Ayah,
@@ -149,7 +158,7 @@ fun MushafScreen(
     val audioState by viewModel.audioState.collectAsStateWithLifecycle()
     val zenMode by viewModel.zenMode.collectAsStateWithLifecycle()
     val tadabburState by viewModel.tadabburState.collectAsStateWithLifecycle()
-    val activeSession by viewModel.activeReadingSession.collectAsStateWithLifecycle()
+    val currentReadingAyah by viewModel.currentReadingAyah.collectAsStateWithLifecycle()
     val activeWird by viewModel.activeWirdBookmark.collectAsStateWithLifecycle()
     val favoritesState by viewModel.favoritesState.collectAsStateWithLifecycle()
     val activeEditionMap by viewModel.activeEditionTextMap.collectAsStateWithLifecycle()
@@ -201,9 +210,17 @@ fun MushafScreen(
         onDispose { view.keepScreenOn = false }
     }
 
-    DisposableEffect(Unit) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) {
+                viewModel.flushReadingProgressOnBackground()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
-            viewModel.saveActiveReadingSession(minDurationSeconds = 5L, showToast = false)
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            viewModel.flushAndFinalizeReadingSessionOnExit()
         }
     }
 
@@ -213,37 +230,71 @@ fun MushafScreen(
     var bookmarkModalRequest by remember { mutableStateOf<BookmarkModalRequest?>(null) }
     var showReaderSettings by remember { mutableStateOf(false) }
     var showTajweedLegend by remember { mutableStateOf(false) }
+    var saveConfirmNonce by remember { mutableIntStateOf(0) }
+    var showSavedFeedback by remember { mutableStateOf(false) }
+    var isPositioningInitialScroll by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
 
-    LaunchedEffect(surahDetail?.info?.number, targetAyah) {
+    LaunchedEffect(saveConfirmNonce) {
+        if (saveConfirmNonce > 0) {
+            showSavedFeedback = true
+            delay(1400L)
+            showSavedFeedback = false
+        }
+    }
+
+    LaunchedEffect(surahDetail?.info?.number, targetAyah, browseMode) {
         val ayahs = surahDetail?.ayahs.orEmpty()
         if (ayahs.isNotEmpty()) {
             val anchor = targetAyah?.let { t -> ayahs.firstOrNull { it.numberInSurah == t } } ?: ayahs.first()
             viewModel.startReadingSession(anchor)
-        }
-        if (targetAyah != null && ayahs.isNotEmpty() && browseMode != BrowseMode.SWIPE_UP) {
-            val idx = ayahs.indexOfFirst { it.numberInSurah == targetAyah }
-            if (idx >= 0) {
-                listState.animateScrollToItem(idx + 1)
+            if (targetAyah != null && browseMode != BrowseMode.SWIPE_UP) {
+                isPositioningInitialScroll = true
+                try {
+                    if (browseMode == BrowseMode.CONTINUOUS_SCROLL) {
+                        val idx = ayahs.indexOfFirst { it.numberInSurah == targetAyah }
+                        if (idx >= 0) {
+                            listState.scrollToItem(idx + 1)
+                        }
+                    } else {
+                        val pageList = ayahs.groupBy { it.page }.toSortedMap().values.toList()
+                        val pageIdx = pageList.indexOfFirst { pageAyahs ->
+                            pageAyahs.any { it.numberInSurah == targetAyah }
+                        }
+                        if (pageIdx >= 0) {
+                            listState.scrollToItem(pageIdx + 1)
+                        }
+                    }
+                } finally {
+                    isPositioningInitialScroll = false
+                }
             }
         }
     }
 
-    LaunchedEffect(listState.firstVisibleItemIndex, surahDetail?.ayahs, browseMode) {
+    LaunchedEffect(listState, surahDetail?.ayahs, browseMode) {
         if (browseMode == BrowseMode.SWIPE_UP) return@LaunchedEffect
         val ayahs = surahDetail?.ayahs.orEmpty()
         if (ayahs.isEmpty()) return@LaunchedEffect
-        val itemIdx = listState.firstVisibleItemIndex
-        val currentAyah = if (browseMode == BrowseMode.CONTINUOUS_SCROLL) {
-            ayahs.getOrNull((itemIdx - 1).coerceIn(0, ayahs.lastIndex))
+        val pageList = if (browseMode == BrowseMode.PAGE_BY_PAGE) {
+            ayahs.groupBy { it.page }.toSortedMap().values.toList()
         } else {
-            val pageList = ayahs.groupBy { it.page }.toSortedMap().values.toList()
-            val pageIdx = (itemIdx - 1).coerceIn(0, (pageList.size - 1).coerceAtLeast(0))
-            pageList.getOrNull(pageIdx)?.lastOrNull()
+            emptyList()
         }
-        if (currentAyah != null) {
-            viewModel.updateReadingSessionAyah(currentAyah)
-        }
+        snapshotFlow { listState.firstVisibleItemIndex }
+            .distinctUntilChanged()
+            .collect { itemIdx ->
+                if (isPositioningInitialScroll) return@collect
+                val currentAyah = if (browseMode == BrowseMode.CONTINUOUS_SCROLL) {
+                    ayahs.getOrNull((itemIdx - 1).coerceIn(0, ayahs.lastIndex))
+                } else {
+                    val pageIdx = (itemIdx - 1).coerceIn(0, (pageList.size - 1).coerceAtLeast(0))
+                    pageList.getOrNull(pageIdx)?.firstOrNull()
+                }
+                if (currentAyah != null) {
+                    viewModel.updateReadingSessionAyah(currentAyah)
+                }
+            }
     }
 
     Box(
@@ -367,8 +418,38 @@ fun MushafScreen(
                         }
                     }
 
-                    // Daily Wird Bookmark & Live Reading Session Strip
+                    // Reading Position Context, Save Page/Position & Daily Wird Strip
                     HorizontalDivider(color = palette.border.copy(alpha = 0.5f))
+                    val currentAnchorAyah = currentReadingAyah
+                        ?.takeIf { it.surahNumber == surahDetail?.info?.number }
+                        ?: surahDetail?.ayahs?.firstOrNull()
+                    val currentPageNum = currentAnchorAyah?.page ?: (surahDetail?.info?.startPage ?: 1)
+                    val currentJuzNum = currentAnchorAyah?.juz?.takeIf { it > 0 }
+                        ?: (surahDetail?.info?.juzNumber ?: 1)
+                    val currentPageBookmark = pageBookmarksByPage[currentPageNum]
+
+                    val saveIconScale by animateFloatAsState(
+                        targetValue = if (showSavedFeedback) 1.18f else 1f,
+                        animationSpec = spring(dampingRatio = 0.55f),
+                        label = "mushaf_save_icon_scale"
+                    )
+                    val savePillBg by animateColorAsState(
+                        targetValue = when {
+                            showSavedFeedback -> palette.accent.copy(alpha = 0.26f)
+                            currentPageBookmark != null -> Color(currentPageBookmark.colorTagEnum().colorHex).copy(alpha = 0.22f)
+                            else -> palette.background.copy(alpha = 0.55f)
+                        },
+                        label = "mushaf_save_pill_bg"
+                    )
+                    val savePillBorder by animateColorAsState(
+                        targetValue = when {
+                            showSavedFeedback -> palette.accent
+                            currentPageBookmark != null -> Color(currentPageBookmark.colorTagEnum().colorHex)
+                            else -> palette.border
+                        },
+                        label = "mushaf_save_pill_border"
+                    )
+
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -376,95 +457,82 @@ fun MushafScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Timer,
-                                contentDescription = null,
-                                tint = palette.accent,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Text(
-                                text = PrayerTimesCalculator.formatDurationHms(activeSession?.elapsedSeconds ?: 0L),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = palette.textPrimary,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Surface(
-                                modifier = Modifier
-                                    .clickable {
-                                        viewModel.saveActiveReadingSession(
-                                            minDurationSeconds = 1L,
-                                            showToast = true,
-                                            restartAfter = true
-                                        )
-                                    }
-                                    .testTag("mushaf_save_session_btn"),
-                                shape = RoundedCornerShape(10.dp),
-                                color = palette.accent.copy(alpha = 0.16f),
-                                border = BorderStroke(0.7.dp, palette.accent.copy(alpha = 0.5f))
-                            ) {
-                                Text(
-                                    text = "حفظ الجلسة",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = palette.accent,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                )
-                            }
-                        }
+                        Text(
+                            text = buildString {
+                                append("ص ${ArabicTextUtils.toArabicDigits(currentPageNum)}")
+                                currentAnchorAyah?.let {
+                                    append(" • آية ${ArabicTextUtils.toArabicDigits(it.numberInSurah)}")
+                                }
+                                append(" • ج ${ArabicTextUtils.toArabicDigits(currentJuzNum)}")
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            color = palette.textSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
 
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            val currentAnchorAyah = activeSession?.lastAyah ?: surahDetail?.ayahs?.firstOrNull()
-                            val currentPageNum = currentAnchorAyah?.page ?: 1
-                            val currentPageBookmark = pageBookmarksByPage[currentPageNum]
                             Surface(
                                 modifier = Modifier
-                                    .clickable {
-                                        currentAnchorAyah?.let { anchor ->
-                                            bookmarkModalRequest = BookmarkModalRequest(
-                                                ayah = anchor,
-                                                existing = currentPageBookmark,
-                                                pageLevel = true
-                                            )
+                                    .combinedClickable(
+                                        onClick = {
+                                            currentAnchorAyah?.let { anchor ->
+                                                viewModel.confirmSaveReadingPositionAndPage(anchor)
+                                                saveConfirmNonce++
+                                            }
+                                        },
+                                        onLongClick = {
+                                            currentAnchorAyah?.let { anchor ->
+                                                bookmarkModalRequest = BookmarkModalRequest(
+                                                    ayah = anchor,
+                                                    existing = currentPageBookmark,
+                                                    pageLevel = true
+                                                )
+                                            }
                                         }
-                                    }
+                                    )
                                     .testTag("mushaf_bookmark_page_pill"),
                                 shape = RoundedCornerShape(10.dp),
-                                color = if (currentPageBookmark != null) {
-                                    Color(currentPageBookmark.colorTagEnum().colorHex).copy(alpha = 0.22f)
-                                } else {
-                                    palette.background.copy(alpha = 0.55f)
-                                },
-                                border = BorderStroke(
-                                    0.7.dp,
-                                    if (currentPageBookmark != null) Color(currentPageBookmark.colorTagEnum().colorHex) else palette.border
-                                )
+                                color = savePillBg,
+                                border = BorderStroke(0.8.dp, savePillBorder)
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     Icon(
-                                        imageVector = if (currentPageBookmark != null) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
-                                        contentDescription = "إشارة للصفحة",
-                                        tint = if (currentPageBookmark != null) Color(currentPageBookmark.colorTagEnum().colorHex) else palette.accent,
-                                        modifier = Modifier.size(14.dp)
+                                        imageVector = when {
+                                            showSavedFeedback -> Icons.Filled.BookmarkAdded
+                                            currentPageBookmark != null -> Icons.Filled.Bookmark
+                                            else -> Icons.Outlined.BookmarkBorder
+                                        },
+                                        contentDescription = "حفظ موضع القراءة والصفحة",
+                                        tint = when {
+                                            showSavedFeedback -> palette.accent
+                                            currentPageBookmark != null -> Color(currentPageBookmark.colorTagEnum().colorHex)
+                                            else -> palette.accent
+                                        },
+                                        modifier = Modifier
+                                            .size(15.dp)
+                                            .graphicsLayer {
+                                                scaleX = saveIconScale
+                                                scaleY = saveIconScale
+                                            }
                                     )
                                     Text(
-                                        text = if (currentPageBookmark != null) {
-                                            "ص ${ArabicTextUtils.toArabicDigits(currentPageNum)} محفوظة"
-                                        } else {
-                                            "حفظ الصفحة"
+                                        text = when {
+                                            showSavedFeedback -> "تم الحفظ"
+                                            currentPageBookmark != null -> "ص ${ArabicTextUtils.toArabicDigits(currentPageNum)} محفوظة"
+                                            else -> "حفظ الصفحة"
                                         },
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = palette.textPrimary,
+                                        color = if (showSavedFeedback) palette.accent else palette.textPrimary,
+                                        fontWeight = if (showSavedFeedback) FontWeight.Bold else FontWeight.Medium,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -484,9 +552,8 @@ fun MushafScreen(
                                                 currentWird.ayahNumber.toInt()
                                             )
                                         } else {
-                                            val anchor = activeSession?.lastAyah ?: surahDetail?.ayahs?.firstOrNull()
-                                            if (anchor != null) {
-                                                viewModel.markDailyWirdBookmark(anchor)
+                                            if (currentAnchorAyah != null) {
+                                                viewModel.markDailyWirdBookmark(currentAnchorAyah)
                                             }
                                         }
                                     }
@@ -496,7 +563,7 @@ fun MushafScreen(
                                 border = BorderStroke(0.7.dp, palette.border)
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
@@ -603,16 +670,29 @@ fun MushafScreen(
                     }
                 } else if (browseMode == BrowseMode.SWIPE_UP) {
                     val pagerState = rememberPagerState(pageCount = { detail.ayahs.size })
+                    var isPositioningPager by remember { mutableStateOf(false) }
                     LaunchedEffect(surahDetail?.info?.number, targetAyah) {
                         if (targetAyah != null) {
                             val idx = detail.ayahs.indexOfFirst { it.numberInSurah == targetAyah }
-                            if (idx >= 0) pagerState.animateScrollToPage(idx)
+                            if (idx >= 0) {
+                                isPositioningPager = true
+                                try {
+                                    pagerState.scrollToPage(idx)
+                                } finally {
+                                    isPositioningPager = false
+                                }
+                            }
                         }
                     }
-                    LaunchedEffect(pagerState.currentPage, detail.ayahs) {
-                        detail.ayahs.getOrNull(pagerState.currentPage)?.let {
-                            viewModel.updateReadingSessionAyah(it)
-                        }
+                    LaunchedEffect(pagerState, detail.ayahs) {
+                        snapshotFlow { pagerState.currentPage }
+                            .distinctUntilChanged()
+                            .collect { pageIdx ->
+                                if (isPositioningPager) return@collect
+                                detail.ayahs.getOrNull(pageIdx)?.let {
+                                    viewModel.updateReadingSessionAyah(it)
+                                }
+                            }
                     }
 
                     Column(modifier = Modifier.fillMaxSize()) {
