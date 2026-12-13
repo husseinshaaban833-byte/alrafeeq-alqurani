@@ -2,10 +2,17 @@ package com.example.mushafs.lazuli569
 
 import android.graphics.Bitmap
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -39,6 +46,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.BookmarkAdded
 import androidx.compose.material.icons.filled.Bookmarks
 import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.Close
@@ -82,6 +90,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -101,6 +110,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.model.BookmarkColorTag
 import com.example.data.model.SearchResultItem
@@ -114,11 +126,16 @@ import com.example.ui.theme.DarkGoldText
 import com.example.ui.theme.LocalAppSettings
 import com.example.ui.theme.SoftGold
 import com.example.util.ArabicTextUtils
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
 fun Lazuli569MushafViewerScreen(
     viewModel: QuranViewModel,
@@ -164,9 +181,21 @@ fun Lazuli569MushafViewerScreen(
         mutableIntStateOf(computed)
     }
     var hasInitializedLastPosition by remember { mutableStateOf(false) }
-    var resumeBannerMessage by remember { mutableStateOf<String?>(null) }
+    var isProgrammaticScroll by remember { mutableStateOf(false) }
+    var saveConfirmNonce by remember { mutableIntStateOf(0) }
+    var showSavedFeedback by remember { mutableStateOf(false) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val ioFlushScope = remember { CoroutineScope(SupervisorJob() + Dispatchers.IO) }
 
-    // Resolve last saved reading position when opened without an explicit target
+    LaunchedEffect(saveConfirmNonce) {
+        if (saveConfirmNonce > 0) {
+            showSavedFeedback = true
+            delay(1400L)
+            showSavedFeedback = false
+        }
+    }
+
+    // Resolve last saved reading position silently when opened without an explicit target
     LaunchedEffect(initialPage, initialSurah, initialAyah) {
         if (initialPage != null) {
             currentPage = initialPage.coerceIn(1, totalPages)
@@ -178,17 +207,8 @@ fun Lazuli569MushafViewerScreen(
             val saved = dataStore.getLastPositionSnapshot()
             if (saved != null && saved.pageNumber > 1) {
                 currentPage = saved.pageNumber.coerceIn(1, totalPages)
-                resumeBannerMessage =
-                    "متابعة القراءة من آخر موضع • صفحة ${ArabicTextUtils.toArabicDigits(currentPage)} (سورة ${saved.surahName})"
             }
             hasInitializedLastPosition = true
-        }
-    }
-
-    LaunchedEffect(resumeBannerMessage) {
-        if (resumeBannerMessage != null) {
-            delay(4500L)
-            resumeBannerMessage = null
         }
     }
 
@@ -211,23 +231,30 @@ fun Lazuli569MushafViewerScreen(
     )
 
     // Keep pager / list synced when currentPage changes programmatically
-    LaunchedEffect(currentPage, isVerticalScroll) {
+    LaunchedEffect(currentPage, isVerticalScroll, hasInitializedLastPosition) {
+        if (!hasInitializedLastPosition) return@LaunchedEffect
         val targetIndex = (currentPage - 1).coerceIn(0, totalPages - 1)
-        if (!isVerticalScroll && pagerState.currentPage != targetIndex) {
-            pagerState.scrollToPage(targetIndex)
-        } else if (isVerticalScroll && verticalListState.firstVisibleItemIndex != targetIndex) {
-            verticalListState.scrollToItem(targetIndex)
+        isProgrammaticScroll = true
+        try {
+            if (!isVerticalScroll && pagerState.currentPage != targetIndex) {
+                pagerState.scrollToPage(targetIndex)
+            } else if (isVerticalScroll && verticalListState.firstVisibleItemIndex != targetIndex) {
+                verticalListState.scrollToItem(targetIndex)
+            }
+        } finally {
+            isProgrammaticScroll = false
         }
         zoomScale = 1f
         panOffset = Offset.Zero
     }
 
     // Track user swipes in horizontal pager
-    LaunchedEffect(pagerState, isVerticalScroll) {
-        if (!isVerticalScroll) {
+    LaunchedEffect(pagerState, isVerticalScroll, hasInitializedLastPosition) {
+        if (!isVerticalScroll && hasInitializedLastPosition) {
             snapshotFlow { pagerState.currentPage }
                 .distinctUntilChanged()
                 .collect { pageIndex ->
+                    if (isProgrammaticScroll) return@collect
                     val newPage = (pageIndex + 1).coerceIn(1, totalPages)
                     if (newPage != currentPage) {
                         currentPage = newPage
@@ -237,11 +264,12 @@ fun Lazuli569MushafViewerScreen(
     }
 
     // Track user scrolls in vertical list
-    LaunchedEffect(verticalListState, isVerticalScroll) {
-        if (isVerticalScroll) {
+    LaunchedEffect(verticalListState, isVerticalScroll, hasInitializedLastPosition) {
+        if (isVerticalScroll && hasInitializedLastPosition) {
             snapshotFlow { verticalListState.firstVisibleItemIndex }
                 .distinctUntilChanged()
                 .collect { itemIndex ->
+                    if (isProgrammaticScroll) return@collect
                     val newPage = (itemIndex + 1).coerceIn(1, totalPages)
                     if (newPage != currentPage) {
                         currentPage = newPage
@@ -250,17 +278,63 @@ fun Lazuli569MushafViewerScreen(
         }
     }
 
-    // Automatically persist Last Reading Position & preload adjacent PDF pages
+    // Silently persist Last Reading Position (debounced) & update reading log + preload adjacent PDF pages
     LaunchedEffect(currentPage, hasInitializedLastPosition) {
         if (!hasInitializedLastPosition) return@LaunchedEffect
-        val primarySurah = Lazuli569MushafPageMap.getPrimarySurahForPage(currentPage)
-        val range = Lazuli569MushafPageMap.getAyahRangeForPage(currentPage)
-        dataStore.saveLastPosition(
-            pageNumber = currentPage,
-            surahNumber = primarySurah,
-            ayahNumber = range.first.ayahNumber
-        )
         pdfRenderer.preloadAdjacentPages(currentPage)
+        val primarySurah = Lazuli569MushafPageMap.getPrimarySurahForPage(currentPage)
+        val surahName = Lazuli569MushafPageMap.getSurahEntry(primarySurah).arabicName
+        val range = Lazuli569MushafPageMap.getAyahRangeForPage(currentPage)
+        val juz = Lazuli569MushafPageMap.getJuzForPage(currentPage)
+        viewModel.updatePluginReadingSession(
+            surahNumber = primarySurah,
+            surahName = surahName,
+            ayahNumber = range.first.ayahNumber,
+            pageNumber = currentPage,
+            juzNumber = juz,
+            debounce = true,
+            forceLogSave = false
+        )
+        delay(550L)
+        withContext(NonCancellable) {
+            dataStore.saveLastPosition(
+                pageNumber = currentPage,
+                surahNumber = primarySurah,
+                ayahNumber = range.first.ayahNumber
+            )
+        }
+    }
+
+    // Flush last reading position & reading log immediately when backgrounded or leaving the screen
+    val latestPageState = rememberUpdatedState(currentPage)
+    val latestInitializedState = rememberUpdatedState(hasInitializedLastPosition)
+    DisposableEffect(lifecycleOwner, dataStore) {
+        fun flushPositionNow(finalizeSession: Boolean) {
+            if (latestInitializedState.value) {
+                val pageToSave = latestPageState.value
+                val primarySurah = Lazuli569MushafPageMap.getPrimarySurahForPage(pageToSave)
+                val range = Lazuli569MushafPageMap.getAyahRangeForPage(pageToSave)
+                ioFlushScope.launch {
+                    dataStore.saveLastPosition(
+                        pageNumber = pageToSave,
+                        surahNumber = primarySurah,
+                        ayahNumber = range.first.ayahNumber
+                    )
+                }
+            }
+            viewModel.flushPluginReadingSession(finalize = finalizeSession)
+        }
+
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) {
+                flushPositionNow(finalizeSession = false)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            flushPositionNow(finalizeSession = true)
+        }
     }
 
     // Sync PDF page with live audio recitation when followAudio is enabled
@@ -376,24 +450,86 @@ fun Lazuli569MushafViewerScreen(
                                         tint = SoftGold
                                     )
                                 }
-                                IconButton(
-                                    onClick = {
-                                        editingBookmark = currentPageBookmarks.firstOrNull { it.pageLevel }
-                                        bookmarkSheetOpen = true
+                                val isPageBookmarked = currentPageBookmarks.isNotEmpty()
+                                val bookmarkIconScale by animateFloatAsState(
+                                    targetValue = if (showSavedFeedback) 1.18f else 1f,
+                                    animationSpec = spring(
+                                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                                        stiffness = Spring.StiffnessMedium
+                                    ),
+                                    label = "lazuli_save_icon_scale"
+                                )
+                                val bookmarkIconTint by animateColorAsState(
+                                    targetValue = when {
+                                        showSavedFeedback -> Color(0xFF4ADE80)
+                                        isPageBookmarked -> AntiqueGold
+                                        else -> Color.White
                                     },
+                                    animationSpec = tween(durationMillis = 220),
+                                    label = "lazuli_save_icon_tint"
+                                )
+                                Surface(
                                     modifier = Modifier
                                         .size(48.dp)
-                                        .testTag("lazuli569_bookmark_page_btn")
+                                        .clip(CircleShape)
+                                        .combinedClickable(
+                                            onClick = {
+                                                val range = Lazuli569MushafPageMap.getAyahRangeForPage(currentPage)
+                                                val primarySurah = Lazuli569MushafPageMap.getPrimarySurahForPage(currentPage)
+                                                val surahName = Lazuli569MushafPageMap.getSurahEntry(primarySurah).arabicName
+                                                val existingPageBm = currentPageBookmarks.firstOrNull { it.pageLevel }
+                                                ioFlushScope.launch {
+                                                    dataStore.saveLastPosition(
+                                                        pageNumber = currentPage,
+                                                        surahNumber = primarySurah,
+                                                        ayahNumber = range.first.ayahNumber
+                                                    )
+                                                    dataStore.saveOrUpdateBookmark(
+                                                        pageNumber = currentPage,
+                                                        surahNumber = existingPageBm?.surahNumber ?: primarySurah,
+                                                        surahName = existingPageBm?.surahName ?: surahName,
+                                                        ayahNumber = existingPageBm?.ayahNumber ?: range.first.ayahNumber,
+                                                        colorTag = existingPageBm?.colorTag ?: BookmarkColorTag.BLUE,
+                                                        note = existingPageBm?.note.orEmpty(),
+                                                        pageLevel = true,
+                                                        existingId = existingPageBm?.id
+                                                    )
+                                                }
+                                                viewModel.updatePluginReadingSession(
+                                                    surahNumber = primarySurah,
+                                                    surahName = surahName,
+                                                    ayahNumber = range.first.ayahNumber,
+                                                    pageNumber = currentPage,
+                                                    juzNumber = currentJuz,
+                                                    debounce = false,
+                                                    forceLogSave = true
+                                                )
+                                                saveConfirmNonce++
+                                            },
+                                            onLongClick = {
+                                                editingBookmark = currentPageBookmarks.firstOrNull { it.pageLevel }
+                                                bookmarkSheetOpen = true
+                                            }
+                                        )
+                                        .testTag("lazuli569_bookmark_page_btn"),
+                                    color = Color.Transparent,
+                                    shape = CircleShape
                                 ) {
-                                    Icon(
-                                        imageVector = if (currentPageBookmarks.isNotEmpty()) {
-                                            Icons.Filled.Bookmark
-                                        } else {
-                                            Icons.Outlined.BookmarkBorder
-                                        },
-                                        contentDescription = "حفظ إشارة مرجعية للصفحة",
-                                        tint = if (currentPageBookmarks.isNotEmpty()) AntiqueGold else Color.White
-                                    )
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = when {
+                                                showSavedFeedback -> Icons.Filled.BookmarkAdded
+                                                isPageBookmarked -> Icons.Filled.Bookmark
+                                                else -> Icons.Outlined.BookmarkBorder
+                                            },
+                                            contentDescription = "حفظ موضع القراءة والصفحة الحالية",
+                                            tint = bookmarkIconTint,
+                                            modifier = Modifier.graphicsLayer {
+                                                scaleX = bookmarkIconScale
+                                                scaleY = bookmarkIconScale
+                                            }
+                                        )
+                                    }
                                 }
                                 IconButton(
                                     onClick = { showBookmarksSheet = true },
@@ -422,40 +558,6 @@ fun Lazuli569MushafViewerScreen(
                                     )
                                 }
                             }
-                        }
-                    }
-                }
-            }
-
-            // Resume Last Reading Position Banner
-            AnimatedVisibility(visible = resumeBannerMessage != null && !zenMode) {
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 6.dp)
-                        .testTag("lazuli569_resume_banner"),
-                    shape = RoundedCornerShape(12.dp),
-                    color = AntiqueGold.copy(alpha = 0.2f),
-                    border = BorderStroke(0.9.dp, AntiqueGold)
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = resumeBannerMessage.orEmpty(),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = SoftGold,
-                            modifier = Modifier.weight(1f)
-                        )
-                        IconButton(
-                            onClick = { resumeBannerMessage = null },
-                            modifier = Modifier.size(32.dp)
-                        ) {
-                            Icon(Icons.Filled.Close, contentDescription = "إخفاء", tint = SoftGold, modifier = Modifier.size(16.dp))
                         }
                     }
                 }
