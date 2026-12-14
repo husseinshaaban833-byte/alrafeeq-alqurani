@@ -227,8 +227,8 @@ fun IslamicOrnamentalFrame(
                 .padding(
                     when (frameStyle) {
                         IslamicFrameStyle.NONE -> 4.dp
-                        IslamicFrameStyle.SOFT_MINIMAL -> 4.dp
-                        else -> 8.dp
+                        IslamicFrameStyle.SOFT_MINIMAL -> 6.dp
+                        else -> 14.dp
                     }
                 )
         ) {

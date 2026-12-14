@@ -93,6 +93,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
@@ -122,10 +123,13 @@ import com.example.ui.components.QuickAyahActionSheet
 import com.example.ui.components.SurahHeaderCartouche
 import com.example.ui.components.TajweedColorGuideDialog
 import com.example.ui.theme.AntiqueGold
+import com.example.ui.theme.ArabicLineHeightStyle
+import com.example.ui.theme.ArabicPlatformTextStyle
 import com.example.ui.theme.CalligraphyFontFamily
 import com.example.ui.theme.DarkGoldText
 import com.example.ui.theme.LocalAppSettings
 import com.example.ui.theme.TafsirFontFamily
+import com.example.ui.theme.quranTextStyle
 import com.example.ui.theme.toComposeWeight
 import com.example.ui.theme.toFontFamily
 import com.example.ui.theme.toPalette
@@ -322,6 +326,9 @@ fun MushafScreen(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
@@ -331,13 +338,17 @@ fun MushafScreen(
                                 border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.5f)),
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                                 modifier = Modifier
-                                    .height(40.dp)
+                                    .weight(1f, fill = false)
+                                    .heightIn(min = 40.dp)
                                     .testTag("mushaf_surah_picker")
                             ) {
                                 Text(
                                     text = "سورة ${surahDetail?.info?.arabicName ?: "الفاتحة"}",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = palette.accent
+                                    style = MaterialTheme.typography.labelLarge.copy(letterSpacing = 0.sp),
+                                    color = palette.accent,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
 
@@ -455,22 +466,39 @@ fun MushafScreen(
                             .fillMaxWidth()
                             .padding(horizontal = 12.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text(
-                            text = buildString {
-                                append("ص ${ArabicTextUtils.toArabicDigits(currentPageNum)}")
-                                currentAnchorAyah?.let {
-                                    append(" • آية ${ArabicTextUtils.toArabicDigits(it.numberInSurah)}")
-                                }
-                                append(" • ج ${ArabicTextUtils.toArabicDigits(currentJuzNum)}")
-                            },
-                            style = MaterialTheme.typography.labelMedium,
-                            color = palette.textSecondary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false)
-                        )
+                        Surface(
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("mushaf_position_badge"),
+                            shape = RoundedCornerShape(8.dp),
+                            color = palette.background.copy(alpha = 0.42f)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = buildString {
+                                        append("ص ${ArabicTextUtils.toArabicDigits(currentPageNum)}")
+                                        currentAnchorAyah?.let {
+                                            append(" • آية ${ArabicTextUtils.toArabicDigits(it.numberInSurah)}")
+                                        }
+                                        append(" • ج ${ArabicTextUtils.toArabicDigits(currentJuzNum)}")
+                                    },
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontSize = 11.sp,
+                                        letterSpacing = 0.sp
+                                    ),
+                                    color = palette.textSecondary,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
 
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -575,10 +603,12 @@ fun MushafScreen(
                                     )
                                     Text(
                                         text = wirdLabel,
-                                        style = MaterialTheme.typography.labelSmall,
+                                        style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.sp),
                                         color = palette.textPrimary,
                                         maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.widthIn(max = 128.dp)
                                     )
                                 }
                             }
@@ -641,9 +671,13 @@ fun MushafScreen(
                         ) {
                             Text(
                                 text = "سورة ${detail?.info?.arabicName ?: ""}",
-                                fontFamily = CalligraphyFontFamily,
-                                fontSize = 28.sp,
-                                color = palette.accent
+                                style = quranTextStyle(
+                                    fontFamily = CalligraphyFontFamily,
+                                    fontSize = 28.sp,
+                                    lineHeight = 52.sp,
+                                    textAlign = TextAlign.Center,
+                                    color = palette.accent
+                                )
                             )
                             Text(
                                 text = detail?.info?.themeSummary.orEmpty(),
@@ -735,7 +769,7 @@ fun MushafScreen(
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxWidth(),
-                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 84.dp),
+                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 96.dp),
                             pageSpacing = 12.dp
                         ) { pageIndex ->
                             val ayah = detail.ayahs[pageIndex]
@@ -787,7 +821,12 @@ fun MushafScreen(
                                 Column(
                                     modifier = Modifier
                                         .fillMaxSize()
-                                        .padding(settings.displayDensity.cardPaddingDp.dp)
+                                        .padding(
+                                            start = settings.displayDensity.cardPaddingDp.dp,
+                                            end = settings.displayDensity.cardPaddingDp.dp,
+                                            top = settings.displayDensity.cardPaddingDp.dp,
+                                            bottom = (settings.displayDensity.cardPaddingDp + 16).dp
+                                        )
                                         .verticalScroll(rememberScrollState()),
                                     verticalArrangement = Arrangement.SpaceBetween
                                 ) {
@@ -888,16 +927,25 @@ fun MushafScreen(
                                             textAlign = effectiveTextAlign,
                                             showOutline = settings.showLetterOutline,
                                             outlineColor = letterOutlineColor,
-                                            modifier = Modifier.fillMaxWidth()
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(bottom = 8.dp)
                                         )
                                         if (showTranslation && underText.isNotBlank()) {
                                             HorizontalDivider(color = palette.border.copy(alpha = 0.45f))
                                             Text(
                                                 text = underText,
-                                                fontFamily = TafsirFontFamily,
-                                                fontSize = settings.tafsirFontSizeSp.sp,
-                                                lineHeight = (settings.tafsirFontSizeSp * 1.65f).sp,
-                                                color = palette.textSecondary
+                                                style = MaterialTheme.typography.bodyMedium.copy(
+                                                    fontFamily = TafsirFontFamily,
+                                                    fontSize = settings.tafsirFontSizeSp.sp,
+                                                    lineHeight = (settings.tafsirFontSizeSp * 1.72f).sp,
+                                                    letterSpacing = 0.sp,
+                                                    textDirection = TextDirection.ContentOrRtl,
+                                                    platformStyle = ArabicPlatformTextStyle,
+                                                    lineHeightStyle = ArabicLineHeightStyle,
+                                                    color = palette.textSecondary
+                                                ),
+                                                modifier = Modifier.padding(bottom = 6.dp)
                                             )
                                         }
                                     }
@@ -931,7 +979,7 @@ fun MushafScreen(
                             start = 16.dp,
                             end = 16.dp,
                             top = 12.dp,
-                            bottom = 96.dp
+                            bottom = 112.dp
                         ),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
@@ -1040,7 +1088,9 @@ fun MushafScreen(
                                                 textAlign = effectiveTextAlign,
                                                 showOutline = settings.showLetterOutline,
                                                 outlineColor = letterOutlineColor,
-                                                modifier = Modifier.fillMaxWidth()
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(bottom = 8.dp)
                                             )
                                             // Interactive Ayah quick chips at bottom of Mushaf page
                                             FlowRow(
@@ -1299,7 +1349,9 @@ fun MushafScreen(
                                             textAlign = effectiveTextAlign,
                                             showOutline = settings.showLetterOutline,
                                             outlineColor = letterOutlineColor,
-                                            modifier = Modifier.fillMaxWidth()
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(bottom = 8.dp)
                                         )
 
                                         val editionText = activeEditionMap["${ayah.surahNumber}_${ayah.numberInSurah}"]
@@ -1312,10 +1364,17 @@ fun MushafScreen(
                                             HorizontalDivider(color = palette.border.copy(alpha = 0.4f))
                                             Text(
                                                 text = displayedUnderText,
-                                                fontFamily = TafsirFontFamily,
-                                                fontSize = settings.tafsirFontSizeSp.sp,
-                                                lineHeight = (settings.tafsirFontSizeSp * 1.65f).sp,
-                                                color = palette.textSecondary
+                                                style = MaterialTheme.typography.bodyMedium.copy(
+                                                    fontFamily = TafsirFontFamily,
+                                                    fontSize = settings.tafsirFontSizeSp.sp,
+                                                    lineHeight = (settings.tafsirFontSizeSp * 1.72f).sp,
+                                                    letterSpacing = 0.sp,
+                                                    textDirection = TextDirection.ContentOrRtl,
+                                                    platformStyle = ArabicPlatformTextStyle,
+                                                    lineHeightStyle = ArabicLineHeightStyle,
+                                                    color = palette.textSecondary
+                                                ),
+                                                modifier = Modifier.padding(bottom = 4.dp)
                                             )
                                         }
                                     }
@@ -1834,10 +1893,16 @@ private fun AyahDetailBottomSheet(
 
                     Text(
                         text = tafsirBody,
-                        fontFamily = TafsirFontFamily,
-                        fontSize = settings.tafsirFontSizeSp.sp,
-                        lineHeight = (settings.tafsirFontSizeSp * 1.75f).sp,
-                        color = MaterialTheme.colorScheme.onSurface
+                        style = MaterialTheme.typography.bodyLarge.copy(
+                            fontFamily = TafsirFontFamily,
+                            fontSize = settings.tafsirFontSizeSp.sp,
+                            lineHeight = (settings.tafsirFontSizeSp * 1.75f).sp,
+                            letterSpacing = 0.sp,
+                            textDirection = TextDirection.ContentOrRtl,
+                            platformStyle = ArabicPlatformTextStyle,
+                            lineHeightStyle = ArabicLineHeightStyle,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
                     )
                     Text(
                         text = "المصدر: ${settings.selectedTafsirEdition.arabicLabel}",
@@ -1868,10 +1933,16 @@ private fun AyahDetailBottomSheet(
                     if (ayah.wordMeaning.isNotBlank()) {
                         Text(
                             text = "معاني الكلمات: ${ayah.wordMeaning}",
-                            fontFamily = TafsirFontFamily,
-                            fontSize = settings.tafsirFontSizeSp.sp,
-                            lineHeight = (settings.tafsirFontSizeSp * 1.75f).sp,
-                            color = MaterialTheme.colorScheme.primary
+                            style = MaterialTheme.typography.bodyLarge.copy(
+                                fontFamily = TafsirFontFamily,
+                                fontSize = settings.tafsirFontSizeSp.sp,
+                                lineHeight = (settings.tafsirFontSizeSp * 1.75f).sp,
+                                letterSpacing = 0.sp,
+                                textDirection = TextDirection.Rtl,
+                                platformStyle = ArabicPlatformTextStyle,
+                                lineHeightStyle = ArabicLineHeightStyle,
+                                color = MaterialTheme.colorScheme.primary
+                            )
                         )
                     }
                     Text(
@@ -1894,17 +1965,29 @@ private fun AyahDetailBottomSheet(
                         is AiUiState.Streaming -> {
                             Text(
                                 text = tadabburState.partialText,
-                                fontFamily = TafsirFontFamily,
-                                fontSize = settings.tafsirFontSizeSp.sp,
-                                lineHeight = (settings.tafsirFontSizeSp * 1.75f).sp
+                                style = MaterialTheme.typography.bodyLarge.copy(
+                                    fontFamily = TafsirFontFamily,
+                                    fontSize = settings.tafsirFontSizeSp.sp,
+                                    lineHeight = (settings.tafsirFontSizeSp * 1.75f).sp,
+                                    letterSpacing = 0.sp,
+                                    textDirection = TextDirection.Rtl,
+                                    platformStyle = ArabicPlatformTextStyle,
+                                    lineHeightStyle = ArabicLineHeightStyle
+                                )
                             )
                         }
                         is AiUiState.Success -> {
                             Text(
                                 text = tadabburState.data,
-                                fontFamily = TafsirFontFamily,
-                                fontSize = settings.tafsirFontSizeSp.sp,
-                                lineHeight = (settings.tafsirFontSizeSp * 1.75f).sp
+                                style = MaterialTheme.typography.bodyLarge.copy(
+                                    fontFamily = TafsirFontFamily,
+                                    fontSize = settings.tafsirFontSizeSp.sp,
+                                    lineHeight = (settings.tafsirFontSizeSp * 1.75f).sp,
+                                    letterSpacing = 0.sp,
+                                    textDirection = TextDirection.Rtl,
+                                    platformStyle = ArabicPlatformTextStyle,
+                                    lineHeightStyle = ArabicLineHeightStyle
+                                )
                             )
                         }
                         is AiUiState.Error -> {

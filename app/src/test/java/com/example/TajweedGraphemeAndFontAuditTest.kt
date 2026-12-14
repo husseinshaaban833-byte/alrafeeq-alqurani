@@ -1,7 +1,6 @@
 package com.example
 
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
 import com.example.data.model.ArabicFontChoice
 import com.example.ui.theme.QuranFontFamily
 import com.example.util.ArabicTextUtils
@@ -95,7 +94,7 @@ class TajweedGraphemeAndFontAuditTest {
     }
 
     @Test
-    fun `layered Tajweed and Search Highlight preserves Tajweed foreground while adding Bold and highlight background`() {
+    fun `layered Tajweed and Search Highlight preserves Tajweed foreground without breaking cursive joining`() {
         val text = "إِنَّ اللَّهَ غَفُورٌ رَّحِيمٌ"
         val ghunnahColor = Color(0xFF52B788)
         val highlightBg = Color(0x55C9A961)
@@ -107,7 +106,14 @@ class TajweedGraphemeAndFontAuditTest {
             searchHighlightBg = highlightBg,
             enableTajweed = true
         )
-        // Cluster "نَّ" inside "إِنَّ" must simultaneously carry ghunnahColor + highlightBg + Bold
+        // Must preserve unbroken text and NEVER inject mid-word fontWeight/fontSize/letterSpacing changes
+        assertEquals(text, annotated.text)
+        annotated.spanStyles.forEach { span ->
+            assertEquals("Mid-word fontWeight must remain null to preserve cursive joining", null, span.item.fontWeight)
+            assertEquals(androidx.compose.ui.unit.TextUnit.Unspecified, span.item.fontSize)
+            assertEquals(androidx.compose.ui.unit.TextUnit.Unspecified, span.item.letterSpacing)
+        }
+        // Cluster "نَّ" inside "إِنَّ" must simultaneously carry ghunnahColor + highlightBg
         val clusters = ArabicTextUtils.graphemeClusterRanges(text)
         val noonShaddaRange = clusters[1]
         val matchingSpan = annotated.spanStyles.first {
@@ -115,36 +121,37 @@ class TajweedGraphemeAndFontAuditTest {
         }
         assertEquals(ghunnahColor, matchingSpan.item.color)
         assertEquals(highlightBg, matchingSpan.item.background)
-        assertEquals(FontWeight.Bold, matchingSpan.item.fontWeight)
     }
 
     @Test
-    fun `Cairo font applies QuranFontFamily fallback to entire Uthmanic cluster without tofu`() {
-        val verseWithWaqfAndSajdah = "قِفْ ۖ وَاسْجُدْ ۩"
+    fun `Cairo font applies QuranFontFamily fallback to standalone symbols and whole connected words without tofu`() {
+        val verseWithWaqfAndSajdah = "قِفْ ۖ قَالُوٓا۟ وَاسْجُدْ ۩"
         val annotated = ArabicTextUtils.buildTajweedAnnotatedText(
             text = verseWithWaqfAndSajdah,
             baseColor = Color.White,
             fontChoice = ArabicFontChoice.CAIRO,
-            enableTajweed = true
+            enableTajweed = false
         )
         val fallbackSpans = annotated.spanStyles.filter { it.item.fontFamily == QuranFontFamily }
-        assertEquals("Expected fallback spans for ۖ and ۩", 2, fallbackSpans.size)
-        fallbackSpans.forEach { span ->
-            val slice = verseWithWaqfAndSajdah.substring(span.start, span.end)
-            assertTrue(slice.contains('\u06D6') || slice.contains('\u06E9'))
-        }
+        // Must cover standalone ۖ, the entire connected word "قَالُوٓا۟" (containing 0x06E4 & 0x06DF), and standalone ۩
+        assertEquals("Expected 3 whole-word/symbol fallback spans", 3, fallbackSpans.size)
+        val slices = fallbackSpans.map { verseWithWaqfAndSajdah.substring(it.start, it.end) }
+        assertTrue("Expected fallback span containing Waqf mark 0x06D6, was $slices", slices.any { it.contains('\u06D6') })
+        assertTrue("Whole word with Uthmanic mark must share one font span, was $slices", slices.any { it == "قَالُوٓا۟" })
+        assertTrue("Expected fallback span containing Sajdah mark 0x06E9, was $slices", slices.any { it.contains('\u06E9') })
     }
 
     @Test
-    fun `all bundled font binaries contain real Arabic glyphs, GPOS, GSUB, and bold weights`() {
+    fun `all bundled font binaries contain real Arabic glyphs, OpenType ccmp-mark-mkmk-rlig-liga, and bold weights`() {
         val fontDir = findFontDir()
         assertTrue("res/font directory must exist: ${fontDir.absolutePath}", fontDir.exists())
 
         val requiredQuranicCodePoints = listOf(
-            0x0627, 0x0628, 0x0644, 0x0645, 0x0646, 0x0647, 0x064A, // core letters
+            0x0622, 0x0627, 0x0628, 0x0644, 0x0645, 0x0646, 0x0647, 0x0648, 0x0649, 0x064A, // core + madd letters
             0x064B, 0x064C, 0x064D, 0x064E, 0x064F, 0x0650, 0x0651, 0x0652, // harakat
-            0x0653, 0x0670, 0x0671, // maddah, dagger alef, alef wasla
-            0x06D6, 0x06D7, 0x06DC, 0x06DD, 0x06DE, 0x06E9, // waqf, saktah, ayah, hizb, sajdah
+            0x0653, 0x0670, 0x0671, // maddah above, dagger alef, alef wasla
+            0x06DF, 0x06E1, 0x06E4, 0x06E5, 0x06E6, // uthmanic zero, quranic sukun, high madda, small waw/yeh
+            0x06D6, 0x06D7, 0x06DA, 0x06DC, 0x06DD, 0x06DE, 0x06E9, // waqf, saktah, ayah, hizb, sajdah
             0x0660, 0x0661, 0x0669, 0xFD3E, 0xFD3F // Arabic digits + ornate parens
         )
 
@@ -163,6 +170,13 @@ class TajweedGraphemeAndFontAuditTest {
             val info = inspectTtf(file.readBytes())
             assertTrue("$fileName must include GPOS", info.hasGpos)
             assertTrue("$fileName must include GSUB", info.hasGsub)
+            assertTrue("$fileName GSUB must include ccmp", "ccmp" in info.gsubFeatures)
+            assertTrue("$fileName GSUB must include rlig", "rlig" in info.gsubFeatures)
+            assertTrue("$fileName GSUB must include init/medi/fina", setOf("init", "medi", "fina").all { it in info.gsubFeatures })
+            if (fileName != "amiri_quran.ttf") {
+                assertTrue("$fileName GSUB must include liga", "liga" in info.gsubFeatures)
+            }
+            assertTrue("$fileName GPOS must include mark & mkmk", "mark" in info.gposFeatures && "mkmk" in info.gposFeatures)
             val missing = requiredQuranicCodePoints.filter { it !in info.codePoints }
             assertTrue("$fileName missing Quranic codePoints: ${missing.map { "0x%X".format(it) }}", missing.isEmpty())
             if (fileName.contains("_bold")) {
@@ -170,13 +184,14 @@ class TajweedGraphemeAndFontAuditTest {
             }
         }
 
-        // Cairo regular & bold must also contain Arabic alphabet & harakat (while Uthmanic marks fallback via ArabicTextUtils)
+        // Cairo regular & bold must also contain Arabic alphabet, harakat, dagger alef & OpenType mark/ccmp tables
         listOf("cairo.ttf" to 400, "cairo_bold.ttf" to 700).forEach { (fileName, minWeight) ->
             val file = File(fontDir, fileName)
             assertTrue("Missing $fileName", file.exists())
             val info = inspectTtf(file.readBytes())
-            assertTrue("$fileName must include Arabic letters", 0x0627 in info.codePoints && 0x0644 in info.codePoints)
-            assertTrue("$fileName must include GPOS", info.hasGpos)
+            assertTrue("$fileName must include Arabic letters & Dagger Alef", 0x0627 in info.codePoints && 0x0644 in info.codePoints && 0x0670 in info.codePoints)
+            assertTrue("$fileName must include GPOS mark & mkmk", "mark" in info.gposFeatures && "mkmk" in info.gposFeatures)
+            assertTrue("$fileName must include GSUB ccmp & rlig", "ccmp" in info.gsubFeatures && "rlig" in info.gsubFeatures)
             assertTrue("$fileName weight >= $minWeight", info.weightClass >= minWeight)
         }
     }
@@ -193,16 +208,32 @@ class TajweedGraphemeAndFontAuditTest {
         val codePoints: Set<Int>,
         val hasGpos: Boolean,
         val hasGsub: Boolean,
+        val gsubFeatures: Set<String>,
+        val gposFeatures: Set<String>,
         val weightClass: Int
     )
+
+    private fun readFeatureTags(bytes: ByteArray, tableOffset: Int): Set<String> {
+        if (tableOffset < 0) return emptySet()
+        val buf = ByteBuffer.wrap(bytes).order(ByteOrder.BIG_ENDIAN)
+        val featureListRel = buf.getShort(tableOffset + 6).toInt() and 0xFFFF
+        val featureListOff = tableOffset + featureListRel
+        val count = buf.getShort(featureListOff).toInt() and 0xFFFF
+        val tags = HashSet<String>(count)
+        for (i in 0 until count) {
+            val recOff = featureListOff + 2 + i * 6
+            tags.add(String(bytes, recOff, 4, Charsets.ISO_8859_1))
+        }
+        return tags
+    }
 
     private fun inspectTtf(bytes: ByteArray): TtfInfo {
         val buf = ByteBuffer.wrap(bytes).order(ByteOrder.BIG_ENDIAN)
         val numTables = buf.getShort(4).toInt() and 0xFFFF
         var cmapOff = -1
         var os2Off = -1
-        var hasGpos = false
-        var hasGsub = false
+        var gposOff = -1
+        var gsubOff = -1
 
         for (i in 0 until numTables) {
             val entry = 12 + i * 16
@@ -211,8 +242,8 @@ class TajweedGraphemeAndFontAuditTest {
             when (tag) {
                 "cmap" -> cmapOff = offset
                 "OS/2" -> os2Off = offset
-                "GPOS" -> hasGpos = true
-                "GSUB" -> hasGsub = true
+                "GPOS" -> gposOff = offset
+                "GSUB" -> gsubOff = offset
             }
         }
 
@@ -247,6 +278,13 @@ class TajweedGraphemeAndFontAuditTest {
                 }
             }
         }
-        return TtfInfo(cps, hasGpos, hasGsub, weight)
+        return TtfInfo(
+            codePoints = cps,
+            hasGpos = gposOff >= 0,
+            hasGsub = gsubOff >= 0,
+            gsubFeatures = readFeatureTags(bytes, gsubOff),
+            gposFeatures = readFeatureTags(bytes, gposOff),
+            weightClass = weight
+        )
     }
 }

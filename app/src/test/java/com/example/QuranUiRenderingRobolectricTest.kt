@@ -223,6 +223,86 @@ class QuranUiRenderingRobolectricTest {
     }
 
     @Test
+    @Config(sdk = [36], qualifiers = "w320dp-h640dp-mdpi")
+    fun `Compact 320dp reader header pill keeps surah title and page-ayah-juz sub-badge single-line without overlapping`() {
+        composeRule.setContent {
+            QuranCompanionTheme(appSettings = AppSettings()) {
+                androidx.compose.foundation.layout.Row(
+                    modifier = androidx.compose.ui.Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 6.dp, vertical = 4.dp),
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceBetween
+                ) {
+                    androidx.compose.foundation.layout.Row(
+                        modifier = androidx.compose.ui.Modifier
+                            .weight(1f)
+                            .padding(end = 4.dp),
+                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                    ) {
+                        androidx.compose.material3.Surface(
+                            shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+                            color = Color(0xFF133B6E),
+                            modifier = androidx.compose.ui.Modifier.weight(1f, fill = false)
+                        ) {
+                            Column(
+                                modifier = androidx.compose.ui.Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(2.dp)
+                            ) {
+                                androidx.compose.material3.Text(
+                                    text = "سورة البقرة",
+                                    style = com.example.ui.theme.quranTextStyle(
+                                        fontFamily = com.example.ui.theme.CalligraphyFontFamily,
+                                        fontSize = 14.sp,
+                                        lineHeight = 20.sp,
+                                        color = Color.White
+                                    ),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                    modifier = Modifier.testTag("hdr_surah_title")
+                                )
+                                androidx.compose.material3.Text(
+                                    text = "ص ٢/٥٦٩ • آية ١ • ج ١",
+                                    style = androidx.compose.material3.MaterialTheme.typography.labelSmall.copy(
+                                        fontSize = 10.sp,
+                                        letterSpacing = 0.sp
+                                    ),
+                                    color = Color(0xFFEBD18B),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                    modifier = Modifier.testTag("hdr_sub_badge")
+                                )
+                            }
+                        }
+                    }
+                    androidx.compose.foundation.layout.Row(
+                        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp)
+                    ) {
+                        repeat(4) {
+                            androidx.compose.foundation.layout.Box(
+                                modifier = androidx.compose.ui.Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        val titleNode = composeRule.onNodeWithTag("hdr_surah_title").fetchSemanticsNode()
+        val badgeNode = composeRule.onNodeWithTag("hdr_sub_badge").fetchSemanticsNode()
+        val titleLayout = extractTextLayouts(titleNode).first()
+        val badgeLayout = extractTextLayouts(badgeNode).first()
+        assertEquals("Surah title must stay single line", 1, titleLayout.lineCount)
+        assertEquals("Sub-badge must stay single line", 1, badgeLayout.lineCount)
+        assertTrue(
+            "Sub-badge top (${badgeNode.boundsInRoot.top}) must be strictly below title bottom (${titleNode.boundsInRoot.bottom})",
+            badgeNode.boundsInRoot.top >= titleNode.boundsInRoot.bottom
+        )
+    }
+
+    @Test
     @Config(sdk = [36], qualifiers = "w411dp-h891dp-xxhdpi")
     fun `Ayat al-Kursi and short verse render cleanly on Canvas ShareCard without vertical overflow`() {
         val context = ApplicationProvider.getApplicationContext<Context>()

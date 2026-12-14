@@ -5,8 +5,6 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.withStyle
 import com.example.data.model.ArabicFontChoice
 import com.example.ui.theme.QuranFontFamily
 import java.text.BreakIterator
@@ -237,11 +235,21 @@ object ArabicTextUtils {
         return matched
     }
 
+    private fun isStandaloneQuranicSymbol(ch: Char): Boolean {
+        val code = ch.code
+        return code in 0x06D6..0x06DD || code == 0x06DE || code == 0x06E9 || code == 0xFD3E || code == 0xFD3F
+    }
+
+    private fun isWordBoundaryCluster(text: String, range: IntRange): Boolean {
+        val first = text[range.first]
+        return first.isWhitespace() || isStandaloneQuranicSymbol(first)
+    }
+
     /**
      * Highlights core Tajweed visual cues (Madd, Qalqalah, Ghunnah, Waqf) and optional
-     * layered Search Match highlights on strict Unicode Grapheme Cluster boundaries,
-     * coalescing consecutive clusters with identical SpanStyle to preserve HarfBuzz shaping
-     * and Arabic ligatures across runs. Preserves raw text character-by-character (codePoints identical).
+     * layered Search Match highlights on strict Unicode Grapheme Cluster boundaries.
+     * Preserves the full underlying string without mid-word fontWeight/fontSize/letterSpacing
+     * breaks so Arabic cursive joining (ccmp/init/medi/fina/mark/mkmk) remains completely intact.
      */
     fun buildTajweedAnnotatedText(
         text: String,
@@ -265,17 +273,44 @@ object ArabicTextUtils {
             BooleanArray(clusters.size)
         }
 
-        val checkCairoFallback = fontChoice == ArabicFontChoice.CAIRO
+        val cairoFallbackClusters = BooleanArray(clusters.size)
+        if (fontChoice == ArabicFontChoice.CAIRO) {
+            var i = 0
+            while (i < clusters.size) {
+                if (isWordBoundaryCluster(text, clusters[i])) {
+                    if (clusterNeedsCairoFallback(text, clusters[i])) {
+                        cairoFallbackClusters[i] = true
+                    }
+                    i++
+                } else {
+                    val wordStart = i
+                    var needsWordFallback = false
+                    while (i < clusters.size && !isWordBoundaryCluster(text, clusters[i])) {
+                        if (clusterNeedsCairoFallback(text, clusters[i])) {
+                            needsWordFallback = true
+                        }
+                        i++
+                    }
+                    if (needsWordFallback) {
+                        for (w in wordStart until i) {
+                            cairoFallbackClusters[w] = true
+                        }
+                    }
+                }
+            }
+        }
 
         return buildAnnotatedString {
+            // Pass the complete unbroken string once so raw text and shaping context stay intact.
+            append(text)
+
             var currentRunStyle: SpanStyle? = null
             var currentRunStart = 0
 
-            fun flushRun(endExclusive: Int) {
-                if (endExclusive > currentRunStart && currentRunStyle != null) {
-                    withStyle(currentRunStyle!!) {
-                        append(text, currentRunStart, endExclusive)
-                    }
+            fun applyRun(endExclusive: Int) {
+                val style = currentRunStyle
+                if (endExclusive > currentRunStart && style != null) {
+                    addStyle(style = style, start = currentRunStart, end = endExclusive)
                 }
                 currentRunStart = endExclusive
             }
@@ -296,23 +331,17 @@ object ArabicTextUtils {
                 }
 
                 val isMatched = searchMatches[idx]
-                // Precedence: if both Tajweed & search highlight overlap, preserve Tajweed cue color
-                // (or use searchHighlightFg if plain mode) and add readable highlight background + Bold.
+                // Never override fontWeight or fontSize mid-word so HarfBuzz cursive joining is never split.
                 val effectiveFg = if (isMatched && (!enableTajweed || clusterColor == baseColor) && searchHighlightFg != null) {
                     searchHighlightFg
                 } else {
                     clusterColor
                 }
-                val fallbackFont: FontFamily? = if (checkCairoFallback && clusterNeedsCairoFallback(text, range)) {
-                    QuranFontFamily
-                } else {
-                    null
-                }
+                val fallbackFont: FontFamily? = if (cairoFallbackClusters[idx]) QuranFontFamily else null
 
                 val desiredStyle = SpanStyle(
                     color = effectiveFg,
                     background = if (isMatched) searchHighlightBg else Color.Unspecified,
-                    fontWeight = if (isMatched) FontWeight.Bold else null,
                     fontFamily = fallbackFont
                 )
 
@@ -320,13 +349,13 @@ object ArabicTextUtils {
                     currentRunStyle = desiredStyle
                     currentRunStart = range.first
                 } else if (desiredStyle != currentRunStyle) {
-                    flushRun(range.first)
+                    applyRun(range.first)
                     currentRunStyle = desiredStyle
                     currentRunStart = range.first
                 }
             }
 
-            flushRun(text.length)
+            applyRun(text.length)
         }
     }
 

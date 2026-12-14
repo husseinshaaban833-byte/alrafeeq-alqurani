@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -125,6 +124,7 @@ import com.example.ui.theme.CalligraphyFontFamily
 import com.example.ui.theme.DarkGoldText
 import com.example.ui.theme.LocalAppSettings
 import com.example.ui.theme.SoftGold
+import com.example.ui.theme.quranTextStyle
 import com.example.util.ArabicTextUtils
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -395,7 +395,12 @@ fun Lazuli569MushafViewerScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                            Row(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(end = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
                                 IconButton(
                                     onClick = onBackToMushafs,
                                     modifier = Modifier
@@ -411,6 +416,7 @@ fun Lazuli569MushafViewerScreen(
 
                                 Surface(
                                     modifier = Modifier
+                                        .weight(1f, fill = false)
                                         .clickable { showJumpSheet = true }
                                         .testTag("lazuli569_page_jumper_pill"),
                                     shape = RoundedCornerShape(12.dp),
@@ -418,21 +424,37 @@ fun Lazuli569MushafViewerScreen(
                                     border = BorderStroke(0.9.dp, lazuliBorderGold.copy(alpha = 0.65f))
                                 ) {
                                     Column(
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp)
                                     ) {
                                         Text(
                                             text = "سورة ${currentSurahEntry.arabicName}",
-                                            fontFamily = CalligraphyFontFamily,
-                                            fontSize = 15.sp,
-                                            color = Color.White,
+                                            style = quranTextStyle(
+                                                fontFamily = CalligraphyFontFamily,
+                                                fontSize = 14.sp,
+                                                lineHeight = 20.sp,
+                                                color = Color.White
+                                            ),
                                             maxLines = 1,
+                                            softWrap = false,
                                             overflow = TextOverflow.Ellipsis
                                         )
-                                        Text(
-                                            text = "ص ${ArabicTextUtils.toArabicDigits(currentPage)} / ${ArabicTextUtils.toArabicDigits(totalPages)} • ج ${ArabicTextUtils.toArabicDigits(currentJuz)}",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = SoftGold
-                                        )
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Text(
+                                                text = "ص ${ArabicTextUtils.toArabicDigits(currentPage)}/${ArabicTextUtils.toArabicDigits(totalPages)} • ج ${ArabicTextUtils.toArabicDigits(currentJuz)}",
+                                                style = MaterialTheme.typography.labelSmall.copy(
+                                                    fontSize = 10.sp,
+                                                    letterSpacing = 0.sp
+                                                ),
+                                                color = SoftGold,
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -606,7 +628,7 @@ fun Lazuli569MushafViewerScreen(
                 } else {
                     LazyColumn(
                         state = verticalListState,
-                        contentPadding = PaddingValues(vertical = 8.dp, horizontal = 8.dp),
+                        contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 68.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                         modifier = Modifier
                             .fillMaxSize()
@@ -864,9 +886,12 @@ fun Lazuli569MushafViewerScreen(
             ) {
                 Text(
                     text = "فهرس المصحف المذهّب (${ArabicTextUtils.toArabicDigits(totalPages)} صفحة)",
-                    fontFamily = CalligraphyFontFamily,
-                    fontSize = 22.sp,
-                    color = MaterialTheme.colorScheme.primary,
+                    style = quranTextStyle(
+                        fontFamily = CalligraphyFontFamily,
+                        fontSize = 22.sp,
+                        lineHeight = 38.sp,
+                        color = MaterialTheme.colorScheme.primary
+                    ),
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
                 )
 
@@ -1406,9 +1431,14 @@ private fun PdfPageCard(
             value = pdfRenderer.renderPage(pageNumber, targetWidthPx)
         }
 
+        val aspect = bitmap?.let { it.width.toFloat() / it.height.coerceAtLeast(1).toFloat() } ?: 0.707f
+        val availWidth = (maxWidth - 12.dp).coerceAtLeast(120.dp)
+        val availHeight = (maxHeight - 8.dp).coerceAtLeast(120.dp)
+        val fittedWidth = minOf(availWidth, availHeight * aspect)
+        val fittedHeight = fittedWidth / aspect
+
         val frameModifier = Modifier
-            .fillMaxWidth()
-            .aspectRatio(bitmap?.let { it.width.toFloat() / it.height.coerceAtLeast(1).toFloat() } ?: 0.707f)
+            .size(width = fittedWidth, height = fittedHeight)
             .clip(RoundedCornerShape(10.dp))
             .background(Color.White)
             .pointerInput(pageNumber) {

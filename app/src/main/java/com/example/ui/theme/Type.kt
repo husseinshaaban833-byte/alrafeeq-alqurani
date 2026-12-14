@@ -138,6 +138,7 @@ fun buildAppTypography(
             fontWeight = headingWeight,
             fontSize = 22.sp,
             lineHeight = 34.sp,
+            letterSpacing = 0.sp,
             textDirection = TextDirection.ContentOrRtl,
             platformStyle = ArabicPlatformTextStyle,
             lineHeightStyle = ArabicLineHeightStyle
@@ -147,6 +148,7 @@ fun buildAppTypography(
             fontWeight = headingWeight,
             fontSize = 19.sp,
             lineHeight = 30.sp,
+            letterSpacing = 0.sp,
             textDirection = TextDirection.ContentOrRtl,
             platformStyle = ArabicPlatformTextStyle,
             lineHeightStyle = ArabicLineHeightStyle
@@ -156,6 +158,7 @@ fun buildAppTypography(
             fontWeight = headingWeight,
             fontSize = 16.sp,
             lineHeight = 26.sp,
+            letterSpacing = 0.sp,
             textDirection = TextDirection.ContentOrRtl,
             platformStyle = ArabicPlatformTextStyle,
             lineHeightStyle = ArabicLineHeightStyle
@@ -165,6 +168,7 @@ fun buildAppTypography(
             fontWeight = chosenWeight,
             fontSize = 15.sp,
             lineHeight = 26.sp,
+            letterSpacing = 0.sp,
             textDirection = TextDirection.ContentOrRtl,
             platformStyle = ArabicPlatformTextStyle,
             lineHeightStyle = ArabicLineHeightStyle
@@ -174,6 +178,7 @@ fun buildAppTypography(
             fontWeight = chosenWeight,
             fontSize = 13.sp,
             lineHeight = 22.sp,
+            letterSpacing = 0.sp,
             textDirection = TextDirection.ContentOrRtl,
             platformStyle = ArabicPlatformTextStyle,
             lineHeightStyle = ArabicLineHeightStyle
@@ -183,24 +188,30 @@ fun buildAppTypography(
             fontWeight = headingWeight,
             fontSize = 14.sp,
             lineHeight = 22.sp,
+            letterSpacing = 0.sp,
             textDirection = TextDirection.ContentOrRtl,
-            platformStyle = ArabicPlatformTextStyle
+            platformStyle = ArabicPlatformTextStyle,
+            lineHeightStyle = ArabicLineHeightStyle
         ),
         labelMedium = TextStyle(
             fontFamily = UiFontFamily,
             fontWeight = chosenWeight,
             fontSize = 12.sp,
             lineHeight = 18.sp,
+            letterSpacing = 0.sp,
             textDirection = TextDirection.ContentOrRtl,
-            platformStyle = ArabicPlatformTextStyle
+            platformStyle = ArabicPlatformTextStyle,
+            lineHeightStyle = ArabicLineHeightStyle
         ),
         labelSmall = TextStyle(
             fontFamily = UiFontFamily,
             fontWeight = chosenWeight,
             fontSize = 11.sp,
             lineHeight = 16.sp,
+            letterSpacing = 0.sp,
             textDirection = TextDirection.ContentOrRtl,
-            platformStyle = ArabicPlatformTextStyle
+            platformStyle = ArabicPlatformTextStyle,
+            lineHeightStyle = ArabicLineHeightStyle
         )
     )
 }
