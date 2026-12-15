@@ -89,6 +89,9 @@ import com.google.firebase.firestore.FirebaseFirestore
 
 import com.example.mushafs.core.MushafsRegistry
 import com.example.mushafs.ui.MushafsScreen
+import com.example.radio.QuranRadioPlaybackService
+import com.example.radio.RadioScreen
+import com.example.radio.RadioViewModel
 
 private enum class AppDestination {
     HOME,
@@ -99,6 +102,7 @@ private enum class AppDestination {
     SEARCH,
     FAVORITES,
     MORE,
+    RADIO,
     SETTINGS
 }
 
@@ -266,6 +270,7 @@ private fun QuranCompanionScaffold(
     var pluginInitialPage by remember { mutableStateOf<Int?>(null) }
     var pluginInitialSurah by remember { mutableStateOf<Int?>(null) }
     var pluginInitialAyah by remember { mutableStateOf<Int?>(null) }
+    val radioViewModel: RadioViewModel = viewModel()
 
     LaunchedEffect(notificationLaunchTarget) {
         when (notificationLaunchTarget) {
@@ -277,6 +282,11 @@ private fun QuranCompanionScaffold(
             PrayerAlarmReceiver.TARGET_ADHKAR -> {
                 toolsInitialSection = ToolSection.ADHKAR
                 activeDestination = AppDestination.MORE
+                onConsumeLaunchTarget()
+            }
+            QuranRadioPlaybackService.TARGET_RADIO_SCREEN -> {
+                lastNonOverlayDestination = AppDestination.MORE
+                activeDestination = AppDestination.RADIO
                 onConsumeLaunchTarget()
             }
         }
@@ -389,7 +399,7 @@ private fun QuranCompanionScaffold(
     if (activeDestination != AppDestination.HOME) {
         BackHandler {
             activeDestination = when (activeDestination) {
-                AppDestination.MUSHAF, AppDestination.PLUGIN_MUSHAF, AppDestination.SETTINGS -> lastNonOverlayDestination
+                AppDestination.MUSHAF, AppDestination.PLUGIN_MUSHAF, AppDestination.SETTINGS, AppDestination.RADIO -> lastNonOverlayDestination
                 AppDestination.MUSHAFS -> AppDestination.HOME
                 else -> AppDestination.HOME
             }
@@ -640,9 +650,19 @@ private fun QuranCompanionScaffold(
                         initialSection = toolsInitialSection,
                         onOpenSurahAyah = { surah, ayah -> openMushaf(surah, ayah) },
                         onOpenMushafs = { openMushafsHub() },
+                        onOpenRadio = {
+                            lastNonOverlayDestination = AppDestination.MORE
+                            activeDestination = AppDestination.RADIO
+                        },
                         onOpenFullSettings = { openSettings(focusPrayer = false) },
                         onOpenPrayerSettings = { openSettings(focusPrayer = true) },
                         onSignedOut = onAuthChanged
+                    )
+
+                    AppDestination.RADIO -> RadioScreen(
+                        radioViewModel = radioViewModel,
+                        onBack = { activeDestination = lastNonOverlayDestination },
+                        onBeforeStartPlayback = { viewModel.audioPlayer.pause() }
                     )
 
                     AppDestination.SETTINGS -> SettingsScreen(

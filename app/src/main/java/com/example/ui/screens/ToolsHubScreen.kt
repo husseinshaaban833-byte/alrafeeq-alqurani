@@ -48,6 +48,7 @@ import androidx.compose.material.icons.filled.Mosque
 import androidx.compose.material.icons.filled.OfflinePin
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Psychology
+import androidx.compose.material.icons.filled.Radio
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
@@ -131,6 +132,7 @@ fun ToolsHubScreen(
     initialSection: ToolSection = ToolSection.HUB,
     onOpenSurahAyah: (surahNumber: Int, ayahNumber: Int) -> Unit = { _, _ -> },
     onOpenMushafs: () -> Unit = {},
+    onOpenRadio: () -> Unit = {},
     onOpenFullSettings: () -> Unit = {},
     onOpenPrayerSettings: () -> Unit = onOpenFullSettings,
     onSignedOut: () -> Unit
@@ -223,6 +225,15 @@ fun ToolsHubScreen(
                             subtitle = "التنقل بين مصحف المدينة التفاعلي والمصحف الشريف المذهّب (٥٦٩ صفحة)",
                             testTag = "tool_mushafs_card",
                             onClick = onOpenMushafs
+                        )
+                    }
+                    item {
+                        ToolTileCard(
+                            icon = Icons.Filled.Radio,
+                            title = "الإذاعات",
+                            subtitle = "بث مباشر لإذاعات القرآن الكريم في الدول العربية وإذاعات القراء",
+                            testTag = "tool_radio_card",
+                            onClick = onOpenRadio
                         )
                     }
                     item {

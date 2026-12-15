@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">الرفيق القرآني</string>
+    <string name="radio_notification_channel_name">بث الإذاعات القرآنية</string>
 </resources>

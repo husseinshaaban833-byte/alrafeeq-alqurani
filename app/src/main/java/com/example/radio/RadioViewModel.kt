@@ -1,0 +1,352 @@
+package com.example.radio
+
+import android.app.Application
+import android.content.ComponentName
+import android.net.Uri
+import android.util.Log
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
+import com.google.common.util.concurrent.ListenableFuture
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
+
+data class RadioUiState(
+    val allStations: List<RadioStation> = emptyList(),
+    val favoriteIds: Set<String> = emptySet(),
+    val selectedTab: RadioCategory = RadioCategory.COUNTRIES,
+    val selectedCountryFilter: String? = null,
+    val searchQuery: String = "",
+    val isLoadingCatalog: Boolean = true,
+    val catalogErrorMessage: String? = null,
+    val isFromRemoteApi: Boolean = false,
+    val currentStation: RadioStation? = null,
+    val playbackStatus: RadioPlaybackStatus = RadioPlaybackStatus.IDLE,
+    val streamErrorMessage: String? = null
+) {
+    val displayedStations: List<RadioStation>
+        get() = RadioRepository.filterStations(
+            stations = allStations,
+            category = selectedTab,
+            favoriteIds = favoriteIds,
+            query = searchQuery,
+            selectedCountry = selectedCountryFilter
+        )
+
+    val availableCountries: List<String>
+        get() = allStations
+            .filter {
+                it.category == RadioCategory.COUNTRIES &&
+                    !it.countryName.isNullOrBlank() &&
+                    it.countryName != "إذاعات عامة"
+            }
+            .mapNotNull { it.countryName }
+            .distinct()
+}
+
+class RadioViewModel(
+    application: Application,
+    private val repository: RadioRepository = RadioRepository(application.applicationContext)
+) : AndroidViewModel(application) {
+
+    private val _uiState = MutableStateFlow(RadioUiState())
+    val uiState: StateFlow<RadioUiState> = _uiState.asStateFlow()
+
+    private var controllerFuture: ListenableFuture<MediaController>? = null
+    private var mediaController: MediaController? = null
+    private var autoReconnectJob: Job? = null
+    private var autoReconnectAttempts = 0
+
+    private val playerListener = object : Player.Listener {
+        override fun onPlaybackStateChanged(playbackState: Int) {
+            syncPlayerState()
+        }
+
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            syncPlayerState()
+        }
+
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            val matchedId = mediaItem?.mediaId
+            if (!matchedId.isNullOrBlank()) {
+                val matched = _uiState.value.allStations.firstOrNull { it.id == matchedId }
+                if (matched != null) {
+                    _uiState.update { it.copy(currentStation = matched) }
+                }
+            }
+            syncPlayerState()
+        }
+
+        override fun onPlayerError(error: PlaybackException) {
+            Log.w(TAG, "Radio stream error: ${error.errorCodeName}", error)
+            val station = _uiState.value.currentStation
+            if (station != null && autoReconnectAttempts < 1) {
+                autoReconnectAttempts++
+                _uiState.update {
+                    it.copy(
+                        playbackStatus = RadioPlaybackStatus.LOADING,
+                        streamErrorMessage = null
+                    )
+                }
+                autoReconnectJob?.cancel()
+                autoReconnectJob = viewModelScope.launch {
+                    delay(2_000L)
+                    prepareAndPlayInternal(station)
+                }
+            } else {
+                _uiState.update {
+                    it.copy(
+                        playbackStatus = RadioPlaybackStatus.ERROR,
+                        streamErrorMessage = "تعذر تشغيل البث المباشر حالياً — تأكد من اتصال الإنترنت ثم اضغط إعادة المحاولة."
+                    )
+                }
+            }
+        }
+    }
+
+    init {
+        viewModelScope.launch {
+            repository.favoriteIdsFlow.collect { favs ->
+                _uiState.update { it.copy(favoriteIds = favs) }
+            }
+        }
+        refreshCatalog(forceRefresh = false)
+        connectControllerIfPossible()
+    }
+
+    fun refreshCatalog(forceRefresh: Boolean = true) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoadingCatalog = true, catalogErrorMessage = null) }
+            val result = repository.loadStations(forceRefresh = forceRefresh)
+            val restoredLastId = if (_uiState.value.currentStation == null) {
+                repository.getLastPlayedStationId()
+            } else null
+
+            _uiState.update { current ->
+                val resolvedCurrent = current.currentStation
+                    ?: restoredLastId?.let { id -> result.stations.firstOrNull { it.id == id } }
+                current.copy(
+                    allStations = result.stations,
+                    isLoadingCatalog = false,
+                    catalogErrorMessage = result.apiErrorMessage,
+                    isFromRemoteApi = result.isFromRemoteApi,
+                    currentStation = resolvedCurrent
+                )
+            }
+        }
+    }
+
+    fun selectTab(tab: RadioCategory) {
+        _uiState.update {
+            it.copy(
+                selectedTab = tab,
+                selectedCountryFilter = if (tab == RadioCategory.COUNTRIES) it.selectedCountryFilter else null
+            )
+        }
+    }
+
+    fun selectCountryFilter(country: String?) {
+        _uiState.update { it.copy(selectedCountryFilter = country) }
+    }
+
+    fun updateSearchQuery(query: String) {
+        _uiState.update { it.copy(searchQuery = query) }
+    }
+
+    fun toggleFavorite(stationId: String) {
+        viewModelScope.launch {
+            repository.toggleFavorite(stationId)
+        }
+    }
+
+    fun playStation(station: RadioStation, onBeforeStartPlayback: () -> Unit = {}) {
+        onBeforeStartPlayback()
+        autoReconnectJob?.cancel()
+        autoReconnectAttempts = 0
+
+        val current = _uiState.value
+        if (current.currentStation?.id == station.id &&
+            (current.playbackStatus == RadioPlaybackStatus.PLAYING || current.playbackStatus == RadioPlaybackStatus.LOADING)
+        ) {
+            togglePlayPause()
+            return
+        }
+
+        _uiState.update {
+            it.copy(
+                currentStation = station,
+                playbackStatus = RadioPlaybackStatus.LOADING,
+                streamErrorMessage = null
+            )
+        }
+        viewModelScope.launch {
+            repository.saveLastPlayedStationId(station.id)
+            prepareAndPlayInternal(station)
+        }
+    }
+
+    fun togglePlayPause() {
+        val current = _uiState.value
+        val station = current.currentStation ?: return
+        val controller = mediaController
+        if (controller == null) {
+            playStation(station)
+            return
+        }
+
+        when {
+            current.playbackStatus == RadioPlaybackStatus.ERROR ||
+                controller.currentMediaItem?.mediaId != station.id -> {
+                reconnectCurrentStation()
+            }
+            controller.isPlaying || controller.playWhenReady -> {
+                controller.pause()
+                _uiState.update { it.copy(playbackStatus = RadioPlaybackStatus.PAUSED) }
+            }
+            else -> {
+                if (controller.playbackState == Player.STATE_IDLE || controller.playbackState == Player.STATE_ENDED) {
+                    reconnectCurrentStation()
+                } else {
+                    controller.play()
+                    syncPlayerState()
+                }
+            }
+        }
+    }
+
+    fun reconnectCurrentStation() {
+        val station = _uiState.value.currentStation ?: return
+        autoReconnectJob?.cancel()
+        autoReconnectAttempts = 0
+        _uiState.update {
+            it.copy(
+                playbackStatus = RadioPlaybackStatus.LOADING,
+                streamErrorMessage = null
+            )
+        }
+        viewModelScope.launch {
+            prepareAndPlayInternal(station)
+        }
+    }
+
+    private suspend fun prepareAndPlayInternal(station: RadioStation) {
+        val controller = getOrConnectController()
+        if (controller == null) {
+            _uiState.update {
+                it.copy(
+                    playbackStatus = RadioPlaybackStatus.ERROR,
+                    streamErrorMessage = "تعذر تهيئة خدمة تشغيل البث في الخلفية."
+                )
+            }
+            return
+        }
+        val mediaItem = MediaItem.Builder()
+            .setMediaId(station.id)
+            .setUri(station.streamUrl)
+            .setMediaMetadata(
+                MediaMetadata.Builder()
+                    .setTitle(station.name)
+                    .setArtist(station.displaySubtitle())
+                    .setSubtitle(station.displaySubtitle())
+                    .setMediaType(MediaMetadata.MEDIA_TYPE_RADIO_STATION)
+                    .setIsPlayable(true)
+                    .apply {
+                        station.imageUrl?.takeIf { it.isNotBlank() }?.let { url ->
+                            runCatching { setArtworkUri(Uri.parse(url)) }
+                        }
+                    }
+                    .build()
+            )
+            .build()
+
+        controller.setMediaItem(mediaItem)
+        controller.prepare()
+        controller.play()
+        syncPlayerState()
+    }
+
+    private fun connectControllerIfPossible() {
+        viewModelScope.launch {
+            getOrConnectController()
+            syncPlayerState()
+        }
+    }
+
+    private suspend fun getOrConnectController(): MediaController? {
+        mediaController?.let { if (it.isConnected) return it }
+        return try {
+            val appContext = getApplication<Application>().applicationContext
+            val token = SessionToken(appContext, ComponentName(appContext, QuranRadioPlaybackService::class.java))
+            val future = controllerFuture ?: MediaController.Builder(appContext, token).buildAsync().also {
+                controllerFuture = it
+            }
+            val controller = suspendCancellableCoroutine<MediaController?> { cont ->
+                future.addListener(
+                    {
+                        val result = runCatching { future.get() }.getOrNull()
+                        if (cont.isActive) cont.resume(result)
+                    },
+                    ContextCompat.getMainExecutor(appContext)
+                )
+            }
+            if (controller != null && mediaController !== controller) {
+                mediaController?.removeListener(playerListener)
+                mediaController = controller
+                controller.addListener(playerListener)
+            }
+            controller
+        } catch (e: Exception) {
+            Log.w(TAG, "Unable to connect MediaController", e)
+            null
+        }
+    }
+
+    private fun syncPlayerState() {
+        val controller = mediaController ?: return
+        val currentId = controller.currentMediaItem?.mediaId
+        val matchedStation = currentId?.let { id ->
+            _uiState.value.allStations.firstOrNull { it.id == id }
+        }
+        val nextStatus = when {
+            controller.playerError != null -> RadioPlaybackStatus.ERROR
+            controller.playbackState == Player.STATE_BUFFERING -> RadioPlaybackStatus.LOADING
+            controller.isPlaying -> RadioPlaybackStatus.PLAYING
+            controller.playbackState == Player.STATE_READY && !controller.playWhenReady -> RadioPlaybackStatus.PAUSED
+            controller.playWhenReady && controller.playbackState == Player.STATE_IDLE -> RadioPlaybackStatus.LOADING
+            else -> if (_uiState.value.playbackStatus == RadioPlaybackStatus.ERROR) RadioPlaybackStatus.ERROR else RadioPlaybackStatus.IDLE
+        }
+        _uiState.update { state ->
+            state.copy(
+                currentStation = matchedStation ?: state.currentStation,
+                playbackStatus = nextStatus,
+                streamErrorMessage = if (nextStatus == RadioPlaybackStatus.PLAYING) null else state.streamErrorMessage
+            )
+        }
+    }
+
+    override fun onCleared() {
+        autoReconnectJob?.cancel()
+        mediaController?.removeListener(playerListener)
+        mediaController = null
+        controllerFuture?.let { MediaController.releaseFuture(it) }
+        controllerFuture = null
+        super.onCleared()
+    }
+
+    companion object {
+        private const val TAG = "RadioViewModel"
+    }
+}
