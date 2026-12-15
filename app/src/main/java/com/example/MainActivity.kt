@@ -19,11 +19,9 @@ import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.MoreHoriz
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.MoreHoriz
-import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -112,7 +110,6 @@ private enum class BottomNavTab(
 ) {
     HOME(AppDestination.HOME, "الرئيسية", Icons.Filled.Home, Icons.Outlined.Home),
     INDEX(AppDestination.INDEX, "فهرس السور", Icons.AutoMirrored.Filled.MenuBook, Icons.AutoMirrored.Outlined.MenuBook),
-    SEARCH(AppDestination.SEARCH, "البحث", Icons.Filled.Search, Icons.Outlined.Search),
     FAVORITES(AppDestination.FAVORITES, "الإشارات", Icons.Filled.Bookmark, Icons.Outlined.BookmarkBorder),
     MORE(AppDestination.MORE, "المزيد", Icons.Filled.MoreHoriz, Icons.Outlined.MoreHoriz)
 }
@@ -425,10 +422,6 @@ private fun QuranCompanionScaffold(
                                     when (tab) {
                                         BottomNavTab.MORE -> toolsInitialSection = ToolSection.HUB
                                         BottomNavTab.INDEX -> searchInitialTab = 0
-                                        BottomNavTab.SEARCH -> {
-                                            searchInitialTab = 0
-                                            focusSearchNonce++
-                                        }
                                         BottomNavTab.FAVORITES -> favoritesInitialTab = 0
                                         BottomNavTab.HOME -> Unit
                                     }
@@ -477,10 +470,6 @@ private fun QuranCompanionScaffold(
                                 when (tab) {
                                     BottomNavTab.MORE -> toolsInitialSection = ToolSection.HUB
                                     BottomNavTab.INDEX -> searchInitialTab = 0
-                                    BottomNavTab.SEARCH -> {
-                                        searchInitialTab = 0
-                                        focusSearchNonce++
-                                    }
                                     BottomNavTab.FAVORITES -> favoritesInitialTab = 0
                                     BottomNavTab.HOME -> Unit
                                 }

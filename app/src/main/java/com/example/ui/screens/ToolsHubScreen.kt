@@ -18,12 +18,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -33,6 +35,8 @@ import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.CloudSync
@@ -45,6 +49,7 @@ import androidx.compose.material.icons.filled.OfflinePin
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Spa
 import androidx.compose.material.icons.filled.VerifiedUser
@@ -57,10 +62,14 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import com.example.data.firebase.onGoogleSignInClicked
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -78,6 +87,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.credentials.CredentialManager
@@ -664,49 +674,24 @@ private fun KhatmahSection(viewModel: QuranViewModel) {
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun HifzQuizSection(viewModel: QuranViewModel) {
     val quizState by viewModel.quizState.collectAsStateWithLifecycle()
-    var selectedSurahNum by remember { mutableIntStateOf(78) }
+    var selectedSurahNum by remember { mutableIntStateOf(1) }
+    var searchQuery by remember { mutableStateOf("") }
     val selectedAnswers = remember { mutableStateMapOf<Int, Int>() }
 
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = MaterialTheme.shapes.medium,
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
-        ) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                    Text("اختبارات الحفظ التفاعلية بالذكاء الاصطناعي", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-                }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(18 to "الكهف", 55 to "الرحمن", 67 to "الملك", 78 to "النبأ", 87 to "الأعلى", 93 to "الضحى").forEach { (num, name) ->
-                        FilterChip(
-                            selected = selectedSurahNum == num,
-                            onClick = { selectedSurahNum = num },
-                            label = { Text("سورة $name") }
-                        )
-                    }
-                }
-                Button(
-                    onClick = {
-                        selectedAnswers.clear()
-                        viewModel.generateHifzQuiz(selectedSurahNum)
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = AntiqueGold, contentColor = DarkGoldText),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text("توليد اختبار حفظ لـ سورة ${QuranCatalog.getSurah(selectedSurahNum).arabicName}", fontWeight = FontWeight.Bold)
-                }
+        HifzQuizSurahSelectorCard(
+            selectedSurahNum = selectedSurahNum,
+            searchQuery = searchQuery,
+            onSearchQueryChange = { searchQuery = it },
+            onSelectSurah = { selectedSurahNum = it },
+            onGenerateQuiz = { surahNum ->
+                selectedAnswers.clear()
+                viewModel.generateHifzQuiz(surahNum)
             }
-        }
+        )
 
         when (val st = quizState) {
             AiUiState.Idle -> Unit
@@ -764,6 +749,251 @@ private fun HifzQuizSection(viewModel: QuranViewModel) {
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun HifzQuizSurahSelectorCard(
+    selectedSurahNum: Int,
+    searchQuery: String,
+    onSearchQueryChange: (String) -> Unit,
+    onSelectSurah: (Int) -> Unit,
+    onGenerateQuiz: (Int) -> Unit
+) {
+    val selectedSurah = remember(selectedSurahNum) { QuranCatalog.getSurah(selectedSurahNum) }
+    val filteredSurahs = remember(searchQuery) { QuranCatalog.filterSurahs(searchQuery) }
+    val listState = rememberLazyListState()
+
+    LaunchedEffect(searchQuery) {
+        if (filteredSurahs.isNotEmpty()) {
+            listState.scrollToItem(0)
+        }
+    }
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                Text(
+                    text = "اختبارات الحفظ التفاعلية بالذكاء الاصطناعي",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = onSearchQueryChange,
+                placeholder = {
+                    Text(
+                        text = "ابحث عن أي سورة (الاسم أو الرقم ١ - ١١٤)...",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Filled.Search,
+                        contentDescription = "بحث عن سورة",
+                        tint = AntiqueGold
+                    )
+                },
+                trailingIcon = {
+                    if (searchQuery.isNotEmpty()) {
+                        IconButton(
+                            onClick = { onSearchQueryChange("") },
+                            modifier = Modifier.testTag("hifz_surah_search_clear")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Close,
+                                contentDescription = "مسح البحث",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                },
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = AntiqueGold,
+                    unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+                    focusedContainerColor = MaterialTheme.colorScheme.background.copy(alpha = 0.4f),
+                    unfocusedContainerColor = MaterialTheme.colorScheme.background.copy(alpha = 0.25f)
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("hifz_surah_search_field")
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = if (searchQuery.isBlank()) {
+                        "جميع سور القرآن الكريم (${ArabicTextUtils.toArabicDigits(QuranCatalog.surahs.size)} سورة)"
+                    } else {
+                        "نتائج البحث: ${ArabicTextUtils.toArabicDigits(filteredSurahs.size)} سورة"
+                    },
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                    border = BorderStroke(0.7.dp, AntiqueGold.copy(alpha = 0.65f))
+                ) {
+                    Text(
+                        text = "المختارة: ${selectedSurah.arabicName}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = SoftGold,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                }
+            }
+
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.background.copy(alpha = 0.38f),
+                border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outline)
+            ) {
+                if (filteredSurahs.isEmpty()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 24.dp, horizontal = 12.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = "لا توجد سورة مطابقة للبحث",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        TextButton(onClick = { onSearchQueryChange("") }) {
+                            Text("عرض جميع السور (١١٤)")
+                        }
+                    }
+                } else {
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(232.dp)
+                            .testTag("hifz_surah_list"),
+                        contentPadding = PaddingValues(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        items(filteredSurahs, key = { it.number }) { surah ->
+                            val isSelected = surah.number == selectedSurahNum
+                            Surface(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .clickable { onSelectSurah(surah.number) }
+                                    .testTag("hifz_surah_item_${surah.number}"),
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (isSelected) {
+                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)
+                                } else {
+                                    MaterialTheme.colorScheme.surface
+                                },
+                                border = BorderStroke(
+                                    width = if (isSelected) 1.1.dp else 0.6.dp,
+                                    color = if (isSelected) AntiqueGold else MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)
+                                )
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Row(
+                                        modifier = Modifier.weight(1f),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = if (isSelected) AntiqueGold else MaterialTheme.colorScheme.surfaceVariant,
+                                            modifier = Modifier.size(30.dp)
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Text(
+                                                    text = ArabicTextUtils.toArabicDigits(surah.number),
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = if (isSelected) DarkGoldText else MaterialTheme.colorScheme.onSurface
+                                                )
+                                            }
+                                        }
+                                        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                            Text(
+                                                text = "سورة ${surah.arabicName}",
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = "${ArabicTextUtils.toArabicDigits(surah.ayahCount)} آية • ${surah.revelationType}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                    if (isSelected) {
+                                        Icon(
+                                            imageVector = Icons.Filled.CheckCircle,
+                                            contentDescription = null,
+                                            tint = AntiqueGold,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Button(
+                onClick = { onGenerateQuiz(selectedSurahNum) },
+                colors = ButtonDefaults.buttonColors(containerColor = AntiqueGold, contentColor = DarkGoldText),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .testTag("hifz_generate_quiz_button")
+            ) {
+                Text(
+                    text = "توليد اختبار حفظ لـ سورة ${selectedSurah.arabicName}",
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
     }

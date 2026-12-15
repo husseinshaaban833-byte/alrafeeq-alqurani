@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -17,10 +18,14 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Density
@@ -28,12 +33,14 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.test.core.app.ApplicationProvider
+import com.example.data.local.QuranCatalog
 import com.example.data.model.AppSettings
 import com.example.data.model.ArabicFontChoice
 import com.example.data.model.Ayah
 import com.example.data.model.DisplayDensity
 import com.example.ui.components.OutlinedQuranText
 import com.example.ui.components.SurahHeaderCartouche
+import com.example.ui.screens.HifzQuizSurahSelectorCard
 import com.example.ui.theme.QuranCompanionTheme
 import com.example.ui.theme.toComposeWeight
 import com.example.ui.theme.toFontFamily
@@ -495,5 +502,64 @@ class QuranUiRenderingRobolectricTest {
                 "ibrahim_${font.name}"
             )
         }
+    }
+
+    @Test
+    fun `QuranCatalog filterSurahs returns all 114 surahs on blank and matches Arabic English and numbers`() {
+        val all = QuranCatalog.filterSurahs("")
+        assertEquals(114, all.size)
+        assertEquals(1, all.first().number)
+        assertEquals(114, all.last().number)
+
+        assertEquals(2, QuranCatalog.filterSurahs("البقره").first().number)
+        assertEquals(3, QuranCatalog.filterSurahs("ال عمران").first().number)
+        assertEquals(18, QuranCatalog.filterSurahs("سورة الكهف").first().number)
+        assertEquals(18, QuranCatalog.filterSurahs("١٨").first().number)
+        assertEquals(36, QuranCatalog.filterSurahs("36").first().number)
+        assertEquals(36, QuranCatalog.filterSurahs("يس").first().number)
+        assertEquals(114, QuranCatalog.filterSurahs("الناس").first().number)
+        assertEquals(18, QuranCatalog.filterSurahs("Kahf").first().number)
+    }
+
+    @Test
+    fun `HifzQuizSurahSelectorCard shows all 114 surahs and filters live to generate quiz for any surah`() {
+        var selectedSurah by mutableIntStateOf(1)
+        var searchQuery by mutableStateOf("")
+        var generatedForSurah by mutableIntStateOf(-1)
+
+        composeRule.setContent {
+            QuranCompanionTheme(appSettings = AppSettings()) {
+                HifzQuizSurahSelectorCard(
+                    selectedSurahNum = selectedSurah,
+                    searchQuery = searchQuery,
+                    onSearchQueryChange = { searchQuery = it },
+                    onSelectSurah = { selectedSurah = it },
+                    onGenerateQuiz = { generatedForSurah = it }
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("جميع سور القرآن الكريم (١١٤ سورة)").assertIsDisplayed()
+        composeRule.onNodeWithTag("hifz_surah_item_1").assertIsDisplayed()
+
+        // Scroll inside the visible list to verify all 114 surahs (through Surah 114: الناس) are present
+        composeRule.onNodeWithTag("hifz_surah_list").performScrollToNode(hasTestTag("hifz_surah_item_114"))
+        composeRule.onNodeWithTag("hifz_surah_item_114").assertIsDisplayed()
+
+        // Search for Surah Yasin (36), select it, and trigger quiz generation
+        composeRule.onNodeWithTag("hifz_surah_search_field").performTextInput("يس")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("hifz_surah_item_36").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("توليد اختبار حفظ لـ سورة يس").assertIsDisplayed()
+        composeRule.onNodeWithTag("hifz_generate_quiz_button").performClick()
+        assertEquals(36, generatedForSurah)
+
+        // Clear search restores all 114 surahs
+        composeRule.onNodeWithTag("hifz_surah_search_clear").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("جميع سور القرآن الكريم (١١٤ سورة)").assertIsDisplayed()
     }
 }

@@ -223,4 +223,56 @@ object QuranCatalog {
         val clamped = page.coerceIn(1, 604)
         return surahs.lastOrNull { it.startPage <= clamped } ?: surahs.first()
     }
+
+    fun filterSurahs(query: String): List<SurahInfo> {
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) return surahs
+
+        val asciiDigits = buildString(trimmed.length) {
+            for (ch in trimmed) {
+                when (ch) {
+                    in '\u0660'..'\u0669' -> append(('0'.code + (ch.code - 0x0660)).toChar())
+                    in '\u06F0'..'\u06F9' -> append(('0'.code + (ch.code - 0x06F0)).toChar())
+                    else -> append(ch)
+                }
+            }
+        }.trim()
+        val isNumericQuery = asciiDigits.isNotEmpty() && asciiDigits.all(Char::isDigit)
+
+        val norm = com.example.util.ArabicTextUtils.normalizeForSearch(trimmed)
+        val cleanArabic = norm
+            .removePrefix("سوره ")
+            .removePrefix("سورة ")
+            .trim()
+        val effectiveQuery = cleanArabic.ifEmpty { norm }
+
+        val matches = surahs.filter { surah ->
+            val normName = com.example.util.ArabicTextUtils.normalizeForSearch(surah.arabicName)
+            val normType = com.example.util.ArabicTextUtils.normalizeForSearch(surah.revelationType)
+            (effectiveQuery.isNotEmpty() && (
+                normName.contains(effectiveQuery) ||
+                    normType.contains(effectiveQuery)
+                )) ||
+                surah.englishName.contains(trimmed, ignoreCase = true) ||
+                (isNumericQuery && surah.number.toString().contains(asciiDigits))
+        }
+
+        if (isNumericQuery) {
+            val targetNum = asciiDigits.toIntOrNull()
+            return matches.sortedWith(
+                compareByDescending<SurahInfo> { it.number == targetNum }
+                    .thenByDescending { it.number.toString().startsWith(asciiDigits) }
+                    .thenBy { it.number }
+            )
+        }
+        return matches.sortedWith(
+            compareByDescending<SurahInfo> {
+                effectiveQuery.isNotEmpty() &&
+                    com.example.util.ArabicTextUtils.normalizeForSearch(it.arabicName) == effectiveQuery
+            }.thenByDescending {
+                effectiveQuery.isNotEmpty() &&
+                    com.example.util.ArabicTextUtils.normalizeForSearch(it.arabicName).startsWith(effectiveQuery)
+            }.thenBy { it.number }
+        )
+    }
 }
