@@ -196,6 +196,176 @@ class TajweedGraphemeAndFontAuditTest {
         }
     }
 
+    @Test
+    fun `prepareForQuranDisplay fixes medial small Yeh only between joinable letters and preserves final or post-Alef U+06E6`() {
+        // Medial U+06E6 flanked by dual-joining left + right/dual-joining right must expand to Tatweel + High Yeh (ـۧ)
+        assertEquals("إِبْرَٰهِـۧمَ", ArabicTextUtils.prepareForQuranDisplay("إِبْرَٰهِۦمَ"))
+        assertEquals("إِبْرَٰهِـۧمُ", ArabicTextUtils.prepareForQuranDisplay("إِبْرَٰهِۦمُ"))
+        assertEquals("إِبْرَٰهِـۧمِ", ArabicTextUtils.prepareForQuranDisplay("إِبْرَٰهِۦمِ"))
+        assertEquals("وَإِبْرَٰهِـۧمَ", ArabicTextUtils.prepareForQuranDisplay("وَإِبْرَٰهِۦمَ"))
+        assertEquals("ٱلنَّبِيِّـۧنَ", ArabicTextUtils.prepareForQuranDisplay("ٱلنَّبِيِّۦنَ"))
+        assertEquals("وَٱلنَّبِيِّـۧنَ", ArabicTextUtils.prepareForQuranDisplay("وَٱلنَّبِيِّۦنَ"))
+        assertEquals("رَبَّٰنِيِّـۧنَ", ArabicTextUtils.prepareForQuranDisplay("رَبَّٰنِيِّۦنَ"))
+        assertEquals("ٱلْحَوَارِيِّـۧنَ", ArabicTextUtils.prepareForQuranDisplay("ٱلْحَوَارِيِّۦنَ"))
+        assertEquals("ٱلْأُمِّيِّـۧنَ", ArabicTextUtils.prepareForQuranDisplay("ٱلْأُمِّيِّۦنَ"))
+
+        // Word-final U+06E6 and post-Alef U+06E6 must remain untouched
+        assertEquals("بِهِۦ", ArabicTextUtils.prepareForQuranDisplay("بِهِۦ"))
+        assertEquals("يَسْتَحْىِۦٓ", ArabicTextUtils.prepareForQuranDisplay("يَسْتَحْىِۦٓ"))
+        assertEquals("إِۦلَٰفِهِمْ", ArabicTextUtils.prepareForQuranDisplay("إِۦلَٰفِهِمْ"))
+    }
+
+    @Test
+    fun `Tajweed and Search SpanStyles never insert boundaries between cursively joined Arabic letters`() {
+        val baqarahSamples = listOf(
+            "وَإِذِ ٱبْتَلَىٰٓ إِبْرَٰهِۦمَ رَبُّهُۥ بِكَلِمَٰتٍ فَأَتَمَّهُنَّ ۖ قَالَ إِنِّى جَاعِلُكَ لِلنَّاسِ إِمَامًا",
+            "فَبَعَثَ ٱللَّهُ ٱلنَّبِيِّۦنَ مُبَشِّرِينَ وَمُنذِرِينَ",
+            "وَعَلَىٰ ذَوِى ٱلْقُرْبَىٰ وَٱلْيَتَٰمَىٰ وَٱلْمَسَٰكِينِ وَٱبْنِ ٱلسَّبِيلِ وَأَقَامَ ٱلصَّلَوٰةَ"
+        )
+        val queries = listOf(null, "ابراهيم", "بكلمات", "النبيين", "الناس", "الصلاة")
+
+        for (raw in baqarahSamples) {
+            for (font in ArabicFontChoice.entries) {
+                for (tajweed in listOf(true, false)) {
+                    for (query in queries) {
+                        val annotated = ArabicTextUtils.buildTajweedAnnotatedText(
+                            text = raw,
+                            baseColor = Color.White,
+                            fontChoice = font,
+                            searchQuery = query,
+                            enableTajweed = tajweed
+                        )
+                        val display = annotated.text
+                        for (span in annotated.spanStyles) {
+                            listOf(span.start, span.end).forEach { boundary ->
+                                if (boundary in 1 until display.length) {
+                                    assertFalse(
+                                        "Span boundary $boundary splits cursively joined Arabic letters in '$display' (font=$font, tajweed=$tajweed, query=$query)",
+                                        splitsCursiveJoinAt(display, boundary)
+                                    )
+                                }
+                            }
+                        }
+
+                        // Verify exact unbroken substrings stay within a single SpanStyle
+                        val unbrokenRuns = listOf(
+                            "بِكَلِمَٰتٍ",
+                            "تَمَّهُنَّ",
+                            "لِلنَّا",
+                            "هِـۧمَ",
+                            "لنَّبِيِّـۧنَ",
+                            "عَلَىٰ",
+                            "بْنِ",
+                            "مَسَٰكِ"
+                        )
+                        for (run in unbrokenRuns) {
+                            val idx = display.indexOf(run)
+                            if (idx >= 0) {
+                                val runEnd = idx + run.length
+                                val covering = annotated.spanStyles.any { it.start <= idx && it.end >= runEnd }
+                                assertTrue(
+                                    "Connected cursive run '$run' [$idx..$runEnd) was split across spans in '$display' (spans=${annotated.spanStyles.map { "${it.start}..${it.end}" }})",
+                                    covering
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `HarfBuzz shapes prepared Ibrahim and Nabiyyeen without isolated medial or final glyphs across all Quran fonts`() {
+        System.setProperty("java.awt.headless", "true")
+        val fontDir = findFontDir()
+        val frc = java.awt.font.FontRenderContext(null, true, true)
+        val quranFonts = listOf(
+            "amiri_quran.ttf",
+            "amiri.ttf",
+            "scheherazade_new.ttf",
+            "noto_naskh_arabic.ttf"
+        )
+
+        fun shapedGlyphs(font: java.awt.Font, text: String): List<Int> {
+            val chars = text.toCharArray()
+            val gv = font.layoutGlyphVector(frc, chars, 0, chars.size, java.awt.Font.LAYOUT_RIGHT_TO_LEFT)
+            return (0 until gv.numGlyphs).map { gv.getGlyphCode(it) }
+        }
+
+        quranFonts.forEach { fileName ->
+            val fontFile = File(fontDir, fileName)
+            assertTrue("Missing $fileName", fontFile.exists())
+            val awtFont = java.awt.Font.createFont(java.awt.Font.TRUETYPE_FONT, fontFile).deriveFont(48f)
+
+            // Exclude shared ccmp mark/dot glyphs (e.g. Noto Naskh dot decomposition) so only true isolated base glyphs remain.
+            val hehIsolBaseGlyphs = shapedGlyphs(awtFont, "\u0647").toSet() - shapedGlyphs(awtFont, "\u0647\u0640").toSet()
+            val meemIsolBaseGlyphs = shapedGlyphs(awtFont, "\u0645").toSet() - shapedGlyphs(awtFont, "\u0640\u0645").toSet()
+            val noonIsolBaseGlyphs = shapedGlyphs(awtFont, "\u0646").toSet() -
+                shapedGlyphs(awtFont, "\u0640\u0646").toSet() -
+                shapedGlyphs(awtFont, "\u0640\u0646\u0640").toSet()
+
+            assertTrue("$fileName must distinguish isolated vs initial Heh", hehIsolBaseGlyphs.isNotEmpty())
+            assertTrue("$fileName must distinguish isolated vs final Meem", meemIsolBaseGlyphs.isNotEmpty())
+            assertTrue("$fileName must distinguish isolated vs connected Noon", noonIsolBaseGlyphs.isNotEmpty())
+
+            // Confirm un-normalized raw "هِۦم" breaks into isolated base glyphs in OpenType
+            val brokenCodes = shapedGlyphs(awtFont, "\u0647\u0650\u06E6\u0645")
+            assertTrue(
+                "$fileName sanity check: raw un-normalized 'هِۦم' expected isolated meem ($meemIsolBaseGlyphs), got $brokenCodes",
+                brokenCodes.any { it in meemIsolBaseGlyphs }
+            )
+
+            // Fixed presentation form "إِبْرَٰهِـۧمَ" must never emit isolated heh/meem or .notdef glyph 0
+            val fixedIbrahim = ArabicTextUtils.prepareForQuranDisplay("إِبْرَٰهِۦمَ")
+            val ibrahimCodes = shapedGlyphs(awtFont, fixedIbrahim)
+            assertFalse("$fileName emitted .notdef glyph 0 for fixed Ibrahim: $ibrahimCodes", 0 in ibrahimCodes)
+            assertFalse(
+                "$fileName emitted isolated Heh ($hehIsolBaseGlyphs) for fixed Ibrahim: $ibrahimCodes",
+                ibrahimCodes.any { it in hehIsolBaseGlyphs }
+            )
+            assertFalse(
+                "$fileName emitted isolated Meem ($meemIsolBaseGlyphs) for fixed Ibrahim: $ibrahimCodes",
+                ibrahimCodes.any { it in meemIsolBaseGlyphs }
+            )
+
+            // Fixed presentation form "ٱلنَّبِيِّـۧنَ" must never emit isolated Noon or .notdef glyph 0
+            val fixedNabiyyeen = ArabicTextUtils.prepareForQuranDisplay("ٱلنَّبِيِّۦنَ")
+            val nabiyyeenCodes = shapedGlyphs(awtFont, fixedNabiyyeen)
+            assertFalse("$fileName emitted .notdef glyph 0 for fixed Nabiyyeen: $nabiyyeenCodes", 0 in nabiyyeenCodes)
+            assertFalse(
+                "$fileName emitted isolated Noon ($noonIsolBaseGlyphs) for fixed Nabiyyeen: $nabiyyeenCodes",
+                nabiyyeenCodes.any { it in noonIsolBaseGlyphs }
+            )
+        }
+    }
+
+    private fun splitsCursiveJoinAt(text: String, boundary: Int): Boolean {
+        var leftIdx = boundary - 1
+        while (leftIdx >= 0 && Character.getType(text[leftIdx]) == Character.NON_SPACING_MARK.toInt()) {
+            leftIdx--
+        }
+        var rightIdx = boundary
+        while (rightIdx < text.length && Character.getType(text[rightIdx]) == Character.NON_SPACING_MARK.toInt()) {
+            rightIdx++
+        }
+        if (leftIdx < 0 || rightIdx >= text.length) return false
+        val left = text[leftIdx]
+        val right = text[rightIdx]
+        val dualJoining = setOf(
+            '\u0626', '\u0628', '\u062A', '\u062B', '\u062C', '\u062D', '\u062E',
+            '\u0633', '\u0634', '\u0635', '\u0636', '\u0637', '\u0638', '\u0639', '\u063A',
+            '\u0640', '\u0641', '\u0642', '\u0643', '\u0644', '\u0645', '\u0646', '\u0647',
+            '\u0649', '\u064A', '\u06CC'
+        )
+        val rightJoining = setOf(
+            '\u0622', '\u0623', '\u0624', '\u0625', '\u0627',
+            '\u0629', '\u062F', '\u0630', '\u0631', '\u0632',
+            '\u0648', '\u0671'
+        )
+        return left in dualJoining && (right in dualJoining || right in rightJoining)
+    }
+
     private fun findFontDir(): File {
         val candidates = listOf(
             File("src/main/res/font"),

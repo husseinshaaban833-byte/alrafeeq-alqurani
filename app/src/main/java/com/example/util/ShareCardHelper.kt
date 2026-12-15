@@ -115,7 +115,7 @@ object ShareCardHelper {
         val topSafeY = 320f
         val bottomSafeY = height - 210f
         val maxVerseHeight = (bottomSafeY - topSafeY).toInt()
-        val verseText = "﴿ ${ayah.textUthmani} ﴾"
+        val verseText = "﴿ ${ArabicTextUtils.prepareForQuranDisplay(ayah.textUthmani)} ﴾"
         val textWidth = width - 190
 
         var candidateSize = 54f

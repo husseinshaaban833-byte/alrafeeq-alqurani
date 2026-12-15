@@ -245,11 +245,100 @@ object ArabicTextUtils {
         return first.isWhitespace() || isStandaloneQuranicSymbol(first)
     }
 
+    private fun isDualJoiningArabic(ch: Char): Boolean = when (ch) {
+        '\u0626', // ئ
+        '\u0628', // ب
+        '\u062A', // ت
+        '\u062B', // ث
+        '\u062C', // ج
+        '\u062D', // ح
+        '\u062E', // خ
+        '\u0633', '\u0634', '\u0635', '\u0636', '\u0637', '\u0638', '\u0639', '\u063A', // س..غ
+        '\u0640', // ـ Tatweel (Join_Causing)
+        '\u0641', '\u0642', '\u0643', '\u0644', '\u0645', '\u0646', '\u0647', // ف..ه
+        '\u0649', '\u064A', '\u06CC' -> true // ى ي ی
+        else -> false
+    }
+
+    private fun isRightJoiningOnlyArabic(ch: Char): Boolean = when (ch) {
+        '\u0622', '\u0623', '\u0624', '\u0625', '\u0627', // آ أ ؤ إ ا
+        '\u0629', // ة
+        '\u062F', '\u0630', '\u0631', '\u0632', // د ذ ر ز
+        '\u0648', // و
+        '\u0671' -> true // ٱ Alef Wasla
+        else -> false
+    }
+
+    private fun isRightOrDualJoiningArabic(ch: Char): Boolean =
+        isDualJoiningArabic(ch) || isRightJoiningOnlyArabic(ch)
+
+    /**
+     * Presentation-only shaping normalizer (never mutates stored `textUthmani`):
+     * In `quran-uthmani` (Tanzil / AlQuran.cloud), medial small Yeh in words such as
+     * `إِبْرَٰهِۦمَ` and `ٱلنَّبِيِّۦنَ` is encoded with U+06E6 (`ۦ`, Non-Joining `Lm`) instead
+     * of U+0640 + U+06E7 (`ـۧ`), which breaks cursive joining on both sides in every OpenType
+     * font. Replacing U+06E6 with `\u0640\u06E7` strictly when flanked by a preceding dual-joining
+     * base letter and a following right/dual-joining base letter restores authentic Uthmanic
+     * connected shaping (`هِـۧمَ`, `يِّـۧنَ`) while leaving word-final `بِهِۦ` and post-Alef
+     * `إِۦلَٰفِهِمْ` untouched.
+     */
+    fun prepareForQuranDisplay(text: String): String {
+        if ('\u06E6' !in text) return text
+        val sb = StringBuilder(text.length + 4)
+        var i = 0
+        while (i < text.length) {
+            val ch = text[i]
+            if (ch == '\u06E6') {
+                var prevIdx = i - 1
+                while (prevIdx >= 0 && Character.getType(text[prevIdx]) == Character.NON_SPACING_MARK.toInt()) {
+                    prevIdx--
+                }
+                var nextIdx = i + 1
+                while (nextIdx < text.length && Character.getType(text[nextIdx]) == Character.NON_SPACING_MARK.toInt()) {
+                    nextIdx++
+                }
+                val prevBase = if (prevIdx >= 0) text[prevIdx] else null
+                val nextBase = if (nextIdx < text.length) text[nextIdx] else null
+                if (prevBase != null && nextBase != null &&
+                    isDualJoiningArabic(prevBase) && isRightOrDualJoiningArabic(nextBase)
+                ) {
+                    sb.append("\u0640\u06E7")
+                } else {
+                    sb.append(ch)
+                }
+            } else {
+                sb.append(ch)
+            }
+            i++
+        }
+        return sb.toString()
+    }
+
+    private fun baseCharOfCluster(text: String, range: IntRange): Char {
+        var i = range.first
+        while (i <= range.last) {
+            val ch = text[i]
+            if (Character.getType(ch) != Character.NON_SPACING_MARK.toInt()) {
+                return ch
+            }
+            i++
+        }
+        return text[range.first]
+    }
+
+    private fun joinsCursivelyAcross(text: String, leftCluster: IntRange, rightCluster: IntRange): Boolean {
+        val leftBase = baseCharOfCluster(text, leftCluster)
+        val rightBase = baseCharOfCluster(text, rightCluster)
+        return isDualJoiningArabic(leftBase) && isRightOrDualJoiningArabic(rightBase)
+    }
+
     /**
      * Highlights core Tajweed visual cues (Madd, Qalqalah, Ghunnah, Waqf) and optional
-     * layered Search Match highlights on strict Unicode Grapheme Cluster boundaries.
-     * Preserves the full underlying string without mid-word fontWeight/fontSize/letterSpacing
-     * breaks so Arabic cursive joining (ccmp/init/medi/fina/mark/mkmk) remains completely intact.
+     * layered Search Match highlights on strict Unicode Grapheme Cluster & Arabic cursive
+     * boundaries. Never splits two cursively-joined Arabic letters across different
+     * SpanStyles (`ForegroundColorSpan`/`BackgroundColorSpan`/`fontFamily`), guaranteeing
+     * unbroken Arabic joining across Android/OEM text engines while keeping original
+     * stored text intact.
      */
     fun buildTajweedAnnotatedText(
         text: String,
@@ -265,10 +354,11 @@ object ArabicTextUtils {
         enableTajweed: Boolean = true
     ): AnnotatedString {
         if (text.isEmpty()) return AnnotatedString("")
+        val displayText = prepareForQuranDisplay(text)
 
-        val clusters = graphemeClusterRanges(text)
+        val clusters = graphemeClusterRanges(displayText)
         val searchMatches = if (!searchQuery.isNullOrBlank()) {
-            findSearchMatchClusterRanges(text, clusters, searchQuery)
+            findSearchMatchClusterRanges(displayText, clusters, searchQuery)
         } else {
             BooleanArray(clusters.size)
         }
@@ -277,16 +367,16 @@ object ArabicTextUtils {
         if (fontChoice == ArabicFontChoice.CAIRO) {
             var i = 0
             while (i < clusters.size) {
-                if (isWordBoundaryCluster(text, clusters[i])) {
-                    if (clusterNeedsCairoFallback(text, clusters[i])) {
+                if (isWordBoundaryCluster(displayText, clusters[i])) {
+                    if (clusterNeedsCairoFallback(displayText, clusters[i])) {
                         cairoFallbackClusters[i] = true
                     }
                     i++
                 } else {
                     val wordStart = i
                     var needsWordFallback = false
-                    while (i < clusters.size && !isWordBoundaryCluster(text, clusters[i])) {
-                        if (clusterNeedsCairoFallback(text, clusters[i])) {
+                    while (i < clusters.size && !isWordBoundaryCluster(displayText, clusters[i])) {
+                        if (clusterNeedsCairoFallback(displayText, clusters[i])) {
                             needsWordFallback = true
                         }
                         i++
@@ -300,9 +390,17 @@ object ArabicTextUtils {
             }
         }
 
+        val clusterRules = Array(clusters.size) { idx ->
+            if (enableTajweed) {
+                classifyTajweedRule(displayText, clusters[idx])
+            } else {
+                TajweedRule.NONE
+            }
+        }
+
         return buildAnnotatedString {
             // Pass the complete unbroken string once so raw text and shaping context stay intact.
-            append(text)
+            append(displayText)
 
             var currentRunStyle: SpanStyle? = null
             var currentRunStart = 0
@@ -315,59 +413,75 @@ object ArabicTextUtils {
                 currentRunStart = endExclusive
             }
 
-            clusters.forEachIndexed { idx, range ->
-                val clusterColor = if (enableTajweed) {
-                    classifyTajweedClusterColor(
-                        text = text,
-                        range = range,
-                        baseColor = baseColor,
-                        maddColor = maddColor,
-                        ghunnahColor = ghunnahColor,
-                        qalqalahColor = qalqalahColor,
-                        waqfColor = waqfColor
-                    )
-                } else {
-                    baseColor
+            var segStart = 0
+            while (segStart < clusters.size) {
+                var segEnd = segStart
+                while (
+                    segEnd + 1 < clusters.size &&
+                    joinsCursivelyAcross(displayText, clusters[segEnd], clusters[segEnd + 1])
+                ) {
+                    segEnd++
                 }
 
-                val isMatched = searchMatches[idx]
-                // Never override fontWeight or fontSize mid-word so HarfBuzz cursive joining is never split.
-                val effectiveFg = if (isMatched && (!enableTajweed || clusterColor == baseColor) && searchHighlightFg != null) {
+                var dominantRule = TajweedRule.NONE
+                var segMatched = false
+                var segNeedsCairoFallback = false
+                for (k in segStart..segEnd) {
+                    if (clusterRules[k].priority > dominantRule.priority) {
+                        dominantRule = clusterRules[k]
+                    }
+                    if (searchMatches[k]) segMatched = true
+                    if (cairoFallbackClusters[k]) segNeedsCairoFallback = true
+                }
+
+                val segmentColor = when (dominantRule) {
+                    TajweedRule.WAQF -> waqfColor
+                    TajweedRule.GHUNNAH -> ghunnahColor
+                    TajweedRule.QALQALAH -> qalqalahColor
+                    TajweedRule.MADD -> maddColor
+                    TajweedRule.NONE -> baseColor
+                }
+
+                // Never override fontWeight or fontSize, and never split cursively connected letters.
+                val effectiveFg = if (segMatched && (!enableTajweed || segmentColor == baseColor) && searchHighlightFg != null) {
                     searchHighlightFg
                 } else {
-                    clusterColor
+                    segmentColor
                 }
-                val fallbackFont: FontFamily? = if (cairoFallbackClusters[idx]) QuranFontFamily else null
+                val fallbackFont: FontFamily? = if (segNeedsCairoFallback) QuranFontFamily else null
 
                 val desiredStyle = SpanStyle(
                     color = effectiveFg,
-                    background = if (isMatched) searchHighlightBg else Color.Unspecified,
+                    background = if (segMatched) searchHighlightBg else Color.Unspecified,
                     fontFamily = fallbackFont
                 )
 
+                val spanStart = clusters[segStart].first
                 if (currentRunStyle == null) {
                     currentRunStyle = desiredStyle
-                    currentRunStart = range.first
+                    currentRunStart = spanStart
                 } else if (desiredStyle != currentRunStyle) {
-                    applyRun(range.first)
+                    applyRun(spanStart)
                     currentRunStyle = desiredStyle
-                    currentRunStart = range.first
+                    currentRunStart = spanStart
                 }
+
+                segStart = segEnd + 1
             }
 
-            applyRun(text.length)
+            applyRun(displayText.length)
         }
     }
 
-    private fun classifyTajweedClusterColor(
-        text: String,
-        range: IntRange,
-        baseColor: Color,
-        maddColor: Color,
-        ghunnahColor: Color,
-        qalqalahColor: Color,
-        waqfColor: Color
-    ): Color {
+    private enum class TajweedRule(val priority: Int) {
+        NONE(0),
+        MADD(1),
+        QALQALAH(2),
+        GHUNNAH(3),
+        WAQF(4)
+    }
+
+    private fun classifyTajweedRule(text: String, range: IntRange): TajweedRule {
         var baseChar: Char? = null
         var hasWaqf = false
         var hasMadd = false
@@ -383,7 +497,7 @@ object ArabicTextUtils {
             }
             when {
                 ch in '\u06D6'..'\u06DE' || ch == '\u06E9' -> hasWaqf = true
-                ch == '\u0653' || ch == '\u0670' || ch == '\u06E4' || ch == 'آ' -> hasMadd = true
+                ch == '\u0653' || ch == '\u0670' || ch == '\u06E4' || ch == '\u06E5' || ch == '\u06E6' || ch == '\u06E7' || ch == 'آ' -> hasMadd = true
                 ch == '\u0651' -> hasShaddah = true
                 ch in '\u064B'..'\u064D' || ch in '\u08F0'..'\u08F2' -> hasTanween = true
                 ch == '\u0652' || ch == '\u06E1' -> hasSukun = true
@@ -392,12 +506,12 @@ object ArabicTextUtils {
         }
 
         return when {
-            hasWaqf -> waqfColor
-            hasMadd -> maddColor
-            (baseChar == 'ن' || baseChar == 'م') && hasShaddah -> ghunnahColor
-            hasTanween || (baseChar == 'ن' && hasSukun) -> ghunnahColor
-            (baseChar == 'ق' || baseChar == 'ط' || baseChar == 'ب' || baseChar == 'ج' || baseChar == 'د') && hasSukun -> qalqalahColor
-            else -> baseColor
+            hasWaqf -> TajweedRule.WAQF
+            hasMadd -> TajweedRule.MADD
+            (baseChar == 'ن' || baseChar == 'م') && hasShaddah -> TajweedRule.GHUNNAH
+            hasTanween || (baseChar == 'ن' && hasSukun) -> TajweedRule.GHUNNAH
+            (baseChar == 'ق' || baseChar == 'ط' || baseChar == 'ب' || baseChar == 'ج' || baseChar == 'د') && hasSukun -> TajweedRule.QALQALAH
+            else -> TajweedRule.NONE
         }
     }
 }

@@ -318,298 +318,300 @@ fun MushafScreen(
                     color = palette.surface,
                     border = BorderStroke(0.5.dp, palette.border)
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
                         Row(
                             modifier = Modifier
-                                .weight(1f)
-                                .padding(end = 4.dp),
+                                .fillMaxWidth()
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            OutlinedButton(
-                                onClick = onOpenIndex,
-                                shape = RoundedCornerShape(12.dp),
-                                border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.5f)),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                modifier = Modifier
-                                    .weight(1f, fill = false)
-                                    .heightIn(min = 40.dp)
-                                    .testTag("mushaf_surah_picker")
-                            ) {
-                                Text(
-                                    text = "سورة ${surahDetail?.info?.arabicName ?: "الفاتحة"}",
-                                    style = MaterialTheme.typography.labelLarge.copy(letterSpacing = 0.sp),
-                                    color = palette.accent,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-
-                            IconButton(
-                                onClick = {
-                                    val nextMode = when (browseMode) {
-                                        BrowseMode.CONTINUOUS_SCROLL -> BrowseMode.PAGE_BY_PAGE
-                                        BrowseMode.PAGE_BY_PAGE -> BrowseMode.SWIPE_UP
-                                        BrowseMode.SWIPE_UP -> BrowseMode.CONTINUOUS_SCROLL
-                                    }
-                                    viewModel.setBrowseMode(nextMode)
-                                },
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .testTag("mushaf_browse_mode_btn")
-                            ) {
-                                Icon(
-                                    imageVector = when (browseMode) {
-                                        BrowseMode.PAGE_BY_PAGE -> Icons.AutoMirrored.Filled.MenuBook
-                                        BrowseMode.CONTINUOUS_SCROLL -> Icons.AutoMirrored.Filled.ListAlt
-                                        BrowseMode.SWIPE_UP -> Icons.Filled.SwipeUp
-                                    },
-                                    contentDescription = "تبديل نمط التصفح (${browseMode.arabicLabel})",
-                                    tint = palette.accent
-                                )
-                            }
-                        }
-
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            IconButton(
-                                onClick = {
-                                    val surahNum = surahDetail?.info?.number ?: 1
-                                    viewModel.playSurahAyah(surahNum, 1)
-                                    onOpenAudioPlayer()
-                                },
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .testTag("mushaf_play_surah_button")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.PlayArrow,
-                                    contentDescription = "تشغيل السورة",
-                                    tint = palette.accent
-                                )
-                            }
-                            IconButton(
-                                onClick = { showTajweedLegend = true },
-                                modifier = Modifier.size(48.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Info,
-                                    contentDescription = "دليل ألوان التجويد",
-                                    tint = palette.textSecondary
-                                )
-                            }
-                            IconButton(
-                                onClick = { showReaderSettings = true },
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .testTag("mushaf_settings_button")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Tune,
-                                    contentDescription = "إعدادات القراءة والخط",
-                                    tint = palette.accent
-                                )
-                            }
-                            IconButton(
-                                onClick = { viewModel.toggleZenMode() },
-                                modifier = Modifier.size(48.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.CenterFocusStrong,
-                                    contentDescription = "وضع التركيز الكامل",
-                                    tint = palette.textSecondary
-                                )
-                            }
-                        }
-                    }
-
-                    // Reading Position Context, Save Page/Position & Daily Wird Strip
-                    HorizontalDivider(color = palette.border.copy(alpha = 0.5f))
-                    val currentAnchorAyah = currentReadingAyah
-                        ?.takeIf { it.surahNumber == surahDetail?.info?.number }
-                        ?: surahDetail?.ayahs?.firstOrNull()
-                    val currentPageNum = currentAnchorAyah?.page ?: (surahDetail?.info?.startPage ?: 1)
-                    val currentJuzNum = currentAnchorAyah?.juz?.takeIf { it > 0 }
-                        ?: (surahDetail?.info?.juzNumber ?: 1)
-                    val currentPageBookmark = pageBookmarksByPage[currentPageNum]
-
-                    val saveIconScale by animateFloatAsState(
-                        targetValue = if (showSavedFeedback) 1.18f else 1f,
-                        animationSpec = spring(dampingRatio = 0.55f),
-                        label = "mushaf_save_icon_scale"
-                    )
-                    val savePillBg by animateColorAsState(
-                        targetValue = when {
-                            showSavedFeedback -> palette.accent.copy(alpha = 0.26f)
-                            currentPageBookmark != null -> Color(currentPageBookmark.colorTagEnum().colorHex).copy(alpha = 0.22f)
-                            else -> palette.background.copy(alpha = 0.55f)
-                        },
-                        label = "mushaf_save_pill_bg"
-                    )
-                    val savePillBorder by animateColorAsState(
-                        targetValue = when {
-                            showSavedFeedback -> palette.accent
-                            currentPageBookmark != null -> Color(currentPageBookmark.colorTagEnum().colorHex)
-                            else -> palette.border
-                        },
-                        label = "mushaf_save_pill_border"
-                    )
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Surface(
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("mushaf_position_badge"),
-                            shape = RoundedCornerShape(8.dp),
-                            color = palette.background.copy(alpha = 0.42f)
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(end = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                Text(
-                                    text = buildString {
-                                        append("ص ${ArabicTextUtils.toArabicDigits(currentPageNum)}")
-                                        currentAnchorAyah?.let {
-                                            append(" • آية ${ArabicTextUtils.toArabicDigits(it.numberInSurah)}")
+                                OutlinedButton(
+                                    onClick = onOpenIndex,
+                                    shape = RoundedCornerShape(12.dp),
+                                    border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.5f)),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                    modifier = Modifier
+                                        .weight(1f, fill = false)
+                                        .heightIn(min = 40.dp)
+                                        .testTag("mushaf_surah_picker")
+                                ) {
+                                    Text(
+                                        text = "سورة ${surahDetail?.info?.arabicName ?: "الفاتحة"}",
+                                        style = MaterialTheme.typography.labelLarge.copy(letterSpacing = 0.sp),
+                                        color = palette.accent,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+
+                                IconButton(
+                                    onClick = {
+                                        val nextMode = when (browseMode) {
+                                            BrowseMode.CONTINUOUS_SCROLL -> BrowseMode.PAGE_BY_PAGE
+                                            BrowseMode.PAGE_BY_PAGE -> BrowseMode.SWIPE_UP
+                                            BrowseMode.SWIPE_UP -> BrowseMode.CONTINUOUS_SCROLL
                                         }
-                                        append(" • ج ${ArabicTextUtils.toArabicDigits(currentJuzNum)}")
+                                        viewModel.setBrowseMode(nextMode)
                                     },
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        fontSize = 11.sp,
-                                        letterSpacing = 0.sp
-                                    ),
-                                    color = palette.textSecondary,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .testTag("mushaf_browse_mode_btn")
+                                ) {
+                                    Icon(
+                                        imageVector = when (browseMode) {
+                                            BrowseMode.PAGE_BY_PAGE -> Icons.AutoMirrored.Filled.MenuBook
+                                            BrowseMode.CONTINUOUS_SCROLL -> Icons.AutoMirrored.Filled.ListAlt
+                                            BrowseMode.SWIPE_UP -> Icons.Filled.SwipeUp
+                                        },
+                                        contentDescription = "تبديل نمط التصفح (${browseMode.arabicLabel})",
+                                        tint = palette.accent
+                                    )
+                                }
+                            }
+
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                IconButton(
+                                    onClick = {
+                                        val surahNum = surahDetail?.info?.number ?: 1
+                                        viewModel.playSurahAyah(surahNum, 1)
+                                        onOpenAudioPlayer()
+                                    },
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .testTag("mushaf_play_surah_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.PlayArrow,
+                                        contentDescription = "تشغيل السورة",
+                                        tint = palette.accent
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { showTajweedLegend = true },
+                                    modifier = Modifier.size(48.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Info,
+                                        contentDescription = "دليل ألوان التجويد",
+                                        tint = palette.textSecondary
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { showReaderSettings = true },
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .testTag("mushaf_settings_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Tune,
+                                        contentDescription = "إعدادات القراءة والخط",
+                                        tint = palette.accent
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { viewModel.toggleZenMode() },
+                                    modifier = Modifier.size(48.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.CenterFocusStrong,
+                                        contentDescription = "وضع التركيز الكامل",
+                                        tint = palette.textSecondary
+                                    )
+                                }
                             }
                         }
 
+                        // Reading Position Context, Save Page/Position & Daily Wird Strip
+                        HorizontalDivider(color = palette.border.copy(alpha = 0.5f))
+                        val currentAnchorAyah = currentReadingAyah
+                            ?.takeIf { it.surahNumber == surahDetail?.info?.number }
+                            ?: surahDetail?.ayahs?.firstOrNull()
+                        val currentPageNum = currentAnchorAyah?.page ?: (surahDetail?.info?.startPage ?: 1)
+                        val currentJuzNum = currentAnchorAyah?.juz?.takeIf { it > 0 }
+                            ?: (surahDetail?.info?.juzNumber ?: 1)
+                        val currentPageBookmark = pageBookmarksByPage[currentPageNum]
+
+                        val saveIconScale by animateFloatAsState(
+                            targetValue = if (showSavedFeedback) 1.18f else 1f,
+                            animationSpec = spring(dampingRatio = 0.55f),
+                            label = "mushaf_save_icon_scale"
+                        )
+                        val savePillBg by animateColorAsState(
+                            targetValue = when {
+                                showSavedFeedback -> palette.accent.copy(alpha = 0.26f)
+                                currentPageBookmark != null -> Color(currentPageBookmark.colorTagEnum().colorHex).copy(alpha = 0.22f)
+                                else -> palette.background.copy(alpha = 0.55f)
+                            },
+                            label = "mushaf_save_pill_bg"
+                        )
+                        val savePillBorder by animateColorAsState(
+                            targetValue = when {
+                                showSavedFeedback -> palette.accent
+                                currentPageBookmark != null -> Color(currentPageBookmark.colorTagEnum().colorHex)
+                                else -> palette.border
+                            },
+                            label = "mushaf_save_pill_border"
+                        )
+
                         Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Surface(
                                 modifier = Modifier
-                                    .combinedClickable(
-                                        onClick = {
-                                            currentAnchorAyah?.let { anchor ->
-                                                viewModel.confirmSaveReadingPositionAndPage(anchor)
-                                                saveConfirmNonce++
-                                            }
-                                        },
-                                        onLongClick = {
-                                            currentAnchorAyah?.let { anchor ->
-                                                bookmarkModalRequest = BookmarkModalRequest(
-                                                    ayah = anchor,
-                                                    existing = currentPageBookmark,
-                                                    pageLevel = true
-                                                )
-                                            }
-                                        }
-                                    )
-                                    .testTag("mushaf_bookmark_page_pill"),
-                                shape = RoundedCornerShape(10.dp),
-                                color = savePillBg,
-                                border = BorderStroke(0.8.dp, savePillBorder)
+                                    .weight(1f)
+                                    .testTag("mushaf_position_badge"),
+                                shape = RoundedCornerShape(8.dp),
+                                color = palette.background.copy(alpha = 0.42f)
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
-                                    Icon(
-                                        imageVector = when {
-                                            showSavedFeedback -> Icons.Filled.BookmarkAdded
-                                            currentPageBookmark != null -> Icons.Filled.Bookmark
-                                            else -> Icons.Outlined.BookmarkBorder
-                                        },
-                                        contentDescription = "حفظ موضع القراءة والصفحة",
-                                        tint = when {
-                                            showSavedFeedback -> palette.accent
-                                            currentPageBookmark != null -> Color(currentPageBookmark.colorTagEnum().colorHex)
-                                            else -> palette.accent
-                                        },
-                                        modifier = Modifier
-                                            .size(15.dp)
-                                            .graphicsLayer {
-                                                scaleX = saveIconScale
-                                                scaleY = saveIconScale
-                                            }
-                                    )
                                     Text(
-                                        text = when {
-                                            showSavedFeedback -> "تم الحفظ"
-                                            currentPageBookmark != null -> "ص ${ArabicTextUtils.toArabicDigits(currentPageNum)} محفوظة"
-                                            else -> "حفظ الصفحة"
+                                        text = buildString {
+                                            append("ص ${ArabicTextUtils.toArabicDigits(currentPageNum)}")
+                                            currentAnchorAyah?.let {
+                                                append(" • آية ${ArabicTextUtils.toArabicDigits(it.numberInSurah)}")
+                                            }
+                                            append(" • ج ${ArabicTextUtils.toArabicDigits(currentJuzNum)}")
                                         },
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = if (showSavedFeedback) palette.accent else palette.textPrimary,
-                                        fontWeight = if (showSavedFeedback) FontWeight.Bold else FontWeight.Medium,
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontSize = 11.sp,
+                                            letterSpacing = 0.sp
+                                        ),
+                                        color = palette.textSecondary,
                                         maxLines = 1,
+                                        softWrap = false,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 }
                             }
 
-                            val wirdLabel = activeWird?.let {
-                                "الورد: ${it.surahName} (${ArabicTextUtils.toArabicDigits(it.ayahNumber.toInt())})"
-                            } ?: "الورد"
-                            Surface(
-                                modifier = Modifier
-                                    .clickable {
-                                        val currentWird = activeWird
-                                        if (currentWird != null) {
-                                            viewModel.loadSurah(
-                                                currentWird.surahNumber.toInt(),
-                                                currentWird.ayahNumber.toInt()
-                                            )
-                                        } else {
-                                            if (currentAnchorAyah != null) {
-                                                viewModel.markDailyWirdBookmark(currentAnchorAyah)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Surface(
+                                    modifier = Modifier
+                                        .combinedClickable(
+                                            onClick = {
+                                                currentAnchorAyah?.let { anchor ->
+                                                    viewModel.confirmSaveReadingPositionAndPage(anchor)
+                                                    saveConfirmNonce++
+                                                }
+                                            },
+                                            onLongClick = {
+                                                currentAnchorAyah?.let { anchor ->
+                                                    bookmarkModalRequest = BookmarkModalRequest(
+                                                        ayah = anchor,
+                                                        existing = currentPageBookmark,
+                                                        pageLevel = true
+                                                    )
+                                                }
+                                            }
+                                        )
+                                        .testTag("mushaf_bookmark_page_pill"),
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = savePillBg,
+                                    border = BorderStroke(0.8.dp, savePillBorder)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = when {
+                                                showSavedFeedback -> Icons.Filled.BookmarkAdded
+                                                currentPageBookmark != null -> Icons.Filled.Bookmark
+                                                else -> Icons.Outlined.BookmarkBorder
+                                            },
+                                            contentDescription = "حفظ موضع القراءة والصفحة",
+                                            tint = when {
+                                                showSavedFeedback -> palette.accent
+                                                currentPageBookmark != null -> Color(currentPageBookmark.colorTagEnum().colorHex)
+                                                else -> palette.accent
+                                            },
+                                            modifier = Modifier
+                                                .size(15.dp)
+                                                .graphicsLayer {
+                                                    scaleX = saveIconScale
+                                                    scaleY = saveIconScale
+                                                }
+                                        )
+                                        Text(
+                                            text = when {
+                                                showSavedFeedback -> "تم الحفظ"
+                                                currentPageBookmark != null -> "ص ${ArabicTextUtils.toArabicDigits(currentPageNum)} محفوظة"
+                                                else -> "حفظ الصفحة"
+                                            },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (showSavedFeedback) palette.accent else palette.textPrimary,
+                                            fontWeight = if (showSavedFeedback) FontWeight.Bold else FontWeight.Medium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+
+                                val wirdLabel = activeWird?.let {
+                                    "الورد: ${it.surahName} (${ArabicTextUtils.toArabicDigits(it.ayahNumber.toInt())})"
+                                } ?: "الورد"
+                                Surface(
+                                    modifier = Modifier
+                                        .clickable {
+                                            val currentWird = activeWird
+                                            if (currentWird != null) {
+                                                viewModel.loadSurah(
+                                                    currentWird.surahNumber.toInt(),
+                                                    currentWird.ayahNumber.toInt()
+                                                )
+                                            } else {
+                                                if (currentAnchorAyah != null) {
+                                                    viewModel.markDailyWirdBookmark(currentAnchorAyah)
+                                                }
                                             }
                                         }
-                                    }
-                                    .testTag("mushaf_wird_pill"),
-                                shape = RoundedCornerShape(10.dp),
-                                color = palette.background.copy(alpha = 0.55f),
-                                border = BorderStroke(0.7.dp, palette.border)
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        .testTag("mushaf_wird_pill"),
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = palette.background.copy(alpha = 0.55f),
+                                    border = BorderStroke(0.7.dp, palette.border)
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Bookmark,
-                                        contentDescription = "علامة الورد اليومي",
-                                        tint = palette.accent,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                    Text(
-                                        text = wirdLabel,
-                                        style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.sp),
-                                        color = palette.textPrimary,
-                                        maxLines = 1,
-                                        softWrap = false,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.widthIn(max = 128.dp)
-                                    )
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Bookmark,
+                                            contentDescription = "علامة الورد اليومي",
+                                            tint = palette.accent,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                        Text(
+                                            text = wirdLabel,
+                                            style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.sp),
+                                            color = palette.textPrimary,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.widthIn(max = 128.dp)
+                                        )
+                                    }
                                 }
                             }
                         }

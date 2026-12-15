@@ -341,4 +341,159 @@ class QuranUiRenderingRobolectricTest {
             longBmp.recycle()
         }
     }
+
+    @Test
+    @Config(sdk = [36], qualifiers = "w320dp-h640dp-mdpi")
+    fun `MushafScreen dual-row toolbar Column prevents position badge and icon overlap on compact 320dp width`() {
+        composeRule.setContent {
+            QuranCompanionTheme(appSettings = AppSettings()) {
+                androidx.compose.material3.Surface(
+                    color = Color(0xFF133B6E),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        androidx.compose.foundation.layout.Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                                .testTag("mushaf_toolbar_row1"),
+                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceBetween
+                        ) {
+                            androidx.compose.material3.OutlinedButton(
+                                onClick = {},
+                                modifier = Modifier.testTag("mushaf_surah_picker")
+                            ) {
+                                androidx.compose.material3.Text(
+                                    text = "سورة البقرة",
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                )
+                            }
+                            androidx.compose.material3.Text(
+                                text = "أدوات",
+                                maxLines = 1,
+                                modifier = Modifier.testTag("mushaf_toolbar_actions")
+                            )
+                        }
+                        androidx.compose.material3.HorizontalDivider()
+                        androidx.compose.foundation.layout.Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                                .testTag("mushaf_toolbar_row2"),
+                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)
+                        ) {
+                            androidx.compose.material3.Surface(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("mushaf_position_badge")
+                            ) {
+                                androidx.compose.material3.Text(
+                                    text = "ص ١٩ • آية ١٢٤ • ج ١",
+                                    style = androidx.compose.material3.MaterialTheme.typography.labelSmall.copy(
+                                        fontSize = 11.sp,
+                                        letterSpacing = 0.sp
+                                    ),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                    modifier = Modifier
+                                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                                        .testTag("mushaf_position_text")
+                                )
+                            }
+                            androidx.compose.material3.Surface(
+                                modifier = Modifier.testTag("mushaf_bookmark_page_pill")
+                            ) {
+                                androidx.compose.material3.Text(
+                                    text = "حفظ الصفحة",
+                                    maxLines = 1,
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
+                                )
+                            }
+                            androidx.compose.material3.Surface(
+                                modifier = Modifier.testTag("mushaf_wird_pill")
+                            ) {
+                                androidx.compose.material3.Text(
+                                    text = "الورد",
+                                    maxLines = 1,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        val row1 = composeRule.onNodeWithTag("mushaf_toolbar_row1").fetchSemanticsNode()
+        val row2 = composeRule.onNodeWithTag("mushaf_toolbar_row2").fetchSemanticsNode()
+        assertTrue(
+            "Toolbar Row 2 top (${row2.boundsInRoot.top}) must be strictly below Row 1 bottom (${row1.boundsInRoot.bottom})",
+            row2.boundsInRoot.top >= row1.boundsInRoot.bottom
+        )
+
+        val badgeNode = composeRule.onNodeWithTag("mushaf_position_badge").fetchSemanticsNode()
+        val savePillNode = composeRule.onNodeWithTag("mushaf_bookmark_page_pill").fetchSemanticsNode()
+        assertFalse(
+            "Position badge (${badgeNode.boundsInRoot}) and Save Page pill (${savePillNode.boundsInRoot}) must not overlap",
+            badgeNode.boundsInRoot.overlaps(savePillNode.boundsInRoot)
+        )
+
+        val posLayout = extractTextLayouts(composeRule.onNodeWithTag("mushaf_position_text").fetchSemanticsNode()).first()
+        assertEquals("Position text must remain single-line", 1, posLayout.lineCount)
+    }
+
+    @Test
+    fun `OutlinedQuranText renders Ibrahim and connected Tajweed words cleanly without overflow`() {
+        val rawVerse = "وَإِذِ ٱبْتَلَىٰٓ إِبْرَٰهِۦمَ رَبُّهُۥ بِكَلِمَٰتٍ فَأَتَمَّهُنَّ ۖ قَالَ إِنِّى جَاعِلُكَ لِلنَّاسِ إِمَامًا"
+        val expectedDisplay = ArabicTextUtils.prepareForQuranDisplay(rawVerse)
+        assertTrue(expectedDisplay.contains("\u0640\u06E7"))
+
+        var activeFontIndex by mutableIntStateOf(0)
+        val fonts = ArabicFontChoice.entries
+        composeRule.setContent {
+            val font = fonts[activeFontIndex]
+            val settings = AppSettings(
+                fontSizeSp = 24,
+                displayDensity = DisplayDensity.BALANCED,
+                arabicFont = font,
+                showTajweed = true
+            )
+            QuranCompanionTheme(appSettings = settings) {
+                val annotated = ArabicTextUtils.buildTajweedAnnotatedText(
+                    text = rawVerse,
+                    baseColor = Color(0xFFF5F0E6),
+                    fontChoice = font,
+                    enableTajweed = true
+                )
+                OutlinedQuranText(
+                    annotatedText = annotated,
+                    fontFamily = font.toFontFamily(),
+                    fontWeight = settings.arabicFontWeight.toComposeWeight(),
+                    fontSize = 24.sp,
+                    lineHeight = (24 * settings.displayDensity.lineHeightMultiplier).sp,
+                    textAlign = TextAlign.Start,
+                    showOutline = false,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp)
+                        .testTag("ibrahim_verse_case_$activeFontIndex")
+                )
+            }
+        }
+
+        fonts.forEachIndexed { idx, font ->
+            activeFontIndex = idx
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("ibrahim_verse_case_$idx").assertIsDisplayed()
+            assertAllTextNodesNoOverflow(
+                hasText(expectedDisplay, substring = false),
+                "ibrahim_${font.name}"
+            )
+        }
+    }
 }
