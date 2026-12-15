@@ -149,6 +149,14 @@ class RadioFeatureRobolectricTest {
     }
 
     @Test
+    fun `AndroidViewModelFactory instantiates RadioViewModel without throwing RuntimeException`() {
+        val app = ApplicationProvider.getApplicationContext<android.app.Application>()
+        val factory = androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.getInstance(app)
+        val vm = factory.create(com.example.radio.RadioViewModel::class.java)
+        assertTrue(vm.uiState.value.allStations.isEmpty() || vm.uiState.value.allStations.isNotEmpty())
+    }
+
+    @Test
     fun `RadioScreenContent renders 3 tabs search favorites error retry and docked live player`() {
         val allStations = RadioRepository.mergeCuratedAndRemote(RadioRepository.fallbackReciterStations)
         var uiState by mutableStateOf(

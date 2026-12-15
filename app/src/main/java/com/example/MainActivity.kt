@@ -270,7 +270,14 @@ private fun QuranCompanionScaffold(
     var pluginInitialPage by remember { mutableStateOf<Int?>(null) }
     var pluginInitialSurah by remember { mutableStateOf<Int?>(null) }
     var pluginInitialAyah by remember { mutableStateOf<Int?>(null) }
-    val radioViewModel: RadioViewModel = viewModel()
+    val radioViewModel: RadioViewModel = viewModel(
+        factory = viewModelFactory {
+            initializer {
+                val app = checkNotNull(this[APPLICATION_KEY])
+                RadioViewModel(app)
+            }
+        }
+    )
 
     LaunchedEffect(notificationLaunchTarget) {
         when (notificationLaunchTarget) {

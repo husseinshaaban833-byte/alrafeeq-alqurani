@@ -62,6 +62,11 @@ class RadioViewModel(
     private val repository: RadioRepository = RadioRepository(application.applicationContext)
 ) : AndroidViewModel(application) {
 
+    constructor(application: Application) : this(
+        application = application,
+        repository = RadioRepository(application.applicationContext)
+    )
+
     private val _uiState = MutableStateFlow(RadioUiState())
     val uiState: StateFlow<RadioUiState> = _uiState.asStateFlow()
 
@@ -124,7 +129,6 @@ class RadioViewModel(
             }
         }
         refreshCatalog(forceRefresh = false)
-        connectControllerIfPossible()
     }
 
     fun refreshCatalog(forceRefresh: Boolean = true) {
@@ -278,7 +282,11 @@ class RadioViewModel(
         syncPlayerState()
     }
 
-    private fun connectControllerIfPossible() {
+    fun ensureControllerConnected() {
+        if (mediaController?.isConnected == true) {
+            syncPlayerState()
+            return
+        }
         viewModelScope.launch {
             getOrConnectController()
             syncPlayerState()

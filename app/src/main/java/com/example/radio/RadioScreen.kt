@@ -58,6 +58,7 @@ import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -93,6 +94,10 @@ fun RadioScreen(
     val uiState by radioViewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var pendingStationToPlay by remember { mutableStateOf<RadioStation?>(null) }
+
+    LaunchedEffect(Unit) {
+        radioViewModel.ensureControllerConnected()
+    }
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
