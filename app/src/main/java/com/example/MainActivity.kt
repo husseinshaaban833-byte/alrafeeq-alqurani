@@ -92,6 +92,9 @@ import com.example.mushafs.ui.MushafsScreen
 import com.example.radio.QuranRadioPlaybackService
 import com.example.radio.RadioScreen
 import com.example.radio.RadioViewModel
+import com.example.virtues.VirtueReminderScheduler
+import com.example.virtues.VirtuesFeatureScreen
+import com.example.virtues.VirtuesViewModel
 
 private enum class AppDestination {
     HOME,
@@ -103,6 +106,7 @@ private enum class AppDestination {
     FAVORITES,
     MORE,
     RADIO,
+    VIRTUES,
     SETTINGS
 }
 
@@ -120,16 +124,20 @@ private enum class BottomNavTab(
 
 class MainActivity : ComponentActivity() {
     private var launchTargetState = mutableStateOf<String?>(null)
+    private var launchVirtueIdState = mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         configureAppCheck(this, intent)
         launchTargetState.value = intent?.getStringExtra(PrayerAlarmReceiver.EXTRA_TARGET_SCREEN)
+        launchVirtueIdState.value = intent?.getStringExtra(VirtueReminderScheduler.EXTRA_TARGET_VIRTUE_ID)
         enableEdgeToEdge()
         setContent {
             AppContent(
                 notificationLaunchTarget = launchTargetState.value,
-                onConsumeLaunchTarget = { launchTargetState.value = null }
+                notificationTargetVirtueId = launchVirtueIdState.value,
+                onConsumeLaunchTarget = { launchTargetState.value = null },
+                onConsumeTargetVirtueId = { launchVirtueIdState.value = null }
             )
         }
     }
@@ -138,13 +146,16 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         launchTargetState.value = intent.getStringExtra(PrayerAlarmReceiver.EXTRA_TARGET_SCREEN)
+        launchVirtueIdState.value = intent.getStringExtra(VirtueReminderScheduler.EXTRA_TARGET_VIRTUE_ID)
     }
 }
 
 @Composable
 private fun AppContent(
     notificationLaunchTarget: String?,
-    onConsumeLaunchTarget: () -> Unit
+    notificationTargetVirtueId: String?,
+    onConsumeLaunchTarget: () -> Unit,
+    onConsumeTargetVirtueId: () -> Unit
 ) {
     val context = LocalContext.current
     val isFirebaseReady = remember(context) { FirebaseApp.getApps(context).isNotEmpty() }
@@ -237,7 +248,9 @@ private fun AppContent(
             QuranCompanionScaffold(
                 viewModel = viewModel,
                 notificationLaunchTarget = notificationLaunchTarget,
+                notificationTargetVirtueId = notificationTargetVirtueId,
                 onConsumeLaunchTarget = onConsumeLaunchTarget,
+                onConsumeTargetVirtueId = onConsumeTargetVirtueId,
                 onAuthChanged = {
                     val user = if (isFirebaseReady) runCatching { Firebase.auth.currentUser }.getOrNull() else null
                     viewModel.refreshAuthState(user)
@@ -251,7 +264,9 @@ private fun AppContent(
 private fun QuranCompanionScaffold(
     viewModel: QuranViewModel,
     notificationLaunchTarget: String?,
+    notificationTargetVirtueId: String?,
     onConsumeLaunchTarget: () -> Unit,
+    onConsumeTargetVirtueId: () -> Unit,
     onAuthChanged: () -> Unit
 ) {
     var activeDestination by remember { mutableStateOf(AppDestination.HOME) }
@@ -278,6 +293,14 @@ private fun QuranCompanionScaffold(
             }
         }
     )
+    val virtuesViewModel: VirtuesViewModel = viewModel(
+        factory = viewModelFactory {
+            initializer {
+                val app = checkNotNull(this[APPLICATION_KEY])
+                VirtuesViewModel(app)
+            }
+        }
+    )
 
     LaunchedEffect(notificationLaunchTarget) {
         when (notificationLaunchTarget) {
@@ -294,6 +317,11 @@ private fun QuranCompanionScaffold(
             QuranRadioPlaybackService.TARGET_RADIO_SCREEN -> {
                 lastNonOverlayDestination = AppDestination.MORE
                 activeDestination = AppDestination.RADIO
+                onConsumeLaunchTarget()
+            }
+            VirtueReminderScheduler.TARGET_VIRTUES_SCREEN -> {
+                lastNonOverlayDestination = AppDestination.MORE
+                activeDestination = AppDestination.VIRTUES
                 onConsumeLaunchTarget()
             }
         }
@@ -406,7 +434,7 @@ private fun QuranCompanionScaffold(
     if (activeDestination != AppDestination.HOME) {
         BackHandler {
             activeDestination = when (activeDestination) {
-                AppDestination.MUSHAF, AppDestination.PLUGIN_MUSHAF, AppDestination.SETTINGS, AppDestination.RADIO -> lastNonOverlayDestination
+                AppDestination.MUSHAF, AppDestination.PLUGIN_MUSHAF, AppDestination.SETTINGS, AppDestination.RADIO, AppDestination.VIRTUES -> lastNonOverlayDestination
                 AppDestination.MUSHAFS -> AppDestination.HOME
                 else -> AppDestination.HOME
             }
@@ -661,6 +689,10 @@ private fun QuranCompanionScaffold(
                             lastNonOverlayDestination = AppDestination.MORE
                             activeDestination = AppDestination.RADIO
                         },
+                        onOpenVirtues = {
+                            lastNonOverlayDestination = AppDestination.MORE
+                            activeDestination = AppDestination.VIRTUES
+                        },
                         onOpenFullSettings = { openSettings(focusPrayer = false) },
                         onOpenPrayerSettings = { openSettings(focusPrayer = true) },
                         onSignedOut = onAuthChanged
@@ -670,6 +702,14 @@ private fun QuranCompanionScaffold(
                         radioViewModel = radioViewModel,
                         onBack = { activeDestination = lastNonOverlayDestination },
                         onBeforeStartPlayback = { viewModel.audioPlayer.pause() }
+                    )
+
+                    AppDestination.VIRTUES -> VirtuesFeatureScreen(
+                        virtuesViewModel = virtuesViewModel,
+                        initialTargetVirtueId = notificationTargetVirtueId,
+                        onConsumeTargetVirtueId = onConsumeTargetVirtueId,
+                        onBack = { activeDestination = lastNonOverlayDestination },
+                        onOpenSurahAyah = { surah, ayah -> openMushaf(surah, ayah) }
                     )
 
                     AppDestination.SETTINGS -> SettingsScreen(

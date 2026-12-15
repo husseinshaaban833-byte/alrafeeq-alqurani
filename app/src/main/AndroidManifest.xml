@@ -35,6 +35,10 @@
             android:name=".notifications.PrayerAlarmReceiver"
             android:exported="false" />
 
+        <receiver
+            android:name=".virtues.VirtueReminderReceiver"
+            android:exported="false" />
+
         <service
             android:name=".radio.QuranRadioPlaybackService"
             android:exported="true"

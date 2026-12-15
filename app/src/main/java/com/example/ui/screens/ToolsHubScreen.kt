@@ -34,6 +34,7 @@ import androidx.compose.material.icons.automirrored.filled.Login
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
@@ -133,6 +134,7 @@ fun ToolsHubScreen(
     onOpenSurahAyah: (surahNumber: Int, ayahNumber: Int) -> Unit = { _, _ -> },
     onOpenMushafs: () -> Unit = {},
     onOpenRadio: () -> Unit = {},
+    onOpenVirtues: () -> Unit = {},
     onOpenFullSettings: () -> Unit = {},
     onOpenPrayerSettings: () -> Unit = onOpenFullSettings,
     onSignedOut: () -> Unit
@@ -234,6 +236,15 @@ fun ToolsHubScreen(
                             subtitle = "بث مباشر لإذاعات القرآن الكريم في الدول العربية وإذاعات القراء",
                             testTag = "tool_radio_card",
                             onClick = onOpenRadio
+                        )
+                    }
+                    item {
+                        ToolTileCard(
+                            icon = Icons.Filled.AutoStories,
+                            title = "فضائل القرآن الكريم",
+                            subtitle = "موسوعة فضائل السور والآيات والأوراد القرآنية المأثورة وأوقات قراءتها",
+                            testTag = "tool_virtues_card",
+                            onClick = onOpenVirtues
                         )
                     }
                     item {
