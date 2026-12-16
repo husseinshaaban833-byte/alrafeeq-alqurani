@@ -95,6 +95,8 @@ import com.example.radio.RadioViewModel
 import com.example.virtues.VirtueReminderScheduler
 import com.example.virtues.VirtuesFeatureScreen
 import com.example.virtues.VirtuesViewModel
+import com.example.tajweed.TajweedViewModel
+import com.example.tajweed.ui.TajweedGuideScaffoldScreen
 
 private enum class AppDestination {
     HOME,
@@ -107,6 +109,7 @@ private enum class AppDestination {
     MORE,
     RADIO,
     VIRTUES,
+    TAJWEED_GUIDE,
     SETTINGS
 }
 
@@ -301,6 +304,15 @@ private fun QuranCompanionScaffold(
             }
         }
     )
+    val tajweedViewModel: TajweedViewModel = viewModel(
+        factory = viewModelFactory {
+            initializer {
+                val app = checkNotNull(this[APPLICATION_KEY])
+                TajweedViewModel(app)
+            }
+        }
+    )
+    val scaffoldSettings by viewModel.appSettings.collectAsStateWithLifecycle()
 
     LaunchedEffect(notificationLaunchTarget) {
         when (notificationLaunchTarget) {
@@ -434,7 +446,7 @@ private fun QuranCompanionScaffold(
     if (activeDestination != AppDestination.HOME) {
         BackHandler {
             activeDestination = when (activeDestination) {
-                AppDestination.MUSHAF, AppDestination.PLUGIN_MUSHAF, AppDestination.SETTINGS, AppDestination.RADIO, AppDestination.VIRTUES -> lastNonOverlayDestination
+                AppDestination.MUSHAF, AppDestination.PLUGIN_MUSHAF, AppDestination.SETTINGS, AppDestination.RADIO, AppDestination.VIRTUES, AppDestination.TAJWEED_GUIDE -> lastNonOverlayDestination
                 AppDestination.MUSHAFS -> AppDestination.HOME
                 else -> AppDestination.HOME
             }
@@ -600,7 +612,11 @@ private fun QuranCompanionScaffold(
                             activeDestination = AppDestination.INDEX
                         },
                         onOpenAudioPlayer = { showFullAudioPlayer = true },
-                        onOpenFullSettings = { openSettings() }
+                        onOpenFullSettings = { openSettings() },
+                        onOpenTajweedGuide = {
+                            lastNonOverlayDestination = AppDestination.MUSHAF
+                            activeDestination = AppDestination.TAJWEED_GUIDE
+                        }
                     )
 
                     AppDestination.MUSHAFS -> MushafsScreen(
@@ -693,6 +709,10 @@ private fun QuranCompanionScaffold(
                             lastNonOverlayDestination = AppDestination.MORE
                             activeDestination = AppDestination.VIRTUES
                         },
+                        onOpenTajweedGuide = {
+                            lastNonOverlayDestination = AppDestination.MORE
+                            activeDestination = AppDestination.TAJWEED_GUIDE
+                        },
                         onOpenFullSettings = { openSettings(focusPrayer = false) },
                         onOpenPrayerSettings = { openSettings(focusPrayer = true) },
                         onSignedOut = onAuthChanged
@@ -709,6 +729,14 @@ private fun QuranCompanionScaffold(
                         initialTargetVirtueId = notificationTargetVirtueId,
                         onConsumeTargetVirtueId = onConsumeTargetVirtueId,
                         onBack = { activeDestination = lastNonOverlayDestination },
+                        onOpenSurahAyah = { surah, ayah -> openMushaf(surah, ayah) }
+                    )
+
+                    AppDestination.TAJWEED_GUIDE -> TajweedGuideScaffoldScreen(
+                        tajweedViewModel = tajweedViewModel,
+                        arabicFont = scaffoldSettings.arabicFont,
+                        onBack = { activeDestination = lastNonOverlayDestination },
+                        onPlaySurahAyah = { surah, ayah -> viewModel.playSurahAyah(surah, ayah) },
                         onOpenSurahAyah = { surah, ayah -> openMushaf(surah, ayah) }
                     )
 

@@ -426,7 +426,11 @@ fun TafsirStudySettingsSection(
     var showTajweedGuide by remember { mutableStateOf(false) }
 
     if (showTajweedGuide) {
-        TajweedColorGuideDialog(onDismiss = { showTajweedGuide = false })
+        TajweedColorGuideDialog(
+            showTajweedColors = settings.showTajweed,
+            onToggleShowTajweedColors = viewModel::setShowTajweed,
+            onDismiss = { showTajweedGuide = false }
+        )
     }
 
     SettingsSectionCard(
@@ -470,8 +474,8 @@ fun TafsirStudySettingsSection(
         )
 
         SettingsSwitchRow(
-            title = "تلوين أحكام التجويد",
-            subtitle = "تمييز المدود والغنة والقلقلة وعلامات الوقف بالألوان",
+            title = "ألوان أحكام التجويد",
+            subtitle = "إظهار أو إخفاء تلوين الحروف والكلمات وفق أحكام التجويد أثناء القراءة.",
             checked = settings.showTajweed,
             onCheckedChange = viewModel::setShowTajweed,
             testTag = "setting_show_tajweed"

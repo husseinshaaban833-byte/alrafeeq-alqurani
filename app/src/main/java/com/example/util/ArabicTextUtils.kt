@@ -344,9 +344,12 @@ object ArabicTextUtils {
         text: String,
         baseColor: Color,
         maddColor: Color = Color(0xFFD47B5B),     // مدود
-        ghunnahColor: Color = Color(0xFF52B788),  // غنة وإخفاء
+        ghunnahColor: Color = Color(0xFF52B788),  // غنة وإدغام
         qalqalahColor: Color = Color(0xFF56B4D3), // قلقلة
         waqfColor: Color = Color(0xFFC9A961),     // علامات الوقف والآيات
+        ikhfaColor: Color = Color(0xFF2EC4B6),    // إخفاء حقيقي وشفوي
+        iqlabColor: Color = Color(0xFF9C7CE8),    // إقلاب
+        izharColor: Color = Color(0xFFE09F3E),    // إظهار حلقي وشفوي
         fontChoice: ArabicFontChoice? = null,
         searchQuery: String? = null,
         searchHighlightBg: Color = Color(0x55C9A961),
@@ -392,7 +395,7 @@ object ArabicTextUtils {
 
         val clusterRules = Array(clusters.size) { idx ->
             if (enableTajweed) {
-                classifyTajweedRule(displayText, clusters[idx])
+                classifyTajweedRule(displayText, clusters, idx)
             } else {
                 TajweedRule.NONE
             }
@@ -436,7 +439,10 @@ object ArabicTextUtils {
 
                 val segmentColor = when (dominantRule) {
                     TajweedRule.WAQF -> waqfColor
+                    TajweedRule.IQLAB -> iqlabColor
                     TajweedRule.GHUNNAH -> ghunnahColor
+                    TajweedRule.IKHFA -> ikhfaColor
+                    TajweedRule.IZHAR -> izharColor
                     TajweedRule.QALQALAH -> qalqalahColor
                     TajweedRule.MADD -> maddColor
                     TajweedRule.NONE -> baseColor
@@ -476,18 +482,47 @@ object ArabicTextUtils {
     private enum class TajweedRule(val priority: Int) {
         NONE(0),
         MADD(1),
-        QALQALAH(2),
-        GHUNNAH(3),
-        WAQF(4)
+        IZHAR(2),
+        QALQALAH(3),
+        IKHFA(4),
+        GHUNNAH(5),
+        IQLAB(6),
+        WAQF(7)
     }
 
-    private fun classifyTajweedRule(text: String, range: IntRange): TajweedRule {
+    private fun nextMeaningfulBaseChar(
+        text: String,
+        clusters: List<IntRange>,
+        currentIndex: Int
+    ): Char? {
+        var idx = currentIndex + 1
+        while (idx < clusters.size) {
+            val cluster = clusters[idx]
+            val base = baseCharOfCluster(text, cluster)
+            val isSkip = base.isWhitespace() ||
+                base == '\u0627' && text.substring(cluster.first, cluster.last + 1).all { it == '\u0627' } && idx + 1 < clusters.size &&
+                text[clusters[currentIndex].first] != 'ن' && text.substring(clusters[currentIndex].first, clusters[currentIndex].last + 1).any { it == '\u064B' }
+            if (!base.isWhitespace() && base != '\u0671' && !isSkip) {
+                return base
+            }
+            idx++
+        }
+        return null
+    }
+
+    private fun classifyTajweedRule(
+        text: String,
+        clusters: List<IntRange>,
+        index: Int
+    ): TajweedRule {
+        val range = clusters[index]
         var baseChar: Char? = null
         var hasWaqf = false
         var hasMadd = false
         var hasShaddah = false
         var hasTanween = false
         var hasSukun = false
+        var hasSmallMeemIqlab = false
 
         var i = range.first
         while (i <= range.last) {
@@ -497,6 +532,7 @@ object ArabicTextUtils {
             }
             when {
                 ch in '\u06D6'..'\u06DE' || ch == '\u06E9' -> hasWaqf = true
+                ch == '\u06E2' || ch == '\u06ED' -> hasSmallMeemIqlab = true
                 ch == '\u0653' || ch == '\u0670' || ch == '\u06E4' || ch == '\u06E5' || ch == '\u06E6' || ch == '\u06E7' || ch == 'آ' -> hasMadd = true
                 ch == '\u0651' -> hasShaddah = true
                 ch in '\u064B'..'\u064D' || ch in '\u08F0'..'\u08F2' -> hasTanween = true
@@ -505,13 +541,35 @@ object ArabicTextUtils {
             i++
         }
 
-        return when {
-            hasWaqf -> TajweedRule.WAQF
-            hasMadd -> TajweedRule.MADD
-            (baseChar == 'ن' || baseChar == 'م') && hasShaddah -> TajweedRule.GHUNNAH
-            hasTanween || (baseChar == 'ن' && hasSukun) -> TajweedRule.GHUNNAH
-            (baseChar == 'ق' || baseChar == 'ط' || baseChar == 'ب' || baseChar == 'ج' || baseChar == 'د') && hasSukun -> TajweedRule.QALQALAH
-            else -> TajweedRule.NONE
+        if (hasWaqf) return TajweedRule.WAQF
+        if (hasMadd) return TajweedRule.MADD
+        if ((baseChar == 'ن' || baseChar == 'م') && hasShaddah) return TajweedRule.GHUNNAH
+
+        if (hasSmallMeemIqlab) return TajweedRule.IQLAB
+
+        if (hasTanween || (baseChar == 'ن' && hasSukun)) {
+            val nextBase = nextMeaningfulBaseChar(text, clusters, index)
+            return when (nextBase) {
+                'ب' -> TajweedRule.IQLAB
+                'ء', 'أ', 'إ', 'آ', 'ه', 'ع', 'ح', 'غ', 'خ' -> TajweedRule.IZHAR
+                'ي', 'ر', 'م', 'ل', 'و', 'ن' -> TajweedRule.GHUNNAH
+                null -> TajweedRule.GHUNNAH
+                else -> TajweedRule.IKHFA
+            }
         }
+
+        if (baseChar == 'م' && hasSukun) {
+            return when (nextMeaningfulBaseChar(text, clusters, index)) {
+                'ب' -> TajweedRule.IKHFA
+                'م' -> TajweedRule.GHUNNAH
+                else -> TajweedRule.NONE
+            }
+        }
+
+        if ((baseChar == 'ق' || baseChar == 'ط' || baseChar == 'ب' || baseChar == 'ج' || baseChar == 'د') && hasSukun) {
+            return TajweedRule.QALQALAH
+        }
+
+        return TajweedRule.NONE
     }
 }

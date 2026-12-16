@@ -234,6 +234,7 @@ fun Lazuli569MushafViewerScreen(
     var isUserDraggingList by remember { mutableStateOf(false) }
     var sidebarsExpanded by remember { mutableStateOf(true) }
     var sidebarInteractionNonce by remember { mutableIntStateOf(0) }
+    var showTajweedLegendDialog by remember { mutableStateOf(false) }
 
     val pagerState = rememberPagerState(
         initialPage = (currentPage - 1).coerceIn(0, totalPages - 1),
@@ -581,9 +582,21 @@ fun Lazuli569MushafViewerScreen(
 
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 IconButton(
+                                    onClick = { showTajweedLegendDialog = true },
+                                    modifier = Modifier
+                                        .size(width = 40.dp, height = 48.dp)
+                                        .testTag("lazuli569_tajweed_guide_btn")
+                                ) {
+                                    Image(
+                                        painter = androidx.compose.ui.res.painterResource(id = com.example.R.drawable.ic_tajweed_guide),
+                                        contentDescription = "دليل ألوان أحكام التجويد",
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                }
+                                IconButton(
                                     onClick = { showSearchSheet = true },
                                     modifier = Modifier
-                                        .size(48.dp)
+                                        .size(width = 40.dp, height = 48.dp)
                                         .testTag("lazuli569_search_btn")
                                 ) {
                                     Icon(
@@ -612,7 +625,7 @@ fun Lazuli569MushafViewerScreen(
                                 )
                                 Surface(
                                     modifier = Modifier
-                                        .size(48.dp)
+                                        .size(width = 40.dp, height = 48.dp)
                                         .clip(CircleShape)
                                         .combinedClickable(
                                             onClick = {
@@ -676,7 +689,7 @@ fun Lazuli569MushafViewerScreen(
                                 IconButton(
                                     onClick = { showBookmarksSheet = true },
                                     modifier = Modifier
-                                        .size(48.dp)
+                                        .size(width = 40.dp, height = 48.dp)
                                         .testTag("lazuli569_bookmarks_list_btn")
                                 ) {
                                     Icon(
@@ -690,7 +703,7 @@ fun Lazuli569MushafViewerScreen(
                                         scope.launch { dataStore.setVerticalScroll(!isVerticalScroll) }
                                     },
                                     modifier = Modifier
-                                        .size(48.dp)
+                                        .size(width = 40.dp, height = 48.dp)
                                         .testTag("lazuli569_scroll_mode_btn")
                                 ) {
                                     Icon(
@@ -898,6 +911,14 @@ fun Lazuli569MushafViewerScreen(
                         sidebarsExpanded = true
                         sidebarInteractionNonce++
                     }
+                )
+            }
+
+            if (showTajweedLegendDialog) {
+                com.example.tajweed.ui.TajweedColorLegendModal(
+                    showTajweedColors = settings.showTajweed,
+                    onToggleShowTajweedColors = viewModel::setShowTajweed,
+                    onDismiss = { showTajweedLegendDialog = false }
                 )
             }
 

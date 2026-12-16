@@ -6,6 +6,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -97,6 +98,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -164,7 +166,8 @@ fun MushafScreen(
     viewModel: QuranViewModel,
     onOpenIndex: () -> Unit,
     onOpenAudioPlayer: () -> Unit,
-    onOpenFullSettings: () -> Unit = {}
+    onOpenFullSettings: () -> Unit = {},
+    onOpenTajweedGuide: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val view = LocalView.current
@@ -247,6 +250,7 @@ fun MushafScreen(
     var quickMenuAyah by remember { mutableStateOf<Ayah?>(null) }
     var bookmarkModalRequest by remember { mutableStateOf<BookmarkModalRequest?>(null) }
     var showReaderSettings by remember { mutableStateOf(false) }
+    var showTajweedLegendDialog by remember { mutableStateOf(false) }
     var saveConfirmNonce by remember { mutableIntStateOf(0) }
     var showSavedFeedback by remember { mutableStateOf(false) }
     var isPositioningInitialScroll by remember { mutableStateOf(false) }
@@ -514,7 +518,7 @@ fun MushafScreen(
 
                     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
                         val isCompactWidth = maxWidth < 395.dp
-                        val actionBtnWidth = if (isCompactWidth) 36.dp else 40.dp
+                        val actionBtnWidth = if (isCompactWidth) 34.dp else 38.dp
 
                         Row(
                             modifier = Modifier
@@ -681,6 +685,19 @@ fun MushafScreen(
                                         imageVector = Icons.Filled.PlayArrow,
                                         contentDescription = "تشغيل السورة",
                                         tint = palette.accent
+                                    )
+                                }
+
+                                IconButton(
+                                    onClick = { showTajweedLegendDialog = true },
+                                    modifier = Modifier
+                                        .size(width = actionBtnWidth, height = 48.dp)
+                                        .testTag("mushaf_tajweed_guide_btn")
+                                ) {
+                                    Image(
+                                        painter = painterResource(id = com.example.R.drawable.ic_tajweed_guide),
+                                        contentDescription = "دليل ألوان أحكام التجويد",
+                                        modifier = Modifier.size(22.dp)
                                     )
                                 }
 
@@ -1689,6 +1706,15 @@ fun MushafScreen(
         )
     }
 
+    if (showTajweedLegendDialog) {
+        com.example.tajweed.ui.TajweedColorLegendModal(
+            showTajweedColors = showTajweed,
+            onToggleShowTajweedColors = viewModel::setShowTajweed,
+            onOpenFullGuide = onOpenTajweedGuide,
+            onDismiss = { showTajweedLegendDialog = false }
+        )
+    }
+
     // Reader Settings Sheet
     if (showReaderSettings) {
         val settingsSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -1856,9 +1882,11 @@ fun MushafScreen(
                 HorizontalDivider()
 
                 SettingSwitchRow(
-                    title = "تلوين أحكام التجويد",
+                    title = "ألوان أحكام التجويد",
+                    subtitle = "إظهار أو إخفاء تلوين الحروف والكلمات وفق أحكام التجويد أثناء القراءة.",
                     checked = showTajweed,
-                    onCheckedChange = viewModel::setShowTajweed
+                    onCheckedChange = viewModel::setShowTajweed,
+                    testTag = "setting_show_tajweed_quick"
                 )
                 SettingSwitchRow(
                     title = "إظهار التفسير / الترجمة أسفل كل آية",
@@ -1930,15 +1958,28 @@ fun MushafScreen(
 @Composable
 private fun SettingSwitchRow(
     title: String,
+    subtitle: String? = null,
     checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit
+    onCheckedChange: (Boolean) -> Unit,
+    testTag: String? = null
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .let { if (testTag != null) it.testTag(testTag) else it },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Text(title, style = MaterialTheme.typography.bodyLarge)
+        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
         Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }

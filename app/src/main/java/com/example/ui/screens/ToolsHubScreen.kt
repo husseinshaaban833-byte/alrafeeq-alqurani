@@ -135,6 +135,7 @@ fun ToolsHubScreen(
     onOpenMushafs: () -> Unit = {},
     onOpenRadio: () -> Unit = {},
     onOpenVirtues: () -> Unit = {},
+    onOpenTajweedGuide: () -> Unit = {},
     onOpenFullSettings: () -> Unit = {},
     onOpenPrayerSettings: () -> Unit = onOpenFullSettings,
     onSignedOut: () -> Unit
@@ -245,6 +246,15 @@ fun ToolsHubScreen(
                             subtitle = "موسوعة فضائل السور والآيات والأوراد القرآنية المأثورة وأوقات قراءتها",
                             testTag = "tool_virtues_card",
                             onClick = onOpenVirtues
+                        )
+                    }
+                    item {
+                        ToolTileCard(
+                            icon = Icons.AutoMirrored.Filled.MenuBook,
+                            title = "دليل أحكام التجويد",
+                            subtitle = "شرح تفاعلي لأحكام التلاوة، أمثلة ملوّنة، استماع للنطق، تمارين واختبارات، والمرجع السريع",
+                            testTag = "tool_tajweed_guide_card",
+                            onClick = onOpenTajweedGuide
                         )
                     }
                     item {

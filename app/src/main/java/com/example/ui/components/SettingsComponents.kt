@@ -622,62 +622,16 @@ fun SettingsColorPickerDialog(
 
 @Composable
 fun TajweedColorGuideDialog(
+    showTajweedColors: Boolean = true,
+    onToggleShowTajweedColors: ((Boolean) -> Unit)? = null,
+    onOpenFullGuide: (() -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Text(
-                text = "دليل أحكام التجويد الملوّن",
-                fontFamily = CalligraphyFontFamily,
-                fontSize = 24.sp,
-                color = MaterialTheme.colorScheme.primary
-            )
-        },
-        text = {
-            Column(
-                modifier = Modifier
-                    .heightIn(max = 420.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                TajweedRuleGuideItem(
-                    color = Color(0xFFD47B5B),
-                    title = "المدود (اللازم، المتصل، المنفصل، الألف الخنجرية)",
-                    rule = "إطالة الصوت بحرف المد (ا، و، ي) بمقدار حركتين إلى ست حركات حسب نوع المد.",
-                    example = "﴿الضَّالِّينَ﴾ • ﴿جَاءَ﴾ • ﴿ذَٰلِكَ﴾"
-                )
-                TajweedRuleGuideItem(
-                    color = Color(0xFF52B788),
-                    title = "الغنة والإخفاء والإدغام والتنوين",
-                    rule = "صوت رخيم يخرج من الخيشوم بمقدار حركتين عند النون والميم المشددتين أو التنوين والنون الساكنة.",
-                    example = "﴿إِنَّ﴾ • ﴿ثُمَّ﴾ • ﴿مِن قَبْلِ﴾"
-                )
-                TajweedRuleGuideItem(
-                    color = Color(0xFF56B4D3),
-                    title = "القلقلة (قطب جد)",
-                    rule = "اهتزاز الصوت في مخرج الحرف الساكن من حروف (ق ط ب ج د) لبيان نطقه بوضوح.",
-                    example = "﴿قُلْ أَعُوذُ بِرَبِّ الْفَلَقِ﴾ • ﴿خَلَقْنا﴾"
-                )
-                TajweedRuleGuideItem(
-                    color = AntiqueGold,
-                    title = "علامات الوقف والابتداء",
-                    rule = "رموز مصحف المدينة المنورة (مـ وقف لازم، قلى الوقف أولى، صلى الوصل أولى، جـ جائز).",
-                    example = "﴿ذَٰلِكَ الْكِتَابُ لَا رَيْبَ ۛ فِيهِ ۛ﴾"
-                )
-                TajweedRuleGuideItem(
-                    color = Color(0xFF9C7CE8),
-                    title = "التفخيم والترقيق",
-                    rule = "تسمين الحرف عند النطق بحروف الاستعلاء (خص ضغط قظ) واللام في لفظ الجلالة بعد فتح أو ضم.",
-                    example = "﴿قَالَ اللَّهُ﴾ • ﴿الصِّرَاطَ﴾"
-                )
-            }
-        },
-        confirmButton = {
-            Button(onClick = onDismiss) {
-                Text("فهمت الدليل")
-            }
-        }
+    com.example.tajweed.ui.TajweedColorLegendModal(
+        showTajweedColors = showTajweedColors,
+        onToggleShowTajweedColors = onToggleShowTajweedColors,
+        onOpenFullGuide = onOpenFullGuide,
+        onDismiss = onDismiss
     )
 }
 
