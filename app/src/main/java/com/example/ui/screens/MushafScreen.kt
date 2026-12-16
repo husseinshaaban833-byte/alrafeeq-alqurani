@@ -9,6 +9,8 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -82,8 +84,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -106,6 +111,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.firebase.AiUiState
+import com.example.data.local.QuranCatalog
 import com.example.data.model.ArabicFontChoice
 import com.example.data.model.ArabicFontWeightChoice
 import com.example.data.model.Ayah
@@ -116,11 +122,13 @@ import com.example.data.model.FavoriteAyah
 import com.example.data.model.IslamicFrameStyle
 import com.example.data.model.QuranTextAlign
 import com.example.data.model.ReaderTheme
+import com.example.data.model.SurahLoadMode
 import com.example.ui.CloudUiState
 import com.example.ui.QuranViewModel
 import com.example.ui.components.AyahRosetteBadge
 import com.example.ui.components.BookmarkEditorBottomSheet
 import com.example.ui.components.IslamicOrnamentalFrame
+import com.example.ui.components.MushafReadingSidebarsOverlay
 import com.example.ui.components.OutlinedQuranText
 import com.example.ui.components.QuickAyahActionSheet
 import com.example.ui.components.SurahHeaderCartouche
@@ -136,9 +144,13 @@ import com.example.ui.theme.toComposeWeight
 import com.example.ui.theme.toFontFamily
 import com.example.ui.theme.toPalette
 import com.example.util.ArabicTextUtils
+import com.example.util.ReadingScopeProgressCalculator
 import com.example.util.ShareCardHelper
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 
 private data class BookmarkModalRequest(
     val ayah: Ayah,
@@ -238,7 +250,70 @@ fun MushafScreen(
     var saveConfirmNonce by remember { mutableIntStateOf(0) }
     var showSavedFeedback by remember { mutableStateOf(false) }
     var isPositioningInitialScroll by remember { mutableStateOf(false) }
+    var isAutoScrolling by remember { mutableStateOf(false) }
+    var isUserDraggingList by remember { mutableStateOf(false) }
+    var sidebarsExpanded by remember { mutableStateOf(true) }
+    var sidebarInteractionNonce by remember { mutableIntStateOf(0) }
+    val coroutineScope = rememberCoroutineScope()
     val listState = rememberLazyListState()
+    val pagerAyahCount = (surahDetail?.ayahs?.size ?: 1).coerceAtLeast(1)
+    val pagerState = rememberPagerState(pageCount = { pagerAyahCount })
+
+    val currentAnchorAyah = currentReadingAyah
+        ?.takeIf { it.surahNumber == surahDetail?.info?.number }
+        ?: surahDetail?.ayahs?.firstOrNull()
+    val anchorSurahNum = currentAnchorAyah?.surahNumber ?: (surahDetail?.info?.number ?: 1)
+    val anchorAyahNum = currentAnchorAyah?.numberInSurah ?: 1
+    val anchorPageNum = currentAnchorAyah?.page ?: (surahDetail?.info?.startPage ?: 1)
+
+    val scopeMetrics = remember(
+        settings.surahLoadMode,
+        anchorSurahNum,
+        anchorAyahNum,
+        anchorPageNum,
+        settings.autoScrollSpeed,
+        isAutoScrolling
+    ) {
+        ReadingScopeProgressCalculator.computeMadinahMetrics(
+            scope = settings.surahLoadMode,
+            surahNumber = anchorSurahNum,
+            ayahNumber = anchorAyahNum,
+            pageNumber = anchorPageNum,
+            speedMultiplier = settings.autoScrollSpeed,
+            isAutoScrolling = isAutoScrolling
+        )
+    }
+
+    val latestSpeed by rememberUpdatedState(settings.autoScrollSpeed)
+    val latestDetail by rememberUpdatedState(surahDetail)
+    val latestScopeMetrics by rememberUpdatedState(scopeMetrics)
+
+    LaunchedEffect(listState.interactionSource) {
+        listState.interactionSource.interactions.collect { interaction ->
+            when (interaction) {
+                is DragInteraction.Start -> isUserDraggingList = true
+                is DragInteraction.Stop, is DragInteraction.Cancel -> isUserDraggingList = false
+            }
+        }
+    }
+
+    LaunchedEffect(
+        settings.showReadingSidebars,
+        settings.autoHideReadingSidebars,
+        isAutoScrolling,
+        sidebarInteractionNonce,
+        zenMode
+    ) {
+        if (settings.showReadingSidebars &&
+            settings.autoHideReadingSidebars &&
+            sidebarsExpanded &&
+            !isAutoScrolling &&
+            !zenMode
+        ) {
+            delay(5500L)
+            sidebarsExpanded = false
+        }
+    }
 
     LaunchedEffect(saveConfirmNonce) {
         if (saveConfirmNonce > 0) {
@@ -253,25 +328,115 @@ fun MushafScreen(
         if (ayahs.isNotEmpty()) {
             val anchor = targetAyah?.let { t -> ayahs.firstOrNull { it.numberInSurah == t } } ?: ayahs.first()
             viewModel.startReadingSession(anchor)
-            if (targetAyah != null && browseMode != BrowseMode.SWIPE_UP) {
+            if (browseMode != BrowseMode.SWIPE_UP) {
                 isPositioningInitialScroll = true
                 try {
-                    if (browseMode == BrowseMode.CONTINUOUS_SCROLL) {
-                        val idx = ayahs.indexOfFirst { it.numberInSurah == targetAyah }
-                        if (idx >= 0) {
-                            listState.scrollToItem(idx + 1)
+                    if (targetAyah != null) {
+                        if (browseMode == BrowseMode.CONTINUOUS_SCROLL) {
+                            val idx = ayahs.indexOfFirst { it.numberInSurah == targetAyah }
+                            if (idx >= 0) {
+                                listState.scrollToItem(idx + 1)
+                            }
+                        } else {
+                            val pageList = ayahs.groupBy { it.page }.toSortedMap().values.toList()
+                            val pageIdx = pageList.indexOfFirst { pageAyahs ->
+                                pageAyahs.any { it.numberInSurah == targetAyah }
+                            }
+                            if (pageIdx >= 0) {
+                                listState.scrollToItem(pageIdx + 1)
+                            }
                         }
                     } else {
-                        val pageList = ayahs.groupBy { it.page }.toSortedMap().values.toList()
-                        val pageIdx = pageList.indexOfFirst { pageAyahs ->
-                            pageAyahs.any { it.numberInSurah == targetAyah }
-                        }
-                        if (pageIdx >= 0) {
-                            listState.scrollToItem(pageIdx + 1)
-                        }
+                        listState.scrollToItem(0)
                     }
                 } finally {
                     isPositioningInitialScroll = false
+                }
+            }
+        }
+    }
+
+    // Continuous smooth auto-scroll loop for CONTINUOUS_SCROLL & PAGE_BY_PAGE (live speed updates without restarting)
+    LaunchedEffect(isAutoScrolling, browseMode, surahDetail?.info?.number) {
+        if (!isAutoScrolling || browseMode == BrowseMode.SWIPE_UP) return@LaunchedEffect
+        var lastFrameNanos = 0L
+        val basePxPerSecond = if (browseMode == BrowseMode.PAGE_BY_PAGE) 34f else 46f
+        while (isActive) {
+            val deltaPx = withFrameNanos { frameNanos ->
+                if (lastFrameNanos == 0L || isUserDraggingList) {
+                    lastFrameNanos = frameNanos
+                    0f
+                } else {
+                    val dtSec = ((frameNanos - lastFrameNanos) / 1_000_000_000f).coerceIn(0f, 0.05f)
+                    lastFrameNanos = frameNanos
+                    basePxPerSecond * latestSpeed * dtSec
+                }
+            }
+            if (isUserDraggingList) {
+                delay(120L)
+                lastFrameNanos = 0L
+                continue
+            }
+            if (deltaPx > 0f) {
+                if (!listState.canScrollForward) {
+                    val activeSurah = latestDetail?.info?.number ?: 1
+                    val nextSurahFirstGlobal = if (activeSurah < 114) {
+                        QuranCatalog.getGlobalAyahNumber(activeSurah + 1, 1)
+                    } else {
+                        Int.MAX_VALUE
+                    }
+                    val canContinueScope = latestScopeMetrics.scope != SurahLoadMode.SINGLE_SURAH &&
+                        activeSurah < 114 &&
+                        nextSurahFirstGlobal <= latestScopeMetrics.endGlobalAyah
+                    if (canContinueScope) {
+                        viewModel.loadSurah(activeSurah + 1, null)
+                        break
+                    } else {
+                        isAutoScrolling = false
+                        break
+                    }
+                }
+                try {
+                    listState.scrollBy(deltaPx)
+                } catch (_: CancellationException) {
+                    if (!isActive) break
+                    delay(900L)
+                    lastFrameNanos = 0L
+                }
+            }
+        }
+    }
+
+    // Timed auto-advance for SWIPE_UP card mode (reacts dynamically to speed changes)
+    LaunchedEffect(isAutoScrolling, browseMode, surahDetail?.info?.number) {
+        if (!isAutoScrolling || browseMode != BrowseMode.SWIPE_UP) return@LaunchedEffect
+        while (isActive) {
+            var waitedMs = 0L
+            while (isActive && waitedMs < (4200f / latestSpeed).toLong().coerceIn(900L, 12_000L)) {
+                delay(120L)
+                waitedMs += 120L
+            }
+            if (!isActive) break
+            val detailNow = latestDetail ?: break
+            val curPage = pagerState.currentPage
+            if (curPage + 1 < detailNow.ayahs.size) {
+                pagerState.animateScrollToPage(curPage + 1)
+            } else {
+                val activeSurah = detailNow.info.number
+                val nextSurahFirstGlobal = if (activeSurah < 114) {
+                    QuranCatalog.getGlobalAyahNumber(activeSurah + 1, 1)
+                } else {
+                    Int.MAX_VALUE
+                }
+                val canContinueScope = latestScopeMetrics.scope != SurahLoadMode.SINGLE_SURAH &&
+                    activeSurah < 114 &&
+                    nextSurahFirstGlobal <= latestScopeMetrics.endGlobalAyah
+                if (canContinueScope) {
+                    viewModel.loadSurah(activeSurah + 1, 1)
+                    break
+                } else {
+                    isAutoScrolling = false
+                    break
                 }
             }
         }
@@ -572,93 +737,100 @@ fun MushafScreen(
                 }
             }
 
-            if (isLoading) {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        CircularProgressIndicator(color = palette.accent)
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Text(
-                            text = "جاري تحميل المصحف الشريف...",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = palette.textSecondary
-                        )
-                    }
-                }
-            } else {
-                val detail = surahDetail
-                if (detail == null || detail.ayahs.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+            ) {
+                val horizontalContentPadding = if (settings.showReadingSidebars) 30.dp else 16.dp
+                if (isLoading) {
                     Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(24.dp),
+                        modifier = Modifier.fillMaxSize(),
                         contentAlignment = Alignment.Center
                     ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            CircularProgressIndicator(color = palette.accent)
+                            Spacer(modifier = Modifier.height(12.dp))
                             Text(
-                                text = "سورة ${detail?.info?.arabicName ?: ""}",
-                                style = quranTextStyle(
-                                    fontFamily = CalligraphyFontFamily,
-                                    fontSize = 28.sp,
-                                    lineHeight = 52.sp,
-                                    textAlign = TextAlign.Center,
-                                    color = palette.accent
-                                )
-                            )
-                            Text(
-                                text = detail?.info?.themeSummary.orEmpty(),
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = palette.textPrimary,
-                                textAlign = TextAlign.Center
-                            )
-                            Text(
-                                text = "هذه السورة لم تُحفظ في مكتبة الأوفلاين بعد. يمكنك تحميل المصحف كاملاً للعمل بدون إنترنت من تبويب المزيد > مكتبة العمل أوفلاين.",
+                                text = "جاري تحميل المصحف الشريف...",
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = palette.textSecondary,
-                                textAlign = TextAlign.Center
+                                color = palette.textSecondary
                             )
-                            Button(
-                                onClick = { viewModel.loadSurah(detail?.info?.number ?: 1) },
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = palette.accent,
-                                    contentColor = DarkGoldText
-                                )
+                        }
+                    }
+                } else {
+                    val detail = surahDetail
+                    if (detail == null || detail.ayahs.isEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(24.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                Text("إعادة التحميل")
-                            }
-                        }
-                    }
-                } else if (browseMode == BrowseMode.SWIPE_UP) {
-                    val pagerState = rememberPagerState(pageCount = { detail.ayahs.size })
-                    var isPositioningPager by remember { mutableStateOf(false) }
-                    LaunchedEffect(surahDetail?.info?.number, targetAyah) {
-                        if (targetAyah != null) {
-                            val idx = detail.ayahs.indexOfFirst { it.numberInSurah == targetAyah }
-                            if (idx >= 0) {
-                                isPositioningPager = true
-                                try {
-                                    pagerState.scrollToPage(idx)
-                                } finally {
-                                    isPositioningPager = false
+                                Text(
+                                    text = "سورة ${detail?.info?.arabicName ?: ""}",
+                                    style = quranTextStyle(
+                                        fontFamily = CalligraphyFontFamily,
+                                        fontSize = 28.sp,
+                                        lineHeight = 52.sp,
+                                        textAlign = TextAlign.Center,
+                                        color = palette.accent
+                                    )
+                                )
+                                Text(
+                                    text = detail?.info?.themeSummary.orEmpty(),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = palette.textPrimary,
+                                    textAlign = TextAlign.Center
+                                )
+                                Text(
+                                    text = "هذه السورة لم تُحفظ في مكتبة الأوفلاين بعد. يمكنك تحميل المصحف كاملاً للعمل بدون إنترنت من تبويب المزيد > مكتبة العمل أوفلاين.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = palette.textSecondary,
+                                    textAlign = TextAlign.Center
+                                )
+                                Button(
+                                    onClick = { viewModel.loadSurah(detail?.info?.number ?: 1) },
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = palette.accent,
+                                        contentColor = DarkGoldText
+                                    )
+                                ) {
+                                    Text("إعادة التحميل")
                                 }
                             }
                         }
-                    }
-                    LaunchedEffect(pagerState, detail.ayahs) {
-                        snapshotFlow { pagerState.currentPage }
-                            .distinctUntilChanged()
-                            .collect { pageIdx ->
-                                if (isPositioningPager) return@collect
-                                detail.ayahs.getOrNull(pageIdx)?.let {
-                                    viewModel.updateReadingSessionAyah(it)
+                    } else if (browseMode == BrowseMode.SWIPE_UP) {
+                        var isPositioningPager by remember { mutableStateOf(false) }
+                        LaunchedEffect(surahDetail?.info?.number, targetAyah) {
+                            isPositioningPager = true
+                            try {
+                                if (targetAyah != null) {
+                                    val idx = detail.ayahs.indexOfFirst { it.numberInSurah == targetAyah }
+                                    if (idx >= 0) {
+                                        pagerState.scrollToPage(idx)
+                                    }
+                                } else {
+                                    pagerState.scrollToPage(0)
                                 }
+                            } finally {
+                                isPositioningPager = false
                             }
-                    }
+                        }
+                        LaunchedEffect(pagerState, detail.ayahs) {
+                            snapshotFlow { pagerState.currentPage }
+                                .distinctUntilChanged()
+                                .collect { pageIdx ->
+                                    if (isPositioningPager) return@collect
+                                    detail.ayahs.getOrNull(pageIdx)?.let {
+                                        viewModel.updateReadingSessionAyah(it)
+                                    }
+                                }
+                        }
 
                     Column(modifier = Modifier.fillMaxSize()) {
                         Column(
@@ -700,7 +872,7 @@ fun MushafScreen(
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxWidth(),
-                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 96.dp),
+                            contentPadding = PaddingValues(start = horizontalContentPadding, end = horizontalContentPadding, top = 4.dp, bottom = 96.dp),
                             pageSpacing = 12.dp
                         ) { pageIndex ->
                             val ayah = detail.ayahs[pageIndex]
@@ -907,8 +1079,8 @@ fun MushafScreen(
                         state = listState,
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(
-                            start = 16.dp,
-                            end = 16.dp,
+                            start = horizontalContentPadding,
+                            end = horizontalContentPadding,
                             top = 12.dp,
                             bottom = 112.dp
                         ),
@@ -1347,6 +1519,79 @@ fun MushafScreen(
                     }
                 }
             }
+
+                MushafReadingSidebarsOverlay(
+                    metrics = scopeMetrics,
+                    palette = palette,
+                    isVisible = !isLoading &&
+                        surahDetail?.ayahs?.isNotEmpty() == true &&
+                        settings.showReadingSidebars &&
+                        !zenMode,
+                    isExpanded = sidebarsExpanded,
+                    isAutoScrolling = isAutoScrolling,
+                    autoScrollSpeed = settings.autoScrollSpeed,
+                    onToggleAutoScroll = {
+                        isAutoScrolling = !isAutoScrolling
+                        sidebarInteractionNonce++
+                    },
+                    onSpeedChange = { speed ->
+                        viewModel.setAutoScrollSpeed(speed)
+                        sidebarInteractionNonce++
+                    },
+                    onSeekFraction = { fraction ->
+                        val target = ReadingScopeProgressCalculator.targetAyahForMadinahSeek(
+                            scope = settings.surahLoadMode,
+                            fraction = fraction,
+                            currentSurahNumber = anchorSurahNum,
+                            currentAyahNumber = anchorAyahNum,
+                            currentPageNumber = anchorPageNum
+                        )
+                        val openDetail = surahDetail
+                        if (openDetail != null && target.surahNumber == openDetail.info.number) {
+                            coroutineScope.launch {
+                                when (browseMode) {
+                                    BrowseMode.CONTINUOUS_SCROLL -> {
+                                        val idx = openDetail.ayahs.indexOfFirst { it.numberInSurah == target.ayahNumber }
+                                        if (idx >= 0) {
+                                            listState.scrollToItem(idx + 1)
+                                        }
+                                    }
+                                    BrowseMode.PAGE_BY_PAGE -> {
+                                        val pages = openDetail.ayahs.groupBy { it.page }.toSortedMap().values.toList()
+                                        val pIdx = pages.indexOfFirst { list -> list.any { it.numberInSurah == target.ayahNumber } }
+                                        if (pIdx >= 0) {
+                                            listState.scrollToItem(pIdx + 1)
+                                        }
+                                    }
+                                    BrowseMode.SWIPE_UP -> {
+                                        val idx = openDetail.ayahs.indexOfFirst { it.numberInSurah == target.ayahNumber }
+                                        if (idx >= 0) {
+                                            pagerState.scrollToPage(idx)
+                                        }
+                                    }
+                                }
+                                openDetail.ayahs.firstOrNull { it.numberInSurah == target.ayahNumber }?.let {
+                                    viewModel.updateReadingSessionAyah(it)
+                                }
+                            }
+                        } else {
+                            viewModel.loadSurah(target.surahNumber, target.ayahNumber)
+                        }
+                        sidebarInteractionNonce++
+                    },
+                    onScopeChange = { mode ->
+                        viewModel.setSurahLoadMode(mode)
+                        sidebarInteractionNonce++
+                    },
+                    onInteraction = {
+                        sidebarInteractionNonce++
+                    },
+                    onRevealSidebars = {
+                        sidebarsExpanded = true
+                        sidebarInteractionNonce++
+                    }
+                )
+            }
         }
     }
 
@@ -1625,6 +1870,56 @@ fun MushafScreen(
                     checked = keepScreenOn,
                     onCheckedChange = viewModel::setKeepScreenOn
                 )
+
+                HorizontalDivider()
+
+                Text(
+                    text = "نطاق التقدم والأشرطة الجانبية",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    SurahLoadMode.entries.forEach { mode ->
+                        FilterChip(
+                            selected = settings.surahLoadMode == mode,
+                            onClick = { viewModel.setSurahLoadMode(mode) },
+                            modifier = Modifier.testTag("mushaf_scope_${mode.name.lowercase()}"),
+                            label = { Text(mode.shortScopeLabel) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                        )
+                    }
+                }
+                SettingSwitchRow(
+                    title = "إظهار شريطي السرعة والتقدم الجانبيين",
+                    checked = settings.showReadingSidebars,
+                    onCheckedChange = viewModel::setShowReadingSidebars
+                )
+                SettingSwitchRow(
+                    title = "إخفاء الشريطين تلقائياً أثناء التركيز",
+                    checked = settings.autoHideReadingSidebars,
+                    onCheckedChange = viewModel::setAutoHideReadingSidebars
+                )
+                Column {
+                    Text(
+                        text = "سرعة التمرير التلقائي: ${ReadingScopeProgressCalculator.formatSpeedBadge(settings.autoScrollSpeed)} (${ReadingScopeProgressCalculator.speedCategoryLabel(settings.autoScrollSpeed)})",
+                        style = MaterialTheme.typography.bodyLarge
+                    )
+                    Slider(
+                        value = settings.autoScrollSpeed,
+                        onValueChange = { viewModel.setAutoScrollSpeed(it) },
+                        valueRange = ReadingScopeProgressCalculator.MIN_SCROLL_SPEED..ReadingScopeProgressCalculator.MAX_SCROLL_SPEED,
+                        colors = SliderDefaults.colors(
+                            thumbColor = MaterialTheme.colorScheme.primary,
+                            activeTrackColor = MaterialTheme.colorScheme.primary
+                        )
+                    )
+                }
 
                 Spacer(modifier = Modifier.height(20.dp))
             }

@@ -639,6 +639,11 @@ class QuranViewModel(
         }
     }
 
+    fun focusAyahInCurrentSurah(ayahNumber: Int) {
+        val maxAyah = _currentSurahDetail.value?.ayahs?.size ?: 286
+        _targetAyahHighlight.value = ayahNumber.coerceIn(1, maxAyah.coerceAtLeast(1))
+    }
+
     fun downloadFullQuranOffline() {
         if (_offlineDownloadState.value.isDownloading) return
         offlineDownloadJob = viewModelScope.launch {
@@ -1530,6 +1535,9 @@ class QuranViewModel(
     fun setSelectionHighlightColor(argbLong: Long) { viewModelScope.launch { settingsRepository.setSelectionHighlightColor(argbLong) } }
     fun setCardCornerStyle(style: CardCornerStyle) { viewModelScope.launch { settingsRepository.setCardCornerStyle(style) } }
     fun setDisplayDensity(density: DisplayDensity) { viewModelScope.launch { settingsRepository.setDisplayDensity(density) } }
+    fun setAutoScrollSpeed(speed: Float) { viewModelScope.launch { settingsRepository.setAutoScrollSpeed(speed) } }
+    fun setShowReadingSidebars(enabled: Boolean) { viewModelScope.launch { settingsRepository.setShowReadingSidebars(enabled) } }
+    fun setAutoHideReadingSidebars(enabled: Boolean) { viewModelScope.launch { settingsRepository.setAutoHideReadingSidebars(enabled) } }
 
     // --- Section 2: خط القرآن الكريم ---
     fun setQuranTextColor(argbLong: Long) { viewModelScope.launch { settingsRepository.setQuranTextColor(argbLong) } }

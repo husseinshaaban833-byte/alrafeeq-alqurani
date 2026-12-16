@@ -15,6 +15,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -92,6 +94,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -115,23 +118,29 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.model.BookmarkColorTag
 import com.example.data.model.SearchResultItem
+import com.example.data.model.SurahLoadMode
 import com.example.mushafs.core.MushafBookmarkEntry
 import com.example.ui.QuranViewModel
 import com.example.ui.components.AyahRosetteBadge
 import com.example.ui.components.BookmarkEditorBottomSheet
+import com.example.ui.components.MushafReadingSidebarsOverlay
 import com.example.ui.theme.AntiqueGold
 import com.example.ui.theme.CalligraphyFontFamily
 import com.example.ui.theme.DarkGoldText
 import com.example.ui.theme.LocalAppSettings
+import com.example.ui.theme.ReaderPalette
 import com.example.ui.theme.SoftGold
 import com.example.ui.theme.quranTextStyle
 import com.example.util.ArabicTextUtils
+import com.example.util.ReadingScopeProgressCalculator
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -221,6 +230,10 @@ fun Lazuli569MushafViewerScreen(
     var editingBookmark by remember { mutableStateOf<MushafBookmarkEntry?>(null) }
     var zoomScale by remember { mutableFloatStateOf(1f) }
     var panOffset by remember { mutableStateOf(Offset.Zero) }
+    var isAutoScrolling by remember { mutableStateOf(false) }
+    var isUserDraggingList by remember { mutableStateOf(false) }
+    var sidebarsExpanded by remember { mutableStateOf(true) }
+    var sidebarInteractionNonce by remember { mutableIntStateOf(0) }
 
     val pagerState = rememberPagerState(
         initialPage = (currentPage - 1).coerceIn(0, totalPages - 1),
@@ -229,6 +242,101 @@ fun Lazuli569MushafViewerScreen(
     val verticalListState = rememberLazyListState(
         initialFirstVisibleItemIndex = (currentPage - 1).coerceIn(0, totalPages - 1)
     )
+
+    val lazuliMetrics = remember(settings.surahLoadMode, currentPage, settings.autoScrollSpeed) {
+        ReadingScopeProgressCalculator.computeLazuli569Metrics(
+            scope = settings.surahLoadMode,
+            currentPage = currentPage,
+            speedMultiplier = settings.autoScrollSpeed
+        )
+    }
+    val latestSpeed by rememberUpdatedState(settings.autoScrollSpeed)
+    val latestMetrics by rememberUpdatedState(lazuliMetrics)
+    val latestPageForAutoScroll by rememberUpdatedState(currentPage)
+
+    LaunchedEffect(verticalListState.interactionSource) {
+        verticalListState.interactionSource.interactions.collect { interaction ->
+            when (interaction) {
+                is DragInteraction.Start -> isUserDraggingList = true
+                is DragInteraction.Stop, is DragInteraction.Cancel -> isUserDraggingList = false
+            }
+        }
+    }
+
+    LaunchedEffect(
+        settings.showReadingSidebars,
+        settings.autoHideReadingSidebars,
+        isAutoScrolling,
+        sidebarInteractionNonce,
+        zenMode
+    ) {
+        if (settings.showReadingSidebars &&
+            settings.autoHideReadingSidebars &&
+            sidebarsExpanded &&
+            !isAutoScrolling &&
+            !zenMode
+        ) {
+            delay(5500L)
+            sidebarsExpanded = false
+        }
+    }
+
+    // Smooth auto-scroll in vertical mode & speed-timed page turn in horizontal mode
+    LaunchedEffect(isAutoScrolling, isVerticalScroll) {
+        if (!isAutoScrolling) return@LaunchedEffect
+        if (isVerticalScroll) {
+            var lastFrameNanos = 0L
+            val basePxPerSecond = 38f
+            while (isActive) {
+                val deltaPx = withFrameNanos { frameNanos ->
+                    if (lastFrameNanos == 0L || isUserDraggingList) {
+                        lastFrameNanos = frameNanos
+                        0f
+                    } else {
+                        val dtSec = ((frameNanos - lastFrameNanos) / 1_000_000_000f).coerceIn(0f, 0.05f)
+                        lastFrameNanos = frameNanos
+                        basePxPerSecond * latestSpeed * dtSec
+                    }
+                }
+                if (isUserDraggingList) {
+                    delay(120L)
+                    lastFrameNanos = 0L
+                    continue
+                }
+                if (deltaPx > 0f) {
+                    val atScopeEnd = latestMetrics.scope != SurahLoadMode.FULL_MEMORY &&
+                        latestPageForAutoScroll >= latestMetrics.endPage
+                    if (!verticalListState.canScrollForward || atScopeEnd) {
+                        isAutoScrolling = false
+                        break
+                    }
+                    try {
+                        verticalListState.scrollBy(deltaPx)
+                    } catch (_: CancellationException) {
+                        if (!isActive) break
+                        delay(900L)
+                        lastFrameNanos = 0L
+                    }
+                }
+            }
+        } else {
+            while (isActive) {
+                var waitedMs = 0L
+                while (isActive && waitedMs < (12_000f / latestSpeed).toLong().coerceIn(3_000L, 28_000L)) {
+                    delay(200L)
+                    waitedMs += 200L
+                }
+                if (!isActive) break
+                val pageNow = latestPageForAutoScroll
+                if (pageNow < latestMetrics.endPage && pageNow < totalPages) {
+                    currentPage = pageNow + 1
+                } else {
+                    isAutoScrolling = false
+                    break
+                }
+            }
+        }
+    }
 
     // Keep pager / list synced when currentPage changes programmatically
     LaunchedEffect(currentPage, isVerticalScroll, hasInitializedLastPosition) {
@@ -368,6 +476,18 @@ fun Lazuli569MushafViewerScreen(
 
     val lazuliHeaderColor = Color(0xFF0D2B52)
     val lazuliBorderGold = AntiqueGold
+    val lazuliSidebarPalette = remember {
+        ReaderPalette(
+            background = Color(0xFF091321),
+            surface = Color(0xFF0D2B52),
+            textPrimary = Color.White,
+            textSecondary = SoftGold,
+            accent = AntiqueGold,
+            highlightAyahBg = Color(0xFF133B6E),
+            border = AntiqueGold.copy(alpha = 0.45f),
+            isDark = true
+        )
+    }
 
     Box(
         modifier = Modifier
@@ -742,6 +862,43 @@ fun Lazuli569MushafViewerScreen(
                         }
                     }
                 }
+
+                MushafReadingSidebarsOverlay(
+                    metrics = lazuliMetrics,
+                    palette = lazuliSidebarPalette,
+                    isVisible = settings.showReadingSidebars && !zenMode && zoomScale <= 1.05f,
+                    isExpanded = sidebarsExpanded,
+                    isAutoScrolling = isAutoScrolling,
+                    autoScrollSpeed = settings.autoScrollSpeed,
+                    onToggleAutoScroll = {
+                        isAutoScrolling = !isAutoScrolling
+                        sidebarInteractionNonce++
+                    },
+                    onSpeedChange = { speed ->
+                        viewModel.setAutoScrollSpeed(speed)
+                        sidebarInteractionNonce++
+                    },
+                    onSeekFraction = { fraction ->
+                        val targetPage = ReadingScopeProgressCalculator.targetPageForLazuli569Seek(
+                            scope = settings.surahLoadMode,
+                            fraction = fraction,
+                            currentPage = currentPage
+                        )
+                        currentPage = targetPage.coerceIn(1, totalPages)
+                        sidebarInteractionNonce++
+                    },
+                    onScopeChange = { mode ->
+                        viewModel.setSurahLoadMode(mode)
+                        sidebarInteractionNonce++
+                    },
+                    onInteraction = {
+                        sidebarInteractionNonce++
+                    },
+                    onRevealSidebars = {
+                        sidebarsExpanded = true
+                        sidebarInteractionNonce++
+                    }
+                )
             }
 
             // Bottom Recitation & Page Footer Bar

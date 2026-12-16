@@ -70,6 +70,9 @@ class SettingsRepository(private val context: Context) {
         val SELECTION_HIGHLIGHT_COLOR = longPreferencesKey("selection_highlight_color")
         val CARD_CORNER_STYLE = stringPreferencesKey("card_corner_style")
         val DISPLAY_DENSITY = stringPreferencesKey("display_density")
+        val AUTO_SCROLL_SPEED = floatPreferencesKey("auto_scroll_speed")
+        val SHOW_READING_SIDEBARS = booleanPreferencesKey("show_reading_sidebars")
+        val AUTO_HIDE_READING_SIDEBARS = booleanPreferencesKey("auto_hide_reading_sidebars")
 
         // 2. خط القرآن الكريم
         val QURAN_TEXT_COLOR = longPreferencesKey("quran_text_color")
@@ -164,6 +167,9 @@ class SettingsRepository(private val context: Context) {
             cardCornerStyle = CardCornerStyle.fromRaw(prefs[Keys.CARD_CORNER_STYLE]),
             displayDensity = DisplayDensity.fromRaw(prefs[Keys.DISPLAY_DENSITY]),
             frameStyle = IslamicFrameStyle.fromRaw(prefs[Keys.ISLAMIC_FRAME_STYLE]),
+            autoScrollSpeed = (prefs[Keys.AUTO_SCROLL_SPEED] ?: 1.0f).coerceIn(0.5f, 3.0f),
+            showReadingSidebars = prefs[Keys.SHOW_READING_SIDEBARS] ?: true,
+            autoHideReadingSidebars = prefs[Keys.AUTO_HIDE_READING_SIDEBARS] ?: true,
 
             fontSizeSp = (prefs[Keys.FONT_SIZE_SP] ?: 24).coerceIn(16, 38),
             arabicFont = ArabicFontChoice.fromRaw(prefs[Keys.ARABIC_FONT]),
@@ -255,6 +261,9 @@ class SettingsRepository(private val context: Context) {
     suspend fun setCardCornerStyle(style: CardCornerStyle) = edit { it[Keys.CARD_CORNER_STYLE] = style.name }
     suspend fun setDisplayDensity(density: DisplayDensity) = edit { it[Keys.DISPLAY_DENSITY] = density.name }
     suspend fun setFrameStyle(style: IslamicFrameStyle) = edit { it[Keys.ISLAMIC_FRAME_STYLE] = style.name }
+    suspend fun setAutoScrollSpeed(speed: Float) = edit { it[Keys.AUTO_SCROLL_SPEED] = speed.coerceIn(0.5f, 3.0f) }
+    suspend fun setShowReadingSidebars(enabled: Boolean) = edit { it[Keys.SHOW_READING_SIDEBARS] = enabled }
+    suspend fun setAutoHideReadingSidebars(enabled: Boolean) = edit { it[Keys.AUTO_HIDE_READING_SIDEBARS] = enabled }
 
     // 2. Quran Typography setters
     suspend fun setFontSizeSp(size: Int) = edit { it[Keys.FONT_SIZE_SP] = size.coerceIn(16, 38) }
@@ -389,6 +398,9 @@ class SettingsRepository(private val context: Context) {
             prefs[Keys.CARD_CORNER_STYLE] = CardCornerStyle.SOFT.name
             prefs[Keys.DISPLAY_DENSITY] = DisplayDensity.BALANCED.name
             prefs[Keys.ISLAMIC_FRAME_STYLE] = IslamicFrameStyle.MADINAH_MUSHAF.name
+            prefs[Keys.AUTO_SCROLL_SPEED] = 1.0f
+            prefs[Keys.SHOW_READING_SIDEBARS] = true
+            prefs[Keys.AUTO_HIDE_READING_SIDEBARS] = true
             prefs[Keys.FONT_SIZE_SP] = 24
             prefs[Keys.ARABIC_FONT] = ArabicFontChoice.AMIRI_QURAN.name
             prefs[Keys.ARABIC_FONT_WEIGHT] = ArabicFontWeightChoice.BOLD.name

@@ -24,11 +24,36 @@ enum class BrowseMode(val arabicLabel: String, val description: String) {
     }
 }
 
-enum class SurahLoadMode(val arabicLabel: String, val description: String) {
-    FULL_MEMORY("تحميل النص القرآني كاملاً في الذاكرة", "حفظ المصحف كاملاً لقراءة فورية بدون إنترنت"),
-    SINGLE_SURAH("السورة فقط", "تحميل السورة المفتوحة لتوفير المساحة"),
-    JUZ("الجزء كاملاً", "تهيئة سور الجزء الحالي تلقائياً"),
-    HIZB_QUARTER("الربع", "تحميل الربع الحزبي النشط فقط");
+enum class SurahLoadMode(
+    val arabicLabel: String,
+    val description: String,
+    val shortScopeLabel: String
+) {
+    FULL_MEMORY(
+        arabicLabel = "القرآن كاملاً (ختمة كاملة)",
+        description = "حفظ المصحف كاملاً وتتبع التقدم على مستوى الختمة الكاملة",
+        shortScopeLabel = "القرآن"
+    ),
+    SINGLE_SURAH(
+        arabicLabel = "السورة الحالية فقط",
+        description = "تحميل السورة المفتوحة وتتبع التقدم ضمن حدودها",
+        shortScopeLabel = "السورة"
+    ),
+    JUZ(
+        arabicLabel = "الجزء الحالي كاملاً",
+        description = "تهيئة سور الجزء الحالي وتتبع التقدم حتى نهايته",
+        shortScopeLabel = "الجزء"
+    ),
+    HIZB(
+        arabicLabel = "الحزب الحالي",
+        description = "تصفح وتتبع التقدم ضمن حدود الحزب النشط",
+        shortScopeLabel = "الحزب"
+    ),
+    HIZB_QUARTER(
+        arabicLabel = "الربع الحزبي",
+        description = "تحميل وتتبع التقدم ضمن الربع الحزبي النشط",
+        shortScopeLabel = "الربع"
+    );
 
     companion object {
         fun fromRaw(raw: String?): SurahLoadMode =
@@ -260,6 +285,9 @@ data class AppSettings(
     val cardCornerStyle: CardCornerStyle = CardCornerStyle.SOFT,
     val displayDensity: DisplayDensity = DisplayDensity.BALANCED,
     val frameStyle: IslamicFrameStyle = IslamicFrameStyle.MADINAH_MUSHAF,
+    val autoScrollSpeed: Float = 1.0f,
+    val showReadingSidebars: Boolean = true,
+    val autoHideReadingSidebars: Boolean = true,
 
     // 2. خط القرآن الكريم
     val fontSizeSp: Int = 24,
