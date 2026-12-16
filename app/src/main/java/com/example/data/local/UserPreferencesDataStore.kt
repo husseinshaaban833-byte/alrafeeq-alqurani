@@ -74,7 +74,7 @@ class UserPreferencesDataStore(private val context: Context) {
         ReadingDisplayMode.entries.firstOrNull { it.name == raw } ?: ReadingDisplayMode.FLOW_LIST
     }
 
-    val fontSizeSp: Flow<Int> = dataStore.data.map { (it[Keys.FONT_SIZE_SP] ?: 24).coerceIn(16, 38) }
+    val fontSizeSp: Flow<Int> = dataStore.data.map { (it[Keys.FONT_SIZE_SP] ?: 24).coerceIn(18, 70) }
     val showTajweed: Flow<Boolean> = dataStore.data.map { it[Keys.SHOW_TAJWEED] ?: true }
     val showTranslation: Flow<Boolean> = dataStore.data.map { it[Keys.SHOW_TRANSLATION] ?: false }
     val keepScreenOn: Flow<Boolean> = dataStore.data.map { it[Keys.KEEP_SCREEN_ON] ?: true }
@@ -145,7 +145,7 @@ class UserPreferencesDataStore(private val context: Context) {
     }
 
     suspend fun setFontSizeSp(size: Int) {
-        dataStore.edit { it[Keys.FONT_SIZE_SP] = size.coerceIn(16, 38) }
+        dataStore.edit { it[Keys.FONT_SIZE_SP] = size.coerceIn(18, 70) }
     }
 
     suspend fun setShowTajweed(enabled: Boolean) {

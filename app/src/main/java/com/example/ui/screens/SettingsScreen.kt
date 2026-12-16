@@ -64,7 +64,7 @@ fun SettingsScreen(
     val settings by viewModel.appSettings.collectAsStateWithLifecycle()
 
     var filterText by remember { mutableStateOf("") }
-    var expandDisplay by remember(initialFocusPrayer) { mutableStateOf(!initialFocusPrayer) }
+    var expandDisplay by remember { mutableStateOf(false) }
     var expandTypography by remember(initialFocusPrayer) { mutableStateOf(!initialFocusPrayer) }
     var expandAudio by remember { mutableStateOf(false) }
     var expandTafsir by remember { mutableStateOf(false) }
@@ -138,9 +138,9 @@ fun SettingsScreen(
                     }
 
                     Text(
-                        text = "الإعدادات الشاملة",
-                        fontFamily = CalligraphyFontFamily,
-                        fontSize = 26.sp,
+                        text = "إعدادات",
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary
                     )
 
@@ -156,6 +156,17 @@ fun SettingsScreen(
                             tint = MaterialTheme.colorScheme.primary
                         )
                     }
+                }
+            }
+
+            if (showTypography && !initialFocusPrayer) {
+                item {
+                    QuranTypographySettingsSection(
+                        settings = settings,
+                        viewModel = viewModel,
+                        expanded = expandTypography || q.isNotEmpty(),
+                        onToggleExpand = { expandTypography = !expandTypography }
+                    )
                 }
             }
 
@@ -184,6 +195,17 @@ fun SettingsScreen(
                 SettingsLivePreviewCard(settings = settings)
             }
 
+            if (showTypography && initialFocusPrayer) {
+                item {
+                    QuranTypographySettingsSection(
+                        settings = settings,
+                        viewModel = viewModel,
+                        expanded = expandTypography || q.isNotEmpty(),
+                        onToggleExpand = { expandTypography = !expandTypography }
+                    )
+                }
+            }
+
             if (showDisplay) {
                 item {
                     DisplayAppearanceSettingsSection(
@@ -191,17 +213,6 @@ fun SettingsScreen(
                         viewModel = viewModel,
                         expanded = expandDisplay || q.isNotEmpty(),
                         onToggleExpand = { expandDisplay = !expandDisplay }
-                    )
-                }
-            }
-
-            if (showTypography) {
-                item {
-                    QuranTypographySettingsSection(
-                        settings = settings,
-                        viewModel = viewModel,
-                        expanded = expandTypography || q.isNotEmpty(),
-                        onToggleExpand = { expandTypography = !expandTypography }
                     )
                 }
             }

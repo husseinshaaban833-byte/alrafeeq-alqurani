@@ -28,6 +28,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -47,7 +51,6 @@ import com.example.data.model.AppThemePreset
 import com.example.data.model.ArabicFontChoice
 import com.example.data.model.BrowseMode
 import com.example.data.model.CardCornerStyle
-import com.example.data.model.DisplayDensity
 import com.example.data.model.IslamicFrameStyle
 import com.example.data.model.LastReadBehavior
 import com.example.data.model.QuranTextAlign
@@ -55,16 +58,19 @@ import com.example.data.model.ReaderTheme
 import com.example.data.model.RecitationBgStyle
 import com.example.data.model.SurahLoadMode
 import com.example.ui.QuranViewModel
+import com.example.ui.components.ClassicPreferenceActionRow
+import com.example.ui.components.ClassicPreferenceCheckboxRow
+import com.example.ui.components.ClassicPreferenceColorRow
+import com.example.ui.components.HsvColorWheelPickerDialog
 import com.example.ui.components.IslamicOrnamentalFrame
 import com.example.ui.components.OutlinedQuranText
+import com.example.ui.components.QuranFontSizeRadioDialog
+import com.example.ui.components.QuranTextFrameSectionIcon
 import com.example.ui.components.SettingsColorPickerRow
 import com.example.ui.components.SettingsDropdownRow
 import com.example.ui.components.SettingsSectionCard
-import com.example.ui.components.SettingsSliderRow
 import com.example.ui.components.SettingsSwitchRow
 import com.example.ui.theme.CustomBackgroundSwatches
-import com.example.ui.theme.LetterOutlineColorSwatches
-import com.example.ui.theme.QuranTextColorSwatches
 import com.example.ui.theme.SelectionHighlightSwatches
 import com.example.ui.theme.previewSwatchColor
 import com.example.ui.theme.toFontFamily
@@ -447,23 +453,13 @@ fun DisplayAppearanceSettingsSection(
             }
         }
 
-        Text("كثافة العرض والتباعد", style = MaterialTheme.typography.labelLarge)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            DisplayDensity.entries.forEach { density ->
-                FilterChip(
-                    selected = settings.displayDensity == density,
-                    onClick = { viewModel.setDisplayDensity(density) },
-                    label = { Text(density.arabicLabel) }
-                )
-            }
-        }
-
         SettingsDropdownRow(
-            title = "الزخرفة والإطار الإسلامي",
-            selectedLabel = settings.frameStyle.arabicLabel,
-            options = IslamicFrameStyle.entries.map { it to it.arabicLabel },
-            onSelect = viewModel::setFrameStyle,
-            testTag = "setting_frame_style"
+            title = "نوع الخط العربي",
+            subtitle = settings.arabicFont.subtitle,
+            selectedLabel = settings.arabicFont.arabicLabel,
+            options = ArabicFontChoice.entries.map { it to it.arabicLabel },
+            onSelect = viewModel::setArabicFont,
+            testTag = "setting_quran_font_family"
         )
     }
 }
@@ -472,69 +468,132 @@ fun DisplayAppearanceSettingsSection(
 fun QuranTypographySettingsSection(
     settings: AppSettings,
     viewModel: QuranViewModel,
-    expanded: Boolean,
-    onToggleExpand: () -> Unit
+    expanded: Boolean = true,
+    onToggleExpand: () -> Unit = {}
 ) {
-    SettingsSectionCard(
-        title = "٢. خط القرآن الكريم",
-        subtitle = "${settings.arabicFont.arabicLabel} • الحجم ${ArabicTextUtils.toArabicDigits(settings.fontSizeSp)}",
-        icon = Icons.Filled.TextFields,
-        expanded = expanded,
-        onToggleExpand = onToggleExpand,
-        testTag = "section_quran_typography"
+    var showFontSizeDialog by remember { mutableStateOf(false) }
+    var showTextColorDialog by remember { mutableStateOf(false) }
+    var showOutlineColorDialog by remember { mutableStateOf(false) }
+
+    val effectiveTextColorArgb = if (settings.quranTextColorArgb == 0L) {
+        0xFF000000L
+    } else {
+        settings.quranTextColorArgb
+    }
+
+    if (showFontSizeDialog) {
+        QuranFontSizeRadioDialog(
+            currentSizeSp = settings.fontSizeSp,
+            onSelectSize = viewModel::setFontSizeSp,
+            onDismiss = { showFontSizeDialog = false }
+        )
+    }
+
+    if (showTextColorDialog) {
+        HsvColorWheelPickerDialog(
+            title = "اختيار لون",
+            initialColorArgb = effectiveTextColorArgb,
+            onConfirm = { pickedArgb ->
+                viewModel.setQuranTextColor(pickedArgb)
+                showTextColorDialog = false
+            },
+            onDismiss = { showTextColorDialog = false }
+        )
+    }
+
+    if (showOutlineColorDialog) {
+        HsvColorWheelPickerDialog(
+            title = "اختيار لون",
+            initialColorArgb = settings.letterOutlineColorArgb,
+            onConfirm = { pickedArgb ->
+                viewModel.setLetterOutlineColor(pickedArgb)
+                showOutlineColorDialog = false
+            },
+            onDismiss = { showOutlineColorDialog = false }
+        )
+    }
+
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("section_quran_typography"),
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.65f))
     ) {
-        SettingsSliderRow(
-            title = "حجم الخط القرآني",
-            valueLabel = "${ArabicTextUtils.toArabicDigits(settings.fontSizeSp)} درجة",
-            value = settings.fontSizeSp.toFloat(),
-            valueRange = 16f..38f,
-            onValueChange = { viewModel.setFontSizeSp(it.toInt()) },
-            testTag = "setting_quran_font_size"
-        )
+        Column(modifier = Modifier.fillMaxWidth()) {
+            // Classic Android Preference Category Header with square text-frame icon
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                QuranTextFrameSectionIcon(
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.testTag("quran_font_section_icon")
+                )
+                Text(
+                    text = "خط القرآن الكريم",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
 
-        SettingsDropdownRow(
-            title = "نوع الخط",
-            subtitle = settings.arabicFont.subtitle,
-            selectedLabel = settings.arabicFont.arabicLabel,
-            options = ArabicFontChoice.entries.map { it to it.arabicLabel },
-            onSelect = viewModel::setArabicFont,
-            testTag = "setting_quran_font_family"
-        )
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
 
-        SettingsColorPickerRow(
-            title = "لون الخط",
-            subtitle = if (settings.quranTextColorArgb == 0L) "تلقائي متوافق مع الثيم الحالي" else "لون مخصص",
-            selectedColorArgb = settings.quranTextColorArgb,
-            allowAutoZero = true,
-            swatches = QuranTextColorSwatches,
-            onColorSelected = viewModel::setQuranTextColor,
-            testTag = "setting_quran_text_color"
-        )
+            ClassicPreferenceActionRow(
+                title = "حجم الخط",
+                subtitle = "تعيين حجم الخط لنص القرآن الكريم",
+                testTag = "setting_quran_font_size",
+                onClick = { showFontSizeDialog = true }
+            )
 
-        SettingsSwitchRow(
-            title = "الخط سميك (Bold)",
-            subtitle = "يُبرز رسم الحروف والتشكيل بوضوح أعلى",
-            checked = settings.isQuranTextBold,
-            onCheckedChange = viewModel::setQuranTextBold,
-            testTag = "setting_quran_text_bold"
-        )
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
 
-        SettingsSwitchRow(
-            title = "حدود الأحرف",
-            subtitle = "رسم إطار خارجي لطيف حول أحرف الآيات القرآنية",
-            checked = settings.showLetterOutline,
-            onCheckedChange = viewModel::setShowLetterOutline,
-            testTag = "setting_letter_outline"
-        )
+            ClassicPreferenceColorRow(
+                title = "لون الخط",
+                subtitle = "تعيين لون الخط لنص القرآن الكريم",
+                previewColorArgb = effectiveTextColorArgb,
+                testTag = "setting_quran_text_color",
+                previewTag = "quran_text_color_preview_square",
+                onClick = { showTextColorDialog = true }
+            )
 
-        if (settings.showLetterOutline) {
-            SettingsColorPickerRow(
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
+
+            ClassicPreferenceCheckboxRow(
+                title = "حدود الأحرف",
+                subtitle = "حدد هذا الخيار لتمكين رسم الحدود حول أحرف القرآن الكريم",
+                checked = settings.showLetterOutline,
+                testTag = "setting_letter_outline",
+                checkboxTag = "setting_letter_outline_checkbox",
+                onCheckedChange = viewModel::setShowLetterOutline
+            )
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
+
+            ClassicPreferenceCheckboxRow(
+                title = "الخط سميك",
+                subtitle = "حدد هذا الخيار لإظهار النصوص الكريمة بالخط السميك",
+                checked = settings.isQuranTextBold,
+                testTag = "setting_quran_text_bold",
+                checkboxTag = "setting_quran_text_bold_checkbox",
+                onCheckedChange = viewModel::setQuranTextBold
+            )
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
+
+            ClassicPreferenceColorRow(
                 title = "لون حدود الأحرف",
-                subtitle = "الافتراضي: أحمر كلاسيكي ويمكن تغييره لأي لون",
-                selectedColorArgb = settings.letterOutlineColorArgb,
-                swatches = LetterOutlineColorSwatches,
-                onColorSelected = viewModel::setLetterOutlineColor,
-                testTag = "setting_letter_outline_color"
+                subtitle = "يمكنك اختيار لون حدود المفضل في نص القرآن الكريم",
+                previewColorArgb = settings.letterOutlineColorArgb,
+                enabled = settings.showLetterOutline,
+                testTag = "setting_letter_outline_color",
+                previewTag = "letter_outline_color_preview_square",
+                onClick = { showOutlineColorDialog = true }
             )
         }
     }

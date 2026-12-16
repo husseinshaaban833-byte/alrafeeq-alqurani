@@ -432,7 +432,8 @@ private fun QuranCompanionScaffold(
 
     val isExpandedScreen = LocalConfiguration.current.screenWidthDp >= 840
     val hideBottomBar = (activeDestination == AppDestination.MUSHAF && zenMode) ||
-        activeDestination == AppDestination.PLUGIN_MUSHAF
+        activeDestination == AppDestination.PLUGIN_MUSHAF ||
+        activeDestination == AppDestination.SETTINGS
 
     if (showFullAudioPlayer) {
         BackHandler { showFullAudioPlayer = false }

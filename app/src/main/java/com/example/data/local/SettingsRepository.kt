@@ -171,7 +171,7 @@ class SettingsRepository(private val context: Context) {
             showReadingSidebars = prefs[Keys.SHOW_READING_SIDEBARS] ?: true,
             autoHideReadingSidebars = prefs[Keys.AUTO_HIDE_READING_SIDEBARS] ?: true,
 
-            fontSizeSp = (prefs[Keys.FONT_SIZE_SP] ?: 24).coerceIn(16, 38),
+            fontSizeSp = (prefs[Keys.FONT_SIZE_SP] ?: 24).coerceIn(18, 70),
             arabicFont = ArabicFontChoice.fromRaw(prefs[Keys.ARABIC_FONT]),
             arabicFontWeight = fontWeight,
             quranTextColorArgb = prefs[Keys.QURAN_TEXT_COLOR] ?: 0L,
@@ -266,7 +266,7 @@ class SettingsRepository(private val context: Context) {
     suspend fun setAutoHideReadingSidebars(enabled: Boolean) = edit { it[Keys.AUTO_HIDE_READING_SIDEBARS] = enabled }
 
     // 2. Quran Typography setters
-    suspend fun setFontSizeSp(size: Int) = edit { it[Keys.FONT_SIZE_SP] = size.coerceIn(16, 38) }
+    suspend fun setFontSizeSp(size: Int) = edit { it[Keys.FONT_SIZE_SP] = size.coerceIn(18, 70) }
     suspend fun setArabicFont(choice: ArabicFontChoice) = edit { it[Keys.ARABIC_FONT] = choice.name }
     suspend fun setArabicFontWeight(weight: ArabicFontWeightChoice) = edit {
         it[Keys.ARABIC_FONT_WEIGHT] = weight.name

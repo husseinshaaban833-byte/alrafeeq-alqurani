@@ -101,6 +101,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
@@ -114,6 +115,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.firebase.AiUiState
 import com.example.data.local.QuranCatalog
+import com.example.data.model.AppSettings
 import com.example.data.model.ArabicFontChoice
 import com.example.data.model.ArabicFontWeightChoice
 import com.example.data.model.Ayah
@@ -1038,6 +1040,17 @@ fun MushafScreen(
                                             .padding(vertical = 12.dp),
                                         verticalArrangement = Arrangement.spacedBy(12.dp)
                                     ) {
+                                        if (ayah.numberInSurah == 1 && ayah.surahNumber != 1 && ayah.surahNumber != 9) {
+                                            MushafBasmalaLine(
+                                                settings = settings,
+                                                fontFamily = activeFontFamily,
+                                                fontWeight = activeFontWeight,
+                                                fontSizeSp = fontSizeSp,
+                                                textColor = palette.textPrimary,
+                                                outlineColor = letterOutlineColor,
+                                                showTajweed = showTajweed
+                                            )
+                                        }
                                         OutlinedQuranText(
                                             annotatedText = rendered,
                                             fontFamily = activeFontFamily,
@@ -1134,27 +1147,6 @@ fun MushafScreen(
                                         )
                                     }
                                 }
-
-                                if (detail.info.number != 1 && detail.info.number != 9) {
-                                    Text(
-                                        text = if (settings.showTashkeel) {
-                                            "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ"
-                                        } else {
-                                            "بسم الله الرحمن الرحيم"
-                                        },
-                                        style = com.example.ui.theme.quranTextStyle(
-                                            fontFamily = activeFontFamily,
-                                            fontWeight = activeFontWeight,
-                                            fontSize = (fontSizeSp + 2).sp,
-                                            lineHeight = ((fontSizeSp + 2) * 1.96f).sp,
-                                            textAlign = TextAlign.Center,
-                                            color = palette.accent
-                                        ),
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(vertical = 6.dp)
-                                    )
-                                }
                             }
                         }
 
@@ -1173,45 +1165,71 @@ fun MushafScreen(
                                             modifier = Modifier.padding(settings.displayDensity.cardPaddingDp.dp),
                                             verticalArrangement = Arrangement.spacedBy(12.dp)
                                         ) {
-                                            val fullPageText = buildAnnotatedString {
-                                                pageAyahs.forEach { ayah ->
-                                                    val isPlayingThis = audioState.isPlaying &&
-                                                        audioState.surahNumber == ayah.surahNumber &&
-                                                        audioState.currentAyahNumber == ayah.numberInSurah
-                                                    val ayahStr = if (settings.showTashkeel) {
-                                                        ayah.textUthmani
-                                                    } else {
-                                                        ArabicTextUtils.stripTashkeel(ayah.textUthmani)
-                                                    }
-                                                    val textSpan = ArabicTextUtils.buildTajweedAnnotatedText(
-                                                        text = ayahStr,
-                                                        baseColor = if (isPlayingThis) palette.accent else palette.textPrimary,
-                                                        fontChoice = settings.arabicFont,
-                                                        enableTajweed = showTajweed
-                                                    )
-                                                    append(textSpan)
-                                                    if (settings.showAyahNumbers) {
-                                                        withStyle(SpanStyle(color = palette.accent, fontWeight = FontWeight.Bold)) {
-                                                            append(" ﴿${ArabicTextUtils.toArabicDigits(ayah.numberInSurah)}﴾ ")
-                                                        }
-                                                    } else {
-                                                        append(" ")
-                                                    }
+                                            val surahRuns = mutableListOf<MutableList<Ayah>>()
+                                            pageAyahs.forEach { ayah ->
+                                                val lastRun = surahRuns.lastOrNull()
+                                                if (lastRun != null && lastRun.first().surahNumber == ayah.surahNumber) {
+                                                    lastRun.add(ayah)
+                                                } else {
+                                                    surahRuns.add(mutableListOf(ayah))
                                                 }
                                             }
-                                            OutlinedQuranText(
-                                                annotatedText = fullPageText,
-                                                fontFamily = activeFontFamily,
-                                                fontWeight = activeFontWeight,
-                                                fontSize = fontSizeSp.sp,
-                                                lineHeight = (fontSizeSp * settings.displayDensity.lineHeightMultiplier).sp,
-                                                textAlign = effectiveTextAlign,
-                                                showOutline = settings.showLetterOutline,
-                                                outlineColor = letterOutlineColor,
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .padding(bottom = 8.dp)
-                                            )
+                                            surahRuns.forEach { runAyahs ->
+                                                val firstInRun = runAyahs.first()
+                                                if (firstInRun.numberInSurah == 1 &&
+                                                    firstInRun.surahNumber != 1 &&
+                                                    firstInRun.surahNumber != 9
+                                                ) {
+                                                    MushafBasmalaLine(
+                                                        settings = settings,
+                                                        fontFamily = activeFontFamily,
+                                                        fontWeight = activeFontWeight,
+                                                        fontSizeSp = fontSizeSp,
+                                                        textColor = palette.textPrimary,
+                                                        outlineColor = letterOutlineColor,
+                                                        showTajweed = showTajweed
+                                                    )
+                                                }
+                                                val fullPageText = buildAnnotatedString {
+                                                    runAyahs.forEach { ayah ->
+                                                        val isPlayingThis = audioState.isPlaying &&
+                                                            audioState.surahNumber == ayah.surahNumber &&
+                                                            audioState.currentAyahNumber == ayah.numberInSurah
+                                                        val ayahStr = if (settings.showTashkeel) {
+                                                            ayah.textUthmani
+                                                        } else {
+                                                            ArabicTextUtils.stripTashkeel(ayah.textUthmani)
+                                                        }
+                                                        val textSpan = ArabicTextUtils.buildTajweedAnnotatedText(
+                                                            text = ayahStr,
+                                                            baseColor = if (isPlayingThis) palette.accent else palette.textPrimary,
+                                                            fontChoice = settings.arabicFont,
+                                                            enableTajweed = showTajweed
+                                                        )
+                                                        append(textSpan)
+                                                        if (settings.showAyahNumbers) {
+                                                            withStyle(SpanStyle(color = palette.accent, fontWeight = FontWeight.Bold)) {
+                                                                append(" ﴿${ArabicTextUtils.toArabicDigits(ayah.numberInSurah)}﴾ ")
+                                                            }
+                                                        } else {
+                                                            append(" ")
+                                                        }
+                                                    }
+                                                }
+                                                OutlinedQuranText(
+                                                    annotatedText = fullPageText,
+                                                    fontFamily = activeFontFamily,
+                                                    fontWeight = activeFontWeight,
+                                                    fontSize = fontSizeSp.sp,
+                                                    lineHeight = (fontSizeSp * settings.displayDensity.lineHeightMultiplier).sp,
+                                                    textAlign = effectiveTextAlign,
+                                                    showOutline = settings.showLetterOutline,
+                                                    outlineColor = letterOutlineColor,
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(bottom = 8.dp)
+                                                )
+                                            }
                                             // Interactive Ayah quick chips at bottom of Mushaf page
                                             FlowRow(
                                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -1449,6 +1467,17 @@ fun MushafScreen(
                                             }
                                         }
 
+                                        if (ayah.numberInSurah == 1 && ayah.surahNumber != 1 && ayah.surahNumber != 9) {
+                                            MushafBasmalaLine(
+                                                settings = settings,
+                                                fontFamily = activeFontFamily,
+                                                fontWeight = activeFontWeight,
+                                                fontSizeSp = fontSizeSp,
+                                                textColor = palette.textPrimary,
+                                                outlineColor = letterOutlineColor,
+                                                showTajweed = showTajweed
+                                            )
+                                        }
                                         val ayahStr = if (settings.showTashkeel) {
                                             ayah.textUthmani
                                         } else {
@@ -1818,7 +1847,7 @@ fun MushafScreen(
                     Slider(
                         value = fontSizeSp.toFloat(),
                         onValueChange = { viewModel.setFontSizeSp(it.toInt()) },
-                        valueRange = 16f..38f,
+                        valueRange = 18f..70f,
                         colors = SliderDefaults.colors(
                             thumbColor = MaterialTheme.colorScheme.primary,
                             activeTrackColor = MaterialTheme.colorScheme.primary
@@ -1949,10 +1978,48 @@ fun MushafScreen(
                     )
                 }
 
-                Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(20.dp))
             }
         }
     }
+}
+
+@Composable
+private fun MushafBasmalaLine(
+    settings: AppSettings,
+    fontFamily: FontFamily,
+    fontWeight: FontWeight,
+    fontSizeSp: Int,
+    textColor: Color,
+    outlineColor: Color,
+    showTajweed: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val basmalaText = if (settings.showTashkeel) {
+        "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ"
+    } else {
+        "بسم الله الرحمن الرحيم"
+    }
+    val annotated = ArabicTextUtils.buildTajweedAnnotatedText(
+        text = basmalaText,
+        baseColor = textColor,
+        fontChoice = settings.arabicFont,
+        enableTajweed = showTajweed
+    )
+    OutlinedQuranText(
+        annotatedText = annotated,
+        fontFamily = fontFamily,
+        fontWeight = fontWeight,
+        fontSize = fontSizeSp.sp,
+        lineHeight = (fontSizeSp * settings.displayDensity.lineHeightMultiplier).sp,
+        textAlign = TextAlign.Center,
+        showOutline = settings.showLetterOutline,
+        outlineColor = outlineColor,
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(top = 4.dp, bottom = 14.dp)
+            .testTag("mushaf_page_basmala")
+    )
 }
 
 @Composable

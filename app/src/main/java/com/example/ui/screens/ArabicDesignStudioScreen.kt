@@ -271,13 +271,13 @@ fun ArabicDesignCustomizationSection(
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(
-                        onClick = { viewModel.setFontSizeSp((fontSizeSp - 2).coerceIn(16, 38)) },
+                        onClick = { viewModel.setFontSizeSp((fontSizeSp - 2).coerceIn(18, 70)) },
                         modifier = Modifier.size(48.dp)
                     ) {
                         Text("أ-", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                     }
                     IconButton(
-                        onClick = { viewModel.setFontSizeSp((fontSizeSp + 2).coerceIn(16, 38)) },
+                        onClick = { viewModel.setFontSizeSp((fontSizeSp + 2).coerceIn(18, 70)) },
                         modifier = Modifier.size(48.dp)
                     ) {
                         Text("أ+", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, fontSize = 18.sp)
@@ -288,7 +288,7 @@ fun ArabicDesignCustomizationSection(
             Slider(
                 value = fontSizeSp.toFloat(),
                 onValueChange = { viewModel.setFontSizeSp(it.toInt()) },
-                valueRange = 16f..38f,
+                valueRange = 18f..70f,
                 modifier = Modifier.testTag("design_font_size_slider"),
                 colors = SliderDefaults.colors(
                     thumbColor = MaterialTheme.colorScheme.primary,
