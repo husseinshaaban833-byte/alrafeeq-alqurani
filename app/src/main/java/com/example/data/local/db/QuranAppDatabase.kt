@@ -25,6 +25,9 @@ abstract class QuranAppDatabase : RoomDatabase() {
         @Volatile
         private var INSTANCE: QuranAppDatabase? = null
 
+        @Volatile
+        private var instanceAppContext: java.lang.ref.WeakReference<Context>? = null
+
         private val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL(
@@ -64,16 +67,29 @@ abstract class QuranAppDatabase : RoomDatabase() {
         }
 
         fun getInstance(context: Context): QuranAppDatabase {
-            return INSTANCE ?: synchronized(this) {
-                INSTANCE ?: Room.databaseBuilder(
-                    context.applicationContext,
-                    QuranAppDatabase::class.java,
-                    "quran_companion_offline.db"
-                )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
-                    .fallbackToDestructiveMigration(dropAllTables = true)
-                    .build()
-                    .also { INSTANCE = it }
+            val appCtx = context.applicationContext ?: context
+            val existing = INSTANCE
+            if (existing != null && instanceAppContext?.get() === appCtx) {
+                return existing
+            }
+            return synchronized(this) {
+                val synced = INSTANCE
+                if (synced != null && instanceAppContext?.get() === appCtx) {
+                    synced
+                } else {
+                    Room.databaseBuilder(
+                        appCtx,
+                        QuranAppDatabase::class.java,
+                        "quran_companion_offline.db"
+                    )
+                        .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                        .fallbackToDestructiveMigration(dropAllTables = true)
+                        .build()
+                        .also {
+                            INSTANCE = it
+                            instanceAppContext = java.lang.ref.WeakReference(appCtx)
+                        }
+                }
             }
         }
     }

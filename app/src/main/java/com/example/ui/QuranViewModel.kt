@@ -416,23 +416,29 @@ class QuranViewModel(
                 initialProgress.lastReadTimeMillis > 0L
             when (initialSettings.lastReadBehavior) {
                 LastReadBehavior.AUTO_RESUME -> {
-                    if (hasSavedPosition) {
-                        loadSurah(
-                            initialProgress.lastSurahNumber.toInt(),
-                            initialProgress.lastAyahNumber.toInt()
-                        )
-                    } else {
-                        loadSurah(1)
+                    if (!hasExplicitSurahLoad) {
+                        if (hasSavedPosition) {
+                            loadSurahInternal(
+                                initialProgress.lastSurahNumber.toInt(),
+                                initialProgress.lastAyahNumber.toInt()
+                            )
+                        } else {
+                            loadSurahInternal(1, null)
+                        }
                     }
                 }
                 LastReadBehavior.ASK_ON_OPEN -> {
-                    loadSurah(1)
+                    if (!hasExplicitSurahLoad) {
+                        loadSurahInternal(1, null)
+                    }
                     if (hasSavedPosition) {
                         _lastReadResumePrompt.value = initialProgress
                     }
                 }
                 LastReadBehavior.START_FATIHA -> {
-                    loadSurah(1)
+                    if (!hasExplicitSurahLoad) {
+                        loadSurahInternal(1, null)
+                    }
                 }
             }
         }
@@ -626,7 +632,14 @@ class QuranViewModel(
         _uiMessage.value = null
     }
 
+    private var hasExplicitSurahLoad = false
+
     fun loadSurah(surahNumber: Int, focusAyah: Int? = null) {
+        hasExplicitSurahLoad = true
+        loadSurahInternal(surahNumber, focusAyah)
+    }
+
+    private fun loadSurahInternal(surahNumber: Int, focusAyah: Int?) {
         val safeSurah = surahNumber.coerceIn(1, 114)
         _selectedSurahNumber.value = safeSurah
         _targetAyahHighlight.value = focusAyah

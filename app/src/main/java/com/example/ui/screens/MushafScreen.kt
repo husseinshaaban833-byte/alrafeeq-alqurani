@@ -1,9 +1,14 @@
 package com.example.ui.screens
 
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -150,8 +155,19 @@ import com.example.ui.theme.toPalette
 import com.example.util.ArabicTextUtils
 import com.example.util.ReadingScopeProgressCalculator
 import com.example.util.ShareCardHelper
+import com.example.memorization.TasmeeAnnotatedTextBuilder
+import com.example.memorization.TasmeeFloatingOverlay
+import com.example.memorization.TasmeeMistakesDialog
+import com.example.memorization.TasmeeQuickOptionsDialog
+import com.example.memorization.TasmeeScope
+import com.example.memorization.TasmeeScopeType
+import com.example.memorization.TasmeeSessionMode
+import com.example.memorization.TasmeeUiState
+import com.example.memorization.TasmeeViewModel
+import com.example.memorization.TasmeeWordToken
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -169,7 +185,13 @@ fun MushafScreen(
     onOpenIndex: () -> Unit,
     onOpenAudioPlayer: () -> Unit,
     onOpenFullSettings: () -> Unit = {},
-    onOpenTajweedGuide: () -> Unit = {}
+    onOpenTajweedGuide: () -> Unit = {},
+    tasmeeViewModel: TasmeeViewModel? = null,
+    autoStartTasmeeNonce: Int = 0,
+    pendingTasmeeScope: TasmeeScope? = null,
+    pendingTasmeeMode: TasmeeSessionMode? = null,
+    onConsumePendingTasmee: () -> Unit = {},
+    onOpenTasmeeHub: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val view = LocalView.current
@@ -293,6 +315,160 @@ fun MushafScreen(
     val latestSpeed by rememberUpdatedState(settings.autoScrollSpeed)
     val latestDetail by rememberUpdatedState(surahDetail)
     val latestScopeMetrics by rememberUpdatedState(scopeMetrics)
+
+    val tasmeeUiState by (tasmeeViewModel?.uiState ?: remember { MutableStateFlow(TasmeeUiState()) })
+        .collectAsStateWithLifecycle()
+    val requestedNextTasmeeSurah by (tasmeeViewModel?.requestedNextSurah ?: remember { MutableStateFlow<Int?>(null) })
+        .collectAsStateWithLifecycle()
+    var showTasmeeMistakesDialog by remember { mutableStateOf(false) }
+    var showTasmeeOptionsDialog by remember { mutableStateOf(false) }
+    var pendingListenAfterPermission by remember { mutableStateOf(false) }
+    var lastHandledTasmeeNonce by remember { mutableIntStateOf(0) }
+
+    val recordAudioLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            if (pendingListenAfterPermission) {
+                tasmeeViewModel?.startListening()
+            }
+        } else {
+            tasmeeViewModel?.onPermissionDenied()
+        }
+        pendingListenAfterPermission = false
+    }
+
+    fun launchTasmeeWithPermissionCheck(
+        scope: TasmeeScope,
+        startAyahNumber: Int,
+        overrideMode: TasmeeSessionMode?
+    ) {
+        val detail = latestDetail ?: return
+        if (detail.ayahs.isEmpty() || tasmeeViewModel == null) return
+        isAutoScrolling = false
+        viewModel.audioPlayer.pause()
+        val hasPerm = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.RECORD_AUDIO
+        ) == PackageManager.PERMISSION_GRANTED
+        tasmeeViewModel.prepareAndStartSession(
+            surahNumber = detail.info.number,
+            surahName = detail.info.arabicName,
+            ayahs = detail.ayahs,
+            startAyahNumber = startAyahNumber,
+            scope = scope,
+            overrideMode = overrideMode,
+            startListeningImmediately = hasPerm
+        )
+        if (!hasPerm) {
+            pendingListenAfterPermission = true
+            recordAudioLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+
+    val tasmeeTokensBySurahAyah = remember(tasmeeUiState.tokens) {
+        tasmeeUiState.tokens
+            .filter { !it.isBasmalaToken }
+            .groupBy { "${it.surahNumber}_${it.ayahNumber}" }
+    }
+    val tasmeeBasmalaBySurah = remember(tasmeeUiState.tokens) {
+        tasmeeUiState.tokens
+            .filter { it.isBasmalaToken }
+            .groupBy { it.surahNumber }
+    }
+    val tasmeeActiveBlueColor = if (settings.isDarkMode) Color(0xFF64B5F6) else Color(0xFF1565C0)
+
+    LaunchedEffect(surahDetail?.info?.number, surahDetail?.ayahs?.size) {
+        val detail = surahDetail ?: return@LaunchedEffect
+        if (detail.ayahs.isNotEmpty()) {
+            tasmeeViewModel?.syncLoadedAyahsIfActive(
+                surahNumber = detail.info.number,
+                surahName = detail.info.arabicName,
+                ayahs = detail.ayahs
+            )
+        }
+    }
+
+    LaunchedEffect(autoStartTasmeeNonce, surahDetail?.info?.number, surahDetail?.ayahs?.size) {
+        if (autoStartTasmeeNonce <= 0 || autoStartTasmeeNonce == lastHandledTasmeeNonce) return@LaunchedEffect
+        val detail = surahDetail ?: return@LaunchedEffect
+        if (detail.ayahs.isEmpty() || tasmeeViewModel == null) return@LaunchedEffect
+        if (pendingTasmeeScope != null && detail.info.number != pendingTasmeeScope.surahNumber) return@LaunchedEffect
+
+        lastHandledTasmeeNonce = autoStartTasmeeNonce
+        val effectiveScope = pendingTasmeeScope ?: TasmeeScope(
+            type = TasmeeScopeType.CURRENT_PAGE,
+            surahNumber = detail.info.number,
+            startAyah = anchorAyahNum,
+            endAyah = detail.info.ayahCount,
+            pageNumber = anchorPageNum,
+            juzNumber = detail.info.juzNumber
+        )
+        val startAyah = if (pendingTasmeeScope != null) {
+            pendingTasmeeScope.startAyah
+        } else {
+            detail.ayahs.firstOrNull { it.page == anchorPageNum }?.numberInSurah ?: anchorAyahNum
+        }
+        launchTasmeeWithPermissionCheck(
+            scope = effectiveScope,
+            startAyahNumber = startAyah,
+            overrideMode = pendingTasmeeMode
+        )
+        onConsumePendingTasmee()
+    }
+
+    LaunchedEffect(requestedNextTasmeeSurah) {
+        val nextSurah = requestedNextTasmeeSurah ?: return@LaunchedEffect
+        viewModel.loadSurah(nextSurah, 1)
+        tasmeeViewModel?.consumeRequestedNextSurah()
+    }
+
+    LaunchedEffect(
+        tasmeeUiState.isSessionActive,
+        tasmeeUiState.currentPageNumber,
+        tasmeeUiState.currentAyahNumber,
+        browseMode,
+        surahDetail?.info?.number
+    ) {
+        val detail = surahDetail ?: return@LaunchedEffect
+        if (!tasmeeUiState.isSessionActive || !tasmeeUiState.preferences.autoScrollNextPage) return@LaunchedEffect
+        if (detail.info.number != tasmeeUiState.currentSurahNumber) return@LaunchedEffect
+
+        when (browseMode) {
+            BrowseMode.PAGE_BY_PAGE -> {
+                val pages = detail.ayahs.groupBy { it.page }.toSortedMap().values.toList()
+                val targetPageIdx = pages.indexOfFirst { pageList ->
+                    pageList.any {
+                        it.page == tasmeeUiState.currentPageNumber ||
+                            it.numberInSurah == tasmeeUiState.currentAyahNumber
+                    }
+                }
+                if (targetPageIdx >= 0) {
+                    val itemIdx = targetPageIdx + 1
+                    val visible = listState.layoutInfo.visibleItemsInfo.any { it.index == itemIdx }
+                    if (!visible) {
+                        listState.animateScrollToItem(itemIdx)
+                    }
+                }
+            }
+            BrowseMode.CONTINUOUS_SCROLL -> {
+                val idx = detail.ayahs.indexOfFirst { it.numberInSurah == tasmeeUiState.currentAyahNumber }
+                if (idx >= 0) {
+                    val itemIdx = idx + 1
+                    val visible = listState.layoutInfo.visibleItemsInfo.any { it.index == itemIdx }
+                    if (!visible) {
+                        listState.animateScrollToItem(itemIdx)
+                    }
+                }
+            }
+            BrowseMode.SWIPE_UP -> {
+                val idx = detail.ayahs.indexOfFirst { it.numberInSurah == tasmeeUiState.currentAyahNumber }
+                if (idx >= 0 && pagerState.currentPage != idx) {
+                    pagerState.animateScrollToPage(idx)
+                }
+            }
+        }
+    }
 
     LaunchedEffect(listState.interactionSource) {
         listState.interactionSource.interactions.collect { interaction ->
@@ -891,7 +1067,12 @@ fun MushafScreen(
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxWidth(),
-                            contentPadding = PaddingValues(start = horizontalContentPadding, end = horizontalContentPadding, top = 4.dp, bottom = 96.dp),
+                            contentPadding = PaddingValues(
+                                start = horizontalContentPadding,
+                                end = horizontalContentPadding,
+                                top = 4.dp,
+                                bottom = if (tasmeeUiState.isSessionActive) 144.dp else 96.dp
+                            ),
                             pageSpacing = 12.dp
                         ) { pageIndex ->
                             val ayah = detail.ayahs[pageIndex]
@@ -905,12 +1086,27 @@ fun MushafScreen(
                             } else {
                                 ArabicTextUtils.stripTashkeel(ayah.textUthmani)
                             }
-                            val rendered = ArabicTextUtils.buildTajweedAnnotatedText(
-                                text = displayAyahText,
-                                baseColor = palette.textPrimary,
-                                fontChoice = settings.arabicFont,
-                                enableTajweed = showTajweed
-                            )
+                            val (rendered, swipeInlineContent) = if (tasmeeUiState.isSessionActive) {
+                                TasmeeAnnotatedTextBuilder.buildAyahsTasmeeText(
+                                    ayahs = listOf(ayah),
+                                    tokensBySurahAyah = tasmeeTokensBySurahAyah,
+                                    uiState = tasmeeUiState,
+                                    showTashkeel = settings.showTashkeel,
+                                    showAyahNumbers = false,
+                                    confirmedColor = palette.textPrimary,
+                                    activeColor = tasmeeActiveBlueColor,
+                                    accentColor = palette.accent,
+                                    placeholderColor = palette.textSecondary,
+                                    fontSizeSp = fontSizeSp
+                                )
+                            } else {
+                                ArabicTextUtils.buildTajweedAnnotatedText(
+                                    text = displayAyahText,
+                                    baseColor = palette.textPrimary,
+                                    fontChoice = settings.arabicFont,
+                                    enableTajweed = showTajweed
+                                ) to emptyMap()
+                            }
                             val editionText = activeEditionMap["${ayah.surahNumber}_${ayah.numberInSurah}"]
                             val underText = when {
                                 !editionText.isNullOrBlank() -> editionText
@@ -1048,7 +1244,11 @@ fun MushafScreen(
                                                 fontSizeSp = fontSizeSp,
                                                 textColor = palette.textPrimary,
                                                 outlineColor = letterOutlineColor,
-                                                showTajweed = showTajweed
+                                                showTajweed = showTajweed,
+                                                basmalaTokens = tasmeeBasmalaBySurah[ayah.surahNumber].orEmpty(),
+                                                tasmeeState = tasmeeUiState,
+                                                activeWordColor = tasmeeActiveBlueColor,
+                                                placeholderColor = palette.textSecondary
                                             )
                                         }
                                         OutlinedQuranText(
@@ -1060,6 +1260,7 @@ fun MushafScreen(
                                             textAlign = effectiveTextAlign,
                                             showOutline = settings.showLetterOutline,
                                             outlineColor = letterOutlineColor,
+                                            inlineContent = swipeInlineContent,
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .padding(bottom = 8.dp)
@@ -1112,7 +1313,7 @@ fun MushafScreen(
                             start = horizontalContentPadding,
                             end = horizontalContentPadding,
                             top = 12.dp,
-                            bottom = 112.dp
+                            bottom = if (tasmeeUiState.isSessionActive) 152.dp else 112.dp
                         ),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
@@ -1187,34 +1388,53 @@ fun MushafScreen(
                                                         fontSizeSp = fontSizeSp,
                                                         textColor = palette.textPrimary,
                                                         outlineColor = letterOutlineColor,
-                                                        showTajweed = showTajweed
+                                                        showTajweed = showTajweed,
+                                                        basmalaTokens = tasmeeBasmalaBySurah[firstInRun.surahNumber].orEmpty(),
+                                                        tasmeeState = tasmeeUiState,
+                                                        activeWordColor = tasmeeActiveBlueColor,
+                                                        placeholderColor = palette.textSecondary
                                                     )
                                                 }
-                                                val fullPageText = buildAnnotatedString {
-                                                    runAyahs.forEach { ayah ->
-                                                        val isPlayingThis = audioState.isPlaying &&
-                                                            audioState.surahNumber == ayah.surahNumber &&
-                                                            audioState.currentAyahNumber == ayah.numberInSurah
-                                                        val ayahStr = if (settings.showTashkeel) {
-                                                            ayah.textUthmani
-                                                        } else {
-                                                            ArabicTextUtils.stripTashkeel(ayah.textUthmani)
-                                                        }
-                                                        val textSpan = ArabicTextUtils.buildTajweedAnnotatedText(
-                                                            text = ayahStr,
-                                                            baseColor = if (isPlayingThis) palette.accent else palette.textPrimary,
-                                                            fontChoice = settings.arabicFont,
-                                                            enableTajweed = showTajweed
-                                                        )
-                                                        append(textSpan)
-                                                        if (settings.showAyahNumbers) {
-                                                            withStyle(SpanStyle(color = palette.accent, fontWeight = FontWeight.Bold)) {
-                                                                append(" ﴿${ArabicTextUtils.toArabicDigits(ayah.numberInSurah)}﴾ ")
+                                                val (fullPageText, pageInlineContent) = if (tasmeeUiState.isSessionActive) {
+                                                    TasmeeAnnotatedTextBuilder.buildAyahsTasmeeText(
+                                                        ayahs = runAyahs,
+                                                        tokensBySurahAyah = tasmeeTokensBySurahAyah,
+                                                        uiState = tasmeeUiState,
+                                                        showTashkeel = settings.showTashkeel,
+                                                        showAyahNumbers = settings.showAyahNumbers,
+                                                        confirmedColor = palette.textPrimary,
+                                                        activeColor = tasmeeActiveBlueColor,
+                                                        accentColor = palette.accent,
+                                                        placeholderColor = palette.textSecondary,
+                                                        fontSizeSp = fontSizeSp
+                                                    )
+                                                } else {
+                                                    buildAnnotatedString {
+                                                        runAyahs.forEach { ayah ->
+                                                            val isPlayingThis = audioState.isPlaying &&
+                                                                audioState.surahNumber == ayah.surahNumber &&
+                                                                audioState.currentAyahNumber == ayah.numberInSurah
+                                                            val ayahStr = if (settings.showTashkeel) {
+                                                                ayah.textUthmani
+                                                            } else {
+                                                                ArabicTextUtils.stripTashkeel(ayah.textUthmani)
                                                             }
-                                                        } else {
-                                                            append(" ")
+                                                            val textSpan = ArabicTextUtils.buildTajweedAnnotatedText(
+                                                                text = ayahStr,
+                                                                baseColor = if (isPlayingThis) palette.accent else palette.textPrimary,
+                                                                fontChoice = settings.arabicFont,
+                                                                enableTajweed = showTajweed
+                                                            )
+                                                            append(textSpan)
+                                                            if (settings.showAyahNumbers) {
+                                                                withStyle(SpanStyle(color = palette.accent, fontWeight = FontWeight.Bold)) {
+                                                                    append(" ﴿${ArabicTextUtils.toArabicDigits(ayah.numberInSurah)}﴾ ")
+                                                                }
+                                                            } else {
+                                                                append(" ")
+                                                            }
                                                         }
-                                                    }
+                                                    } to emptyMap()
                                                 }
                                                 OutlinedQuranText(
                                                     annotatedText = fullPageText,
@@ -1225,6 +1445,7 @@ fun MushafScreen(
                                                     textAlign = effectiveTextAlign,
                                                     showOutline = settings.showLetterOutline,
                                                     outlineColor = letterOutlineColor,
+                                                    inlineContent = pageInlineContent,
                                                     modifier = Modifier
                                                         .fillMaxWidth()
                                                         .padding(bottom = 8.dp)
@@ -1475,7 +1696,11 @@ fun MushafScreen(
                                                 fontSizeSp = fontSizeSp,
                                                 textColor = palette.textPrimary,
                                                 outlineColor = letterOutlineColor,
-                                                showTajweed = showTajweed
+                                                showTajweed = showTajweed,
+                                                basmalaTokens = tasmeeBasmalaBySurah[ayah.surahNumber].orEmpty(),
+                                                tasmeeState = tasmeeUiState,
+                                                activeWordColor = tasmeeActiveBlueColor,
+                                                placeholderColor = palette.textSecondary
                                             )
                                         }
                                         val ayahStr = if (settings.showTashkeel) {
@@ -1483,12 +1708,27 @@ fun MushafScreen(
                                         } else {
                                             ArabicTextUtils.stripTashkeel(ayah.textUthmani)
                                         }
-                                        val rendered = ArabicTextUtils.buildTajweedAnnotatedText(
-                                            text = ayahStr,
-                                            baseColor = palette.textPrimary,
-                                            fontChoice = settings.arabicFont,
-                                            enableTajweed = showTajweed
-                                        )
+                                        val (rendered, continuousInlineContent) = if (tasmeeUiState.isSessionActive) {
+                                            TasmeeAnnotatedTextBuilder.buildAyahsTasmeeText(
+                                                ayahs = listOf(ayah),
+                                                tokensBySurahAyah = tasmeeTokensBySurahAyah,
+                                                uiState = tasmeeUiState,
+                                                showTashkeel = settings.showTashkeel,
+                                                showAyahNumbers = false,
+                                                confirmedColor = palette.textPrimary,
+                                                activeColor = tasmeeActiveBlueColor,
+                                                accentColor = palette.accent,
+                                                placeholderColor = palette.textSecondary,
+                                                fontSizeSp = fontSizeSp
+                                            )
+                                        } else {
+                                            ArabicTextUtils.buildTajweedAnnotatedText(
+                                                text = ayahStr,
+                                                baseColor = palette.textPrimary,
+                                                fontChoice = settings.arabicFont,
+                                                enableTajweed = showTajweed
+                                            ) to emptyMap()
+                                        }
                                         OutlinedQuranText(
                                             annotatedText = rendered,
                                             fontFamily = activeFontFamily,
@@ -1498,6 +1738,7 @@ fun MushafScreen(
                                             textAlign = effectiveTextAlign,
                                             showOutline = settings.showLetterOutline,
                                             outlineColor = letterOutlineColor,
+                                            inlineContent = continuousInlineContent,
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .padding(bottom = 8.dp)
@@ -1572,7 +1813,8 @@ fun MushafScreen(
                     isVisible = !isLoading &&
                         surahDetail?.ayahs?.isNotEmpty() == true &&
                         settings.showReadingSidebars &&
-                        !zenMode,
+                        !zenMode &&
+                        !tasmeeUiState.isSessionActive,
                     isExpanded = sidebarsExpanded,
                     isAutoScrolling = isAutoScrolling,
                     autoScrollSpeed = settings.autoScrollSpeed,
@@ -1637,6 +1879,51 @@ fun MushafScreen(
                         sidebarInteractionNonce++
                     }
                 )
+
+                if (tasmeeViewModel != null) {
+                    TasmeeFloatingOverlay(
+                        uiState = tasmeeUiState,
+                        palette = palette,
+                        isMushafReady = !isLoading && surahDetail?.ayahs?.isNotEmpty() == true,
+                        zenMode = zenMode,
+                        onStartTasmeeClick = {
+                            val detail = surahDetail ?: return@TasmeeFloatingOverlay
+                            val startAyah = detail.ayahs.firstOrNull { it.page == anchorPageNum }?.numberInSurah ?: anchorAyahNum
+                            launchTasmeeWithPermissionCheck(
+                                scope = TasmeeScope(
+                                    type = TasmeeScopeType.CURRENT_PAGE,
+                                    surahNumber = detail.info.number,
+                                    startAyah = startAyah,
+                                    endAyah = detail.info.ayahCount,
+                                    pageNumber = anchorPageNum,
+                                    juzNumber = detail.info.juzNumber
+                                ),
+                                startAyahNumber = startAyah,
+                                overrideMode = null
+                            )
+                        },
+                        onToggleMicOrStop = { tasmeeViewModel.toggleListeningOrStop() },
+                        onResumeListening = {
+                            val hasPerm = ContextCompat.checkSelfPermission(
+                                context,
+                                Manifest.permission.RECORD_AUDIO
+                            ) == PackageManager.PERMISSION_GRANTED
+                            if (hasPerm) {
+                                viewModel.audioPlayer.pause()
+                                tasmeeViewModel.startListening()
+                            } else {
+                                pendingListenAfterPermission = true
+                                recordAudioLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                            }
+                        },
+                        onFinishAndSave = { tasmeeViewModel.stopAndSaveSession() },
+                        onToggleDisplayMode = { tasmeeViewModel.toggleDisplayMode() },
+                        onStepBack = { tasmeeViewModel.stepBack() },
+                        onRestart = { tasmeeViewModel.restartFromBeginning() },
+                        onOpenMistakes = { showTasmeeMistakesDialog = true },
+                        onOpenBookOptions = { showTasmeeOptionsDialog = true }
+                    )
+                }
             }
         }
     }
@@ -1741,6 +2028,24 @@ fun MushafScreen(
             onToggleShowTajweedColors = viewModel::setShowTajweed,
             onOpenFullGuide = onOpenTajweedGuide,
             onDismiss = { showTajweedLegendDialog = false }
+        )
+    }
+
+    if (showTasmeeMistakesDialog) {
+        TasmeeMistakesDialog(
+            mistakes = tasmeeUiState.mistakesLog,
+            onDismiss = { showTasmeeMistakesDialog = false }
+        )
+    }
+
+    if (showTasmeeOptionsDialog && tasmeeViewModel != null) {
+        TasmeeQuickOptionsDialog(
+            uiState = tasmeeUiState,
+            onSelectMode = { tasmeeViewModel.setDisplayMode(it) },
+            onToggleStrict = { tasmeeViewModel.setStrictWordOrder(it) },
+            onToggleSkipBasmala = { tasmeeViewModel.setAllowSkipBasmala(it) },
+            onOpenTasmeeHub = onOpenTasmeeHub,
+            onDismiss = { showTasmeeOptionsDialog = false }
         )
     }
 
@@ -1993,6 +2298,10 @@ private fun MushafBasmalaLine(
     textColor: Color,
     outlineColor: Color,
     showTajweed: Boolean,
+    basmalaTokens: List<TasmeeWordToken> = emptyList(),
+    tasmeeState: TasmeeUiState? = null,
+    activeWordColor: Color = Color(0xFF1565C0),
+    placeholderColor: Color = textColor,
     modifier: Modifier = Modifier
 ) {
     val basmalaText = if (settings.showTashkeel) {
@@ -2000,12 +2309,24 @@ private fun MushafBasmalaLine(
     } else {
         "بسم الله الرحمن الرحيم"
     }
-    val annotated = ArabicTextUtils.buildTajweedAnnotatedText(
-        text = basmalaText,
-        baseColor = textColor,
-        fontChoice = settings.arabicFont,
-        enableTajweed = showTajweed
-    )
+    val (annotated, inlineContent) = if (tasmeeState != null && tasmeeState.isSessionActive && basmalaTokens.isNotEmpty()) {
+        TasmeeAnnotatedTextBuilder.buildBasmalaTasmeeText(
+            basmalaTokens = basmalaTokens,
+            uiState = tasmeeState,
+            showTashkeel = settings.showTashkeel,
+            confirmedColor = textColor,
+            activeColor = activeWordColor,
+            placeholderColor = placeholderColor,
+            fontSizeSp = fontSizeSp
+        )
+    } else {
+        ArabicTextUtils.buildTajweedAnnotatedText(
+            text = basmalaText,
+            baseColor = textColor,
+            fontChoice = settings.arabicFont,
+            enableTajweed = showTajweed
+        ) to emptyMap()
+    }
     OutlinedQuranText(
         annotatedText = annotated,
         fontFamily = fontFamily,
@@ -2015,6 +2336,7 @@ private fun MushafBasmalaLine(
         textAlign = TextAlign.Center,
         showOutline = settings.showLetterOutline,
         outlineColor = outlineColor,
+        inlineContent = inlineContent,
         modifier = modifier
             .fillMaxWidth()
             .padding(top = 4.dp, bottom = 14.dp)

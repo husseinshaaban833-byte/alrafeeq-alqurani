@@ -45,6 +45,7 @@ import androidx.compose.material.icons.filled.DownloadForOffline
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Mosque
 import androidx.compose.material.icons.filled.OfflinePin
 import androidx.compose.material.icons.filled.Palette
@@ -136,6 +137,7 @@ fun ToolsHubScreen(
     onOpenRadio: () -> Unit = {},
     onOpenVirtues: () -> Unit = {},
     onOpenTajweedGuide: () -> Unit = {},
+    onOpenTasmee: () -> Unit = {},
     onOpenFullSettings: () -> Unit = {},
     onOpenPrayerSettings: () -> Unit = onOpenFullSettings,
     onSignedOut: () -> Unit
@@ -255,6 +257,15 @@ fun ToolsHubScreen(
                             subtitle = "شرح تفاعلي لأحكام التلاوة، أمثلة ملوّنة، استماع للنطق، تمارين واختبارات، والمرجع السريع",
                             testTag = "tool_tajweed_guide_card",
                             onClick = onOpenTajweedGuide
+                        )
+                    }
+                    item {
+                        ToolTileCard(
+                            icon = Icons.Filled.Mic,
+                            title = "التسميع (الحفظ والمراجعة)",
+                            subtitle = "تسميع صوتي مستمر يختفي فيه النص ويظهر كلمة بكلمة مع عداد الأخطاء والوقت",
+                            testTag = "tool_tasmee_card",
+                            onClick = onOpenTasmee
                         )
                     }
                     item {

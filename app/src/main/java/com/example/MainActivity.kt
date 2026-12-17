@@ -18,9 +18,11 @@ import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.MicNone
 import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -97,6 +99,10 @@ import com.example.virtues.VirtuesFeatureScreen
 import com.example.virtues.VirtuesViewModel
 import com.example.tajweed.TajweedViewModel
 import com.example.tajweed.ui.TajweedGuideScaffoldScreen
+import com.example.memorization.TasmeeHubScreen
+import com.example.memorization.TasmeeScope
+import com.example.memorization.TasmeeSessionMode
+import com.example.memorization.TasmeeViewModel
 
 private enum class AppDestination {
     HOME,
@@ -110,6 +116,7 @@ private enum class AppDestination {
     RADIO,
     VIRTUES,
     TAJWEED_GUIDE,
+    TASMEE_HUB,
     SETTINGS
 }
 
@@ -121,6 +128,7 @@ private enum class BottomNavTab(
 ) {
     HOME(AppDestination.HOME, "الرئيسية", Icons.Filled.Home, Icons.Outlined.Home),
     INDEX(AppDestination.INDEX, "فهرس السور", Icons.AutoMirrored.Filled.MenuBook, Icons.AutoMirrored.Outlined.MenuBook),
+    TASMEE(AppDestination.MUSHAF, "التسميع", Icons.Filled.Mic, Icons.Outlined.MicNone),
     FAVORITES(AppDestination.FAVORITES, "الإشارات", Icons.Filled.Bookmark, Icons.Outlined.BookmarkBorder),
     MORE(AppDestination.MORE, "المزيد", Icons.Filled.MoreHoriz, Icons.Outlined.MoreHoriz)
 }
@@ -312,6 +320,18 @@ private fun QuranCompanionScaffold(
             }
         }
     )
+    val tasmeeViewModel: TasmeeViewModel = viewModel(
+        factory = viewModelFactory {
+            initializer {
+                val app = checkNotNull(this[APPLICATION_KEY])
+                TasmeeViewModel(app)
+            }
+        }
+    )
+    val tasmeeState by tasmeeViewModel.uiState.collectAsStateWithLifecycle()
+    var autoStartTasmeeNonce by remember { mutableIntStateOf(0) }
+    var pendingTasmeeScope by remember { mutableStateOf<TasmeeScope?>(null) }
+    var pendingTasmeeMode by remember { mutableStateOf<TasmeeSessionMode?>(null) }
     val scaffoldSettings by viewModel.appSettings.collectAsStateWithLifecycle()
 
     LaunchedEffect(notificationLaunchTarget) {
@@ -447,9 +467,43 @@ private fun QuranCompanionScaffold(
     if (activeDestination != AppDestination.HOME) {
         BackHandler {
             activeDestination = when (activeDestination) {
-                AppDestination.MUSHAF, AppDestination.PLUGIN_MUSHAF, AppDestination.SETTINGS, AppDestination.RADIO, AppDestination.VIRTUES, AppDestination.TAJWEED_GUIDE -> lastNonOverlayDestination
+                AppDestination.MUSHAF, AppDestination.PLUGIN_MUSHAF, AppDestination.SETTINGS, AppDestination.RADIO, AppDestination.VIRTUES, AppDestination.TAJWEED_GUIDE, AppDestination.TASMEE_HUB -> lastNonOverlayDestination
                 AppDestination.MUSHAFS -> AppDestination.HOME
                 else -> AppDestination.HOME
+            }
+        }
+    }
+
+    fun handleBottomTabClick(tab: BottomNavTab) {
+        when (tab) {
+            BottomNavTab.MORE -> {
+                toolsInitialSection = ToolSection.HUB
+                activeDestination = tab.destination
+            }
+            BottomNavTab.INDEX -> {
+                searchInitialTab = 0
+                activeDestination = tab.destination
+            }
+            BottomNavTab.FAVORITES -> {
+                favoritesInitialTab = 0
+                activeDestination = tab.destination
+            }
+            BottomNavTab.HOME -> {
+                activeDestination = tab.destination
+            }
+            BottomNavTab.TASMEE -> {
+                if (activeDestination != AppDestination.MUSHAF && activeDestination != AppDestination.SETTINGS) {
+                    lastNonOverlayDestination = activeDestination
+                }
+                if (viewModel.currentSurahDetail.value == null) {
+                    viewModel.loadSurah(1, null)
+                }
+                if (!tasmeeState.isSessionActive) {
+                    pendingTasmeeScope = null
+                    pendingTasmeeMode = null
+                    autoStartTasmeeNonce++
+                }
+                activeDestination = AppDestination.MUSHAF
             }
         }
     }
@@ -473,18 +527,15 @@ private fun QuranCompanionScaffold(
                         tonalElevation = 2.dp
                     ) {
                         BottomNavTab.entries.forEach { tab ->
-                            val selected = activeDestination == tab.destination
+                            val selected = if (tab == BottomNavTab.TASMEE) {
+                                (activeDestination == AppDestination.MUSHAF && tasmeeState.isSessionActive) ||
+                                    activeDestination == AppDestination.TASMEE_HUB
+                            } else {
+                                activeDestination == tab.destination && !(tab == BottomNavTab.MORE && activeDestination == AppDestination.TASMEE_HUB)
+                            }
                             NavigationBarItem(
                                 selected = selected,
-                                onClick = {
-                                    when (tab) {
-                                        BottomNavTab.MORE -> toolsInitialSection = ToolSection.HUB
-                                        BottomNavTab.INDEX -> searchInitialTab = 0
-                                        BottomNavTab.FAVORITES -> favoritesInitialTab = 0
-                                        BottomNavTab.HOME -> Unit
-                                    }
-                                    activeDestination = tab.destination
-                                },
+                                onClick = { handleBottomTabClick(tab) },
                                 icon = {
                                     Icon(
                                         imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
@@ -521,18 +572,15 @@ private fun QuranCompanionScaffold(
             if (isExpandedScreen && !hideBottomBar) {
                 NavigationRail(containerColor = MaterialTheme.colorScheme.surface) {
                     BottomNavTab.entries.forEach { tab ->
-                        val selected = activeDestination == tab.destination
+                        val selected = if (tab == BottomNavTab.TASMEE) {
+                            (activeDestination == AppDestination.MUSHAF && tasmeeState.isSessionActive) ||
+                                activeDestination == AppDestination.TASMEE_HUB
+                        } else {
+                            activeDestination == tab.destination
+                        }
                         NavigationRailItem(
                             selected = selected,
-                            onClick = {
-                                when (tab) {
-                                    BottomNavTab.MORE -> toolsInitialSection = ToolSection.HUB
-                                    BottomNavTab.INDEX -> searchInitialTab = 0
-                                    BottomNavTab.FAVORITES -> favoritesInitialTab = 0
-                                    BottomNavTab.HOME -> Unit
-                                }
-                                activeDestination = tab.destination
-                            },
+                            onClick = { handleBottomTabClick(tab) },
                             icon = {
                                 Icon(
                                     imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
@@ -617,6 +665,18 @@ private fun QuranCompanionScaffold(
                         onOpenTajweedGuide = {
                             lastNonOverlayDestination = AppDestination.MUSHAF
                             activeDestination = AppDestination.TAJWEED_GUIDE
+                        },
+                        tasmeeViewModel = tasmeeViewModel,
+                        autoStartTasmeeNonce = autoStartTasmeeNonce,
+                        pendingTasmeeScope = pendingTasmeeScope,
+                        pendingTasmeeMode = pendingTasmeeMode,
+                        onConsumePendingTasmee = {
+                            pendingTasmeeScope = null
+                            pendingTasmeeMode = null
+                        },
+                        onOpenTasmeeHub = {
+                            lastNonOverlayDestination = AppDestination.MUSHAF
+                            activeDestination = AppDestination.TASMEE_HUB
                         }
                     )
 
@@ -714,6 +774,10 @@ private fun QuranCompanionScaffold(
                             lastNonOverlayDestination = AppDestination.MORE
                             activeDestination = AppDestination.TAJWEED_GUIDE
                         },
+                        onOpenTasmee = {
+                            lastNonOverlayDestination = AppDestination.MORE
+                            activeDestination = AppDestination.TASMEE_HUB
+                        },
                         onOpenFullSettings = { openSettings(focusPrayer = false) },
                         onOpenPrayerSettings = { openSettings(focusPrayer = true) },
                         onSignedOut = onAuthChanged
@@ -739,6 +803,23 @@ private fun QuranCompanionScaffold(
                         onBack = { activeDestination = lastNonOverlayDestination },
                         onPlaySurahAyah = { surah, ayah -> viewModel.playSurahAyah(surah, ayah) },
                         onOpenSurahAyah = { surah, ayah -> openMushaf(surah, ayah) }
+                    )
+
+                    AppDestination.TASMEE_HUB -> TasmeeHubScreen(
+                        tasmeeViewModel = tasmeeViewModel,
+                        onBack = { activeDestination = lastNonOverlayDestination },
+                        onStartTasmeeScope = { scope, mode ->
+                            viewModel.loadSurah(scope.surahNumber, scope.startAyah)
+                            pendingTasmeeScope = scope
+                            pendingTasmeeMode = mode
+                            autoStartTasmeeNonce++
+                            lastNonOverlayDestination = AppDestination.TASMEE_HUB
+                            activeDestination = AppDestination.MUSHAF
+                        },
+                        onResumeActiveSession = {
+                            lastNonOverlayDestination = AppDestination.TASMEE_HUB
+                            activeDestination = AppDestination.MUSHAF
+                        }
                     )
 
                     AppDestination.SETTINGS -> SettingsScreen(

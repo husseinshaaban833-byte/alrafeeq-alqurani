@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -96,6 +97,7 @@ fun OutlinedQuranText(
     textAlign: TextAlign = TextAlign.Start,
     showOutline: Boolean = false,
     outlineColor: Color = Color(0xFFD32F2F),
+    inlineContent: Map<String, InlineTextContent> = emptyMap(),
     modifier: Modifier = Modifier
 ) {
     val baseStyle = quranTextStyle(
@@ -109,6 +111,7 @@ fun OutlinedQuranText(
         Text(
             text = annotatedText,
             style = baseStyle,
+            inlineContent = inlineContent,
             modifier = modifier
         )
     } else {
@@ -127,6 +130,14 @@ fun OutlinedQuranText(
                         end = range.end
                     )
                 }
+                annotatedText.getStringAnnotations(0, annotatedText.length).forEach { ann ->
+                    addStringAnnotation(
+                        tag = ann.tag,
+                        annotation = ann.item,
+                        start = ann.start,
+                        end = ann.end
+                    )
+                }
             }
         }
         Box(modifier = modifier.padding(horizontal = 2.dp, vertical = 2.dp)) {
@@ -139,11 +150,13 @@ fun OutlinedQuranText(
                         join = StrokeJoin.Round
                     )
                 ),
+                inlineContent = inlineContent,
                 modifier = Modifier.fillMaxWidth()
             )
             Text(
                 text = annotatedText,
                 style = baseStyle,
+                inlineContent = inlineContent,
                 modifier = Modifier.fillMaxWidth()
             )
         }

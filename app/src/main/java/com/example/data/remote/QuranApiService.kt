@@ -112,7 +112,14 @@ class QuranRepository(
             }
         }
 
-        // 3. Fetch full Surah (Uthmani + Tafsir Muyassar + Sahih En) from AlQuran Cloud API if online
+        // 3. Return complete bundled offline Surahs immediately without waiting for network timeouts
+        val bundledOffline = OfflineQuranData.getOfflineSurahAyahs(safeNumber)
+        if (bundledOffline.size >= info.ayahCount) {
+            runCatching { localDao.upsertAyahs(bundledOffline.map { it.toEntity() }) }
+            return@withContext SurahDetail(info = info, ayahs = bundledOffline, isFromNetwork = false)
+        }
+
+        // 4. Fetch full Surah (Uthmani + Tafsir Muyassar + Sahih En) from AlQuran Cloud API if online
         try {
             val rawJson = api.getSurahEditions(safeNumber).string()
             val parsed = parseApiEditions(rawJson, safeNumber, info.arabicName)
@@ -125,10 +132,9 @@ class QuranRepository(
             Log.w("QuranRepo", "Network fetch failed for surah $safeNumber; falling back to offline", e)
         }
 
-        // 4. Fallback to bundled offline Quran dataset
-        val offline = OfflineQuranData.getOfflineSurahAyahs(safeNumber)
-        if (offline.isNotEmpty()) {
-            return@withContext SurahDetail(info = info, ayahs = offline, isFromNetwork = false)
+        // 5. Fallback to any partial offline Quran dataset
+        if (bundledOffline.isNotEmpty()) {
+            return@withContext SurahDetail(info = info, ayahs = bundledOffline, isFromNetwork = false)
         }
 
         SurahDetail(
