@@ -74,9 +74,30 @@ class QuranRepository(
             if (localDao.countCachedAyahs() == 0) {
                 val initialEntities = OfflineQuranData.getAllOfflineAyahs().map { a -> a.toEntity() }
                 localDao.upsertAyahs(initialEntities)
+            } else {
+                repairDuplicateOpeningBasmalasInRoom()
             }
         } catch (e: Exception) {
             Log.w("QuranRepo", "Failed seeding initial offline ayahs", e)
+        }
+    }
+
+    private suspend fun repairDuplicateOpeningBasmalasInRoom() {
+        try {
+            val openingAyahs = localDao.getOpeningAyahsExcludingFatihahAndTawbah()
+            val cleanedEntities = openingAyahs.mapNotNull { entity ->
+                val cleaned = ArabicTextUtils.stripLeadingBasmalaIfPresent(
+                    surahNumber = entity.surahNumber,
+                    ayahNumberInSurah = entity.numberInSurah,
+                    text = entity.textUthmani
+                )
+                if (cleaned != entity.textUthmani) entity.copy(textUthmani = cleaned) else null
+            }
+            if (cleanedEntities.isNotEmpty()) {
+                localDao.upsertAyahs(cleanedEntities)
+            }
+        } catch (e: Exception) {
+            Log.w("QuranRepo", "Failed repairing duplicate opening Basmala rows", e)
         }
     }
 
@@ -88,6 +109,17 @@ class QuranRepository(
         try {
             val roomRows = localDao.getSurahAyahs(safeNumber)
             if (roomRows.size >= info.ayahCount) {
+                val dirtyRows = roomRows.mapNotNull { entity ->
+                    val cleaned = ArabicTextUtils.stripLeadingBasmalaIfPresent(
+                        surahNumber = entity.surahNumber,
+                        ayahNumberInSurah = entity.numberInSurah,
+                        text = entity.textUthmani
+                    )
+                    if (cleaned != entity.textUthmani) entity.copy(textUthmani = cleaned) else null
+                }
+                if (dirtyRows.isNotEmpty()) {
+                    runCatching { localDao.upsertAyahs(dirtyRows) }
+                }
                 return@withContext SurahDetail(
                     info = info,
                     ayahs = roomRows.map { it.toAyah() },
@@ -102,8 +134,10 @@ class QuranRepository(
         val cachedFile = File(cacheDir, "surah_$safeNumber.json")
         if (cachedFile.exists()) {
             try {
-                val cachedAyahs = parseCachedSurah(cachedFile.readText(Charsets.UTF_8), info.arabicName)
+                val rawCached = cachedFile.readText(Charsets.UTF_8)
+                val cachedAyahs = parseCachedSurah(rawCached, info.arabicName)
                 if (cachedAyahs.isNotEmpty()) {
+                    saveCache(cachedFile, cachedAyahs)
                     localDao.upsertAyahs(cachedAyahs.map { it.toEntity() })
                     return@withContext SurahDetail(info = info, ayahs = cachedAyahs, isFromNetwork = true)
                 }
@@ -231,7 +265,11 @@ class QuranRepository(
                             numberInSurah = numberInSurah,
                             page = u.optInt("page", 1),
                             juz = u.optInt("juz", 1),
-                            textUthmani = u.optString("text", ""),
+                            textUthmani = ArabicTextUtils.stripLeadingBasmalaIfPresent(
+                                surahNumber = surahNum,
+                                ayahNumberInSurah = numberInSurah,
+                                text = u.optString("text", "")
+                            ),
                             tafsirMuyassar = tafsirMap[key].orEmpty(),
                             translationEn = enMap[key].orEmpty(),
                             wordMeaning = ""
@@ -333,7 +371,11 @@ class QuranRepository(
                                 surahName = entity.surahName,
                                 ayahNumber = entity.numberInSurah,
                                 pageNumber = entity.page,
-                                ayahText = entity.textUthmani,
+                                ayahText = ArabicTextUtils.stripLeadingBasmalaIfPresent(
+                                    surahNumber = entity.surahNumber,
+                                    ayahNumberInSurah = entity.numberInSurah,
+                                    text = entity.textUthmani
+                                ),
                                 tafsirSnippet = entity.tafsirMuyassar
                             )
                         )
@@ -418,7 +460,11 @@ class QuranRepository(
                     numberInSurah = numberInSurah,
                     page = u.optInt("page", 1),
                     juz = u.optInt("juz", 1),
-                    textUthmani = u.optString("text", ""),
+                    textUthmani = ArabicTextUtils.stripLeadingBasmalaIfPresent(
+                        surahNumber = surahNumber,
+                        ayahNumberInSurah = numberInSurah,
+                        text = u.optString("text", "")
+                    ),
                     tafsirMuyassar = tafsirByNum[numberInSurah].orEmpty(),
                     translationEn = enByNum[numberInSurah].orEmpty(),
                     wordMeaning = ""
@@ -458,7 +504,11 @@ class QuranRepository(
                 numberInSurah = o.getInt("numberInSurah"),
                 page = o.getInt("page"),
                 juz = o.getInt("juz"),
-                textUthmani = o.getString("textUthmani"),
+                textUthmani = ArabicTextUtils.stripLeadingBasmalaIfPresent(
+                    surahNumber = o.getInt("surahNumber"),
+                    ayahNumberInSurah = o.getInt("numberInSurah"),
+                    text = o.getString("textUthmani")
+                ),
                 tafsirMuyassar = o.optString("tafsirMuyassar", ""),
                 translationEn = o.optString("translationEn", "")
             )
@@ -472,7 +522,11 @@ class QuranRepository(
         numberInSurah = numberInSurah,
         page = page,
         juz = juz,
-        textUthmani = textUthmani,
+        textUthmani = ArabicTextUtils.stripLeadingBasmalaIfPresent(
+            surahNumber = surahNumber,
+            ayahNumberInSurah = numberInSurah,
+            text = textUthmani
+        ),
         tafsirMuyassar = tafsirMuyassar,
         translationEn = translationEn,
         wordMeaning = wordMeaning

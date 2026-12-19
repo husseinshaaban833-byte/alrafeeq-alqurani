@@ -2,6 +2,8 @@ package com.example.data.local
 
 import com.example.data.model.Ayah
 import com.example.util.ArabicTextUtils
+import java.util.Calendar
+import java.util.TimeZone
 
 /**
  * Provides accurate, Uthmani-script Arabic verses with التفسير الميسر,
@@ -10,7 +12,7 @@ import com.example.util.ArabicTextUtils
  */
 object OfflineQuranData {
 
-    val dailyVerses: List<Ayah> by lazy {
+    private val standaloneDailyVerses: List<Ayah> by lazy {
         listOf(
             Ayah(
                 globalNumber = 904,
@@ -61,6 +63,62 @@ object OfflineQuranData {
                 wordMeaning = "الْعُسْرِ: الضيق والشدة؛ والْيُسْرِ: السعة والفرج."
             )
         )
+    }
+
+    private val dailyVerseRefs: List<Pair<Int, Int>> = listOf(
+        1 to 5,
+        2 to 2,
+        2 to 255,
+        2 to 285,
+        18 to 1,
+        18 to 10,
+        55 to 13,
+        67 to 1,
+        67 to 2,
+        87 to 1,
+        87 to 6,
+        87 to 8,
+        87 to 9,
+        93 to 3,
+        93 to 4,
+        93 to 5,
+        93 to 11,
+        97 to 3,
+        97 to 5,
+        108 to 1,
+        108 to 2,
+        112 to 1,
+        112 to 2,
+        113 to 1,
+        114 to 1,
+        1 to 6
+    )
+
+    val dailyVerses: List<Ayah> by lazy {
+        val fromBundled = dailyVerseRefs.mapNotNull { (surahNum, ayahNum) ->
+            offlineSurahs[surahNum]?.firstOrNull { it.numberInSurah == ayahNum }
+        }
+        (standaloneDailyVerses + fromBundled).distinctBy { it.globalNumber }
+    }
+
+    fun currentLocalEpochDay(nowMillis: Long = System.currentTimeMillis()): Long {
+        val localCal = Calendar.getInstance().apply { timeInMillis = nowMillis }
+        val utcMidnightMillis = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+            clear()
+            set(
+                localCal.get(Calendar.YEAR),
+                localCal.get(Calendar.MONTH),
+                localCal.get(Calendar.DAY_OF_MONTH)
+            )
+        }.timeInMillis
+        return utcMidnightMillis / 86_400_000L
+    }
+
+    fun getDailyVerse(epochDay: Long = currentLocalEpochDay()): Ayah {
+        val pool = dailyVerses
+        val size = pool.size
+        val index = (((epochDay % size) + size) % size).toInt()
+        return pool[index]
     }
 
     private val offlineSurahs: Map<Int, List<Ayah>> by lazy {

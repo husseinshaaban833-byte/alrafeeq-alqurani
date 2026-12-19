@@ -141,7 +141,12 @@ object TasmeeWordMatcher {
                 }
             }
 
-            val splitWords = ayah.textUthmani.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
+            val cleanedText = ArabicTextUtils.stripLeadingBasmalaIfPresent(
+                surahNumber = ayah.surahNumber,
+                ayahNumberInSurah = ayah.numberInSurah,
+                text = ayah.textUthmani
+            )
+            val splitWords = cleanedText.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
             splitWords.forEach { rawWord ->
                 val norm = normalizeQuranForSpeech(rawWord)
                 val onlyNonSpeakable = rawWord.all { it in NON_SPEAKABLE_CHARS || !it.isLetterOrDigit() } || norm.isBlank()

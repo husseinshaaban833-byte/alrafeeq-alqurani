@@ -375,7 +375,11 @@ class QuranViewModel(
     private val _uiMessage = MutableStateFlow<String?>(null)
     val uiMessage: StateFlow<String?> = _uiMessage.asStateFlow()
 
-    val dailyVerse: Ayah = OfflineQuranData.dailyVerses.first()
+    private var currentDailyEpochDay: Long = OfflineQuranData.currentLocalEpochDay()
+    private val _dailyVerse = MutableStateFlow(OfflineQuranData.getDailyVerse(currentDailyEpochDay))
+    val dailyVerseFlow: StateFlow<Ayah> = _dailyVerse.asStateFlow()
+    val dailyVerse: Ayah
+        get() = _dailyVerse.value
 
     private var surahLoadJob: Job? = null
     private var aiJob: Job? = null
@@ -481,13 +485,18 @@ class QuranViewModel(
                 }
             }
         }
-        // Live 1-second prayer countdown & current-prayer ticker
+        // Live 1-second prayer countdown & daily verse midnight rollover ticker
         viewModelScope.launch {
             while (isActive) {
                 delay(1000L)
                 val city = _selectedCity.value
                 val s = appSettings.value
                 _prayerTimes.value = PrayerTimesCalculator.calculate(city, s)
+                val todayKey = OfflineQuranData.currentLocalEpochDay()
+                if (todayKey != currentDailyEpochDay) {
+                    currentDailyEpochDay = todayKey
+                    _dailyVerse.value = OfflineQuranData.getDailyVerse(todayKey)
+                }
             }
         }
         // Automatic travel/location refresh on app startup if permitted and autoUpdateLocation is enabled

@@ -651,7 +651,19 @@ private fun QuranCompanionScaffold(
                             favoritesInitialTab = 0
                             activeDestination = AppDestination.FAVORITES
                         },
-                        onOpenMushafs = { openMushafsHub() }
+                        onOpenMushafs = { openMushafsHub() },
+                        onOpenVirtues = {
+                            lastNonOverlayDestination = AppDestination.HOME
+                            activeDestination = AppDestination.VIRTUES
+                        },
+                        onOpenRadio = {
+                            lastNonOverlayDestination = AppDestination.HOME
+                            activeDestination = AppDestination.RADIO
+                        },
+                        onOpenTajweedGuide = {
+                            lastNonOverlayDestination = AppDestination.HOME
+                            activeDestination = AppDestination.TAJWEED_GUIDE
+                        }
                     )
 
                     AppDestination.MUSHAF -> MushafScreen(

@@ -493,7 +493,7 @@ object OfflineQuranAssistant {
         numberInSurah = numberInSurah,
         page = page,
         juz = juz,
-        textUthmani = textUthmani,
+        textUthmani = ArabicTextUtils.stripLeadingBasmalaIfPresent(surahNumber, numberInSurah, textUthmani),
         tafsirMuyassar = tafsirMuyassar,
         translationEn = translationEn,
         wordMeaning = wordMeaning

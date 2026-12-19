@@ -31,6 +31,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Explore
@@ -38,6 +39,8 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Mosque
 import androidx.compose.material.icons.filled.NotificationsNone
 import androidx.compose.material.icons.filled.OfflinePin
+import androidx.compose.material.icons.filled.Radio
+import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Spa
@@ -115,7 +118,10 @@ fun HomeScreen(
     onOpenOfflineLibrary: () -> Unit = {},
     onOpenReadingLog: () -> Unit = {},
     onOpenWirdBookmarks: () -> Unit = {},
-    onOpenMushafs: () -> Unit = {}
+    onOpenMushafs: () -> Unit = {},
+    onOpenVirtues: () -> Unit = {},
+    onOpenRadio: () -> Unit = {},
+    onOpenTajweedGuide: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val settings = LocalAppSettings.current
@@ -130,7 +136,7 @@ fun HomeScreen(
     val offlineCachedCount by viewModel.offlineCachedSurahCount.collectAsStateWithLifecycle()
     val activeWird by viewModel.activeWirdBookmark.collectAsStateWithLifecycle()
     val sessions by viewModel.readingSessions.collectAsStateWithLifecycle()
-    val dailyVerse = viewModel.dailyVerse
+    val dailyVerse by viewModel.dailyVerseFlow.collectAsStateWithLifecycle()
 
     val activeMushafId by MushafsRegistry.observeActiveMushafId(context)
         .collectAsStateWithLifecycle(initialValue = MushafsRegistry.BUILTIN_MADINAH_ID)
@@ -619,25 +625,70 @@ fun HomeScreen(
                             label = "فهرس\nالقرآن",
                             icon = Icons.AutoMirrored.Filled.MenuBook,
                             testTag = "quick_index_btn",
+                            contentDesc = "فهرس القرآن",
+                            modifier = Modifier.weight(1f),
                             onClick = onOpenIndex
                         )
                         QuickAccessCircleItem(
                             label = "مواقيت\nالصلاة",
                             icon = Icons.Filled.Mosque,
                             testTag = "quick_prayer_btn",
+                            contentDesc = "مواقيت الصلاة",
+                            modifier = Modifier.weight(1f),
                             onClick = onOpenPrayerTimes
                         )
                         QuickAccessCircleItem(
                             label = "الأذكار\nوالأدعية",
                             icon = Icons.Filled.Spa,
                             testTag = "quick_adhkar_btn",
+                            contentDesc = "الأذكار والأدعية",
+                            modifier = Modifier.weight(1f),
                             onClick = onOpenAdhkar
                         )
                         QuickAccessCircleItem(
                             label = "الختمة\nالذكية",
                             icon = Icons.Filled.CalendarMonth,
                             testTag = "quick_khatmah_btn",
+                            contentDesc = "الختمة الذكية",
+                            modifier = Modifier.weight(1f),
                             onClick = onOpenKhatmah
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        QuickAccessCircleItem(
+                            label = "فضائل\nالقرآن",
+                            icon = Icons.Filled.AutoStories,
+                            testTag = "quick_virtues_btn",
+                            contentDesc = "فضائل القرآن الكريم",
+                            modifier = Modifier.weight(1f),
+                            onClick = onOpenVirtues
+                        )
+                        QuickAccessCircleItem(
+                            label = "الإذاعات",
+                            icon = Icons.Filled.Radio,
+                            testTag = "quick_radio_btn",
+                            contentDesc = "الإذاعات",
+                            modifier = Modifier.weight(1f),
+                            onClick = onOpenRadio
+                        )
+                        QuickAccessCircleItem(
+                            label = "أحكام\nالتجويد",
+                            icon = Icons.Filled.School,
+                            testTag = "quick_tajweed_btn",
+                            contentDesc = "دليل أحكام التجويد",
+                            modifier = Modifier.weight(1f),
+                            onClick = onOpenTajweedGuide
+                        )
+                        QuickAccessCircleItem(
+                            label = "الإعدادات\nالشاملة",
+                            icon = Icons.Filled.Settings,
+                            testTag = "quick_settings_btn",
+                            contentDesc = "الإعدادات الشاملة للتطبيق",
+                            modifier = Modifier.weight(1f),
+                            onClick = onOpenSettings
                         )
                     }
                 }
@@ -762,7 +813,8 @@ fun HomeScreen(
                     Surface(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { onOpenMushaf(dailyVerse.surahNumber, dailyVerse.numberInSurah) },
+                            .clickable { onOpenMushaf(dailyVerse.surahNumber, dailyVerse.numberInSurah) }
+                            .testTag("home_daily_verse_card"),
                         shape = MaterialTheme.shapes.large,
                         color = MaterialTheme.colorScheme.surface,
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
@@ -784,11 +836,28 @@ fun HomeScreen(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text(
-                                        text = "آية لليوم",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Text(
+                                            text = "آية لليوم",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Surface(
+                                            shape = RoundedCornerShape(8.dp),
+                                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
+                                        ) {
+                                            Text(
+                                                text = "تتجدد يومياً",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                            )
+                                        }
+                                    }
                                     IconButton(
                                         onClick = { ShareCardHelper.shareAyahAsImageCard(context, dailyVerse) },
                                         modifier = Modifier.size(48.dp)
@@ -882,12 +951,14 @@ private fun QuickAccessCircleItem(
     label: String,
     icon: ImageVector,
     testTag: String,
+    contentDesc: String = label.replace("\n", " "),
+    modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = Modifier
+        modifier = modifier
             .clickable(onClick = onClick)
             .padding(4.dp)
             .testTag(testTag)
@@ -901,7 +972,7 @@ private fun QuickAccessCircleItem(
             Box(contentAlignment = Alignment.Center) {
                 Icon(
                     imageVector = icon,
-                    contentDescription = label.replace("\n", " "),
+                    contentDescription = contentDesc,
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(26.dp)
                 )

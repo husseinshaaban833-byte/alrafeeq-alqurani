@@ -70,6 +70,9 @@ interface QuranLocalDao {
     @Query("SELECT * FROM cached_ayahs")
     suspend fun getAllCachedAyahs(): List<CachedAyahEntity>
 
+    @Query("SELECT * FROM cached_ayahs WHERE numberInSurah = 1 AND surahNumber != 1 AND surahNumber != 9")
+    suspend fun getOpeningAyahsExcludingFatihahAndTawbah(): List<CachedAyahEntity>
+
     @Query("DELETE FROM cached_ayahs")
     suspend fun clearCachedAyahs()
 

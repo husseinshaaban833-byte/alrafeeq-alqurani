@@ -32,6 +32,53 @@ object ArabicTextUtils {
 
     private val MULTI_WHITESPACE_REGEX = Regex("\\s+")
 
+    private val BASMALA_NORMALIZED_TOKENS = arrayOf("بسم", "الله", "الرحمن", "الرحيم")
+
+    private fun isInvisibleFormatChar(ch: Char): Boolean =
+        ch == '\uFEFF' || ch == '\u00AD' || ch in '\u200B'..'\u200F' ||
+            ch in '\u202A'..'\u202E' || ch in '\u2066'..'\u2069'
+
+    /**
+     * Removes the duplicate opening Basmala prepended to Ayah 1 by external Uthmani datasets
+     * (e.g. Tanzil / AlQuran Cloud `quran-uthmani`) so the Mushaf displays a single centered
+     * opening Basmala followed immediately by the authentic text of Ayah 1.
+     *
+     * Rules:
+     * - Surah 1 (Al-Fatihah): untouched (Basmala is Ayah 1 itself).
+     * - Surah 9 (At-Tawbah): untouched (no opening Basmala).
+     * - Any Ayah with numberInSurah != 1 (including Surah 27 Ayah 30): untouched.
+     * - Remainder of Ayah 1 is sliced verbatim from [text] with zero mutation of letters,
+     *   diacritics, Uthmanic marks, or numbering.
+     */
+    fun stripLeadingBasmalaIfPresent(
+        surahNumber: Int,
+        ayahNumberInSurah: Int,
+        text: String
+    ): String {
+        if (surahNumber == 1 || surahNumber == 9 || ayahNumberInSurah != 1 || text.isEmpty()) {
+            return text
+        }
+        val len = text.length
+        var idx = 0
+        for (expected in BASMALA_NORMALIZED_TOKENS) {
+            while (idx < len && (text[idx].isWhitespace() || isInvisibleFormatChar(text[idx]))) {
+                idx++
+            }
+            if (idx >= len) return text
+            val tokenStart = idx
+            while (idx < len && !text[idx].isWhitespace() && !isInvisibleFormatChar(text[idx])) {
+                idx++
+            }
+            val tokenNorm = normalizeForSearch(text.substring(tokenStart, idx))
+            if (tokenNorm != expected) return text
+        }
+        while (idx < len && (text[idx].isWhitespace() || isInvisibleFormatChar(text[idx]))) {
+            idx++
+        }
+        if (idx >= len) return text
+        return text.substring(idx)
+    }
+
     /**
      * Removes only optional vocalization Harakat for display mode `showTashkeel = false`
      * while preserving Quranic structural marks (Waqf, Sajdah, Rub El Hizb, End of Ayah,
