@@ -119,7 +119,7 @@ enum class ToolSection(val title: String) {
     PRAYER_QIBLA("مواقيت الصلاة"),
     QIBLA("اتجاه القبلة"),
     TASBIH("السبحة الإلكترونية"),
-    ADHKAR("حصن المسلم والأذكار"),
+    ADHKAR("الأذكار"),
     KHATMAH("الختمة الذكية والإحصائيات"),
     READING_LOG("سجل القراءة والورد"),
     HIFZ_QUIZ("اختبارات الحفظ الذكية"),
@@ -138,6 +138,7 @@ fun ToolsHubScreen(
     onOpenVirtues: () -> Unit = {},
     onOpenTajweedGuide: () -> Unit = {},
     onOpenTasmee: () -> Unit = {},
+    onOpenAdhkar: () -> Unit = {},
     onOpenFullSettings: () -> Unit = {},
     onOpenPrayerSettings: () -> Unit = onOpenFullSettings,
     onSignedOut: () -> Unit
@@ -289,10 +290,10 @@ fun ToolsHubScreen(
                     item {
                         ToolTileCard(
                             icon = Icons.Filled.Spa,
-                            title = "تذكير اليوم: حصن المسلم والأذكار",
-                            subtitle = "أذكار الصباح والمساء، بعد الصلاة، ورد قبل النوم، وجوامع الدعاء",
+                            title = "الأذكار",
+                            subtitle = "حصن المسلم كاملًا — ١٣٢ بابًا و٢٦٧ ذكرًا بالتشكيل والمصدر وعداد التكرار المأثور",
                             testTag = "tool_adhkar_card",
-                            onClick = { activeSection = ToolSection.ADHKAR }
+                            onClick = onOpenAdhkar
                         )
                     }
                     item {
@@ -378,7 +379,12 @@ fun ToolsHubScreen(
                 }
 
                 ToolSection.ADHKAR -> {
-                    item { AdhkarSection() }
+                    item {
+                        LaunchedEffect(Unit) {
+                            activeSection = ToolSection.HUB
+                            onOpenAdhkar()
+                        }
+                    }
                 }
 
                 ToolSection.KHATMAH -> {

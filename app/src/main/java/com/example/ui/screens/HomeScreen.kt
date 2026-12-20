@@ -638,10 +638,10 @@ fun HomeScreen(
                             onClick = onOpenPrayerTimes
                         )
                         QuickAccessCircleItem(
-                            label = "الأذكار\nوالأدعية",
+                            label = "الأذكار",
                             icon = Icons.Filled.Spa,
                             testTag = "quick_adhkar_btn",
-                            contentDesc = "الأذكار والأدعية",
+                            contentDesc = "الأذكار",
                             modifier = Modifier.weight(1f),
                             onClick = onOpenAdhkar
                         )

@@ -103,6 +103,8 @@ import com.example.memorization.TasmeeHubScreen
 import com.example.memorization.TasmeeScope
 import com.example.memorization.TasmeeSessionMode
 import com.example.memorization.TasmeeViewModel
+import com.example.adhkar.AdhkarHubScreen
+import com.example.adhkar.AdhkarViewModel
 
 private enum class AppDestination {
     HOME,
@@ -117,6 +119,7 @@ private enum class AppDestination {
     VIRTUES,
     TAJWEED_GUIDE,
     TASMEE_HUB,
+    ADHKAR,
     SETTINGS
 }
 
@@ -328,6 +331,14 @@ private fun QuranCompanionScaffold(
             }
         }
     )
+    val adhkarViewModel: AdhkarViewModel = viewModel(
+        factory = viewModelFactory {
+            initializer {
+                val app = checkNotNull(this[APPLICATION_KEY])
+                AdhkarViewModel(app)
+            }
+        }
+    )
     val tasmeeState by tasmeeViewModel.uiState.collectAsStateWithLifecycle()
     var autoStartTasmeeNonce by remember { mutableIntStateOf(0) }
     var pendingTasmeeScope by remember { mutableStateOf<TasmeeScope?>(null) }
@@ -342,8 +353,8 @@ private fun QuranCompanionScaffold(
                 onConsumeLaunchTarget()
             }
             PrayerAlarmReceiver.TARGET_ADHKAR -> {
-                toolsInitialSection = ToolSection.ADHKAR
-                activeDestination = AppDestination.MORE
+                lastNonOverlayDestination = AppDestination.HOME
+                activeDestination = AppDestination.ADHKAR
                 onConsumeLaunchTarget()
             }
             QuranRadioPlaybackService.TARGET_RADIO_SCREEN -> {
@@ -467,7 +478,7 @@ private fun QuranCompanionScaffold(
     if (activeDestination != AppDestination.HOME) {
         BackHandler {
             activeDestination = when (activeDestination) {
-                AppDestination.MUSHAF, AppDestination.PLUGIN_MUSHAF, AppDestination.SETTINGS, AppDestination.RADIO, AppDestination.VIRTUES, AppDestination.TAJWEED_GUIDE, AppDestination.TASMEE_HUB -> lastNonOverlayDestination
+                AppDestination.MUSHAF, AppDestination.PLUGIN_MUSHAF, AppDestination.SETTINGS, AppDestination.RADIO, AppDestination.VIRTUES, AppDestination.TAJWEED_GUIDE, AppDestination.TASMEE_HUB, AppDestination.ADHKAR -> lastNonOverlayDestination
                 AppDestination.MUSHAFS -> AppDestination.HOME
                 else -> AppDestination.HOME
             }
@@ -625,8 +636,8 @@ private fun QuranCompanionScaffold(
                             activeDestination = AppDestination.MORE
                         },
                         onOpenAdhkar = {
-                            toolsInitialSection = ToolSection.ADHKAR
-                            activeDestination = AppDestination.MORE
+                            lastNonOverlayDestination = AppDestination.HOME
+                            activeDestination = AppDestination.ADHKAR
                         },
                         onOpenKhatmah = {
                             toolsInitialSection = ToolSection.KHATMAH
@@ -790,6 +801,10 @@ private fun QuranCompanionScaffold(
                             lastNonOverlayDestination = AppDestination.MORE
                             activeDestination = AppDestination.TASMEE_HUB
                         },
+                        onOpenAdhkar = {
+                            lastNonOverlayDestination = AppDestination.MORE
+                            activeDestination = AppDestination.ADHKAR
+                        },
                         onOpenFullSettings = { openSettings(focusPrayer = false) },
                         onOpenPrayerSettings = { openSettings(focusPrayer = true) },
                         onSignedOut = onAuthChanged
@@ -832,6 +847,11 @@ private fun QuranCompanionScaffold(
                             lastNonOverlayDestination = AppDestination.TASMEE_HUB
                             activeDestination = AppDestination.MUSHAF
                         }
+                    )
+
+                    AppDestination.ADHKAR -> AdhkarHubScreen(
+                        viewModel = adhkarViewModel,
+                        onBack = { activeDestination = lastNonOverlayDestination }
                     )
 
                     AppDestination.SETTINGS -> SettingsScreen(
