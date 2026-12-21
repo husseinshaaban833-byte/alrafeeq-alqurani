@@ -64,15 +64,18 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.R
 import com.example.data.local.QuranCatalog
 import com.example.data.model.ReadingProgress
 import com.example.mushafs.core.MushafsRegistry
@@ -112,6 +115,7 @@ fun HomeScreen(
     onOpenPrayerTimes: () -> Unit,
     onOpenQibla: () -> Unit = {},
     onOpenAdhkar: () -> Unit,
+    onOpenDuas: () -> Unit = {},
     onOpenKhatmah: () -> Unit,
     onOpenSemanticMood: (query: String) -> Unit,
     onOpenSettings: () -> Unit,
@@ -691,6 +695,22 @@ fun HomeScreen(
                             onClick = onOpenSettings
                         )
                     }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        QuickAccessCirclePainterItem(
+                            label = "الأدعية",
+                            painter = painterResource(id = R.drawable.ic_dua_hands),
+                            testTag = "quick_duas_btn",
+                            contentDesc = "الأدعية من الكتاب والسنة",
+                            modifier = Modifier.weight(1f),
+                            onClick = onOpenDuas
+                        )
+                        Spacer(modifier = Modifier.weight(1f))
+                        Spacer(modifier = Modifier.weight(1f))
+                        Spacer(modifier = Modifier.weight(1f))
+                    }
                 }
             }
 
@@ -972,6 +992,49 @@ private fun QuickAccessCircleItem(
             Box(contentAlignment = Alignment.Center) {
                 Icon(
                     imageVector = icon,
+                    contentDescription = contentDesc,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(26.dp)
+                )
+            }
+        }
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onBackground,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun QuickAccessCirclePainterItem(
+    label: String,
+    painter: Painter,
+    testTag: String,
+    contentDesc: String = label.replace("\n", " "),
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = modifier
+            .clickable(onClick = onClick)
+            .padding(4.dp)
+            .testTag(testTag)
+    ) {
+        Surface(
+            modifier = Modifier.size(60.dp),
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.primaryContainer,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f))
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    painter = painter,
                     contentDescription = contentDesc,
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(26.dp)

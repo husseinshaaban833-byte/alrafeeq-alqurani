@@ -83,11 +83,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -95,6 +97,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.credentials.CredentialManager
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.R
 import com.example.data.firebase.AiUiState
 import com.example.data.firebase.signOut
 import com.example.data.local.AdhkarData
@@ -139,6 +142,7 @@ fun ToolsHubScreen(
     onOpenTajweedGuide: () -> Unit = {},
     onOpenTasmee: () -> Unit = {},
     onOpenAdhkar: () -> Unit = {},
+    onOpenDuas: () -> Unit = {},
     onOpenFullSettings: () -> Unit = {},
     onOpenPrayerSettings: () -> Unit = onOpenFullSettings,
     onSignedOut: () -> Unit
@@ -294,6 +298,15 @@ fun ToolsHubScreen(
                             subtitle = "حصن المسلم كاملًا — ١٣٢ بابًا و٢٦٧ ذكرًا بالتشكيل والمصدر وعداد التكرار المأثور",
                             testTag = "tool_adhkar_card",
                             onClick = onOpenAdhkar
+                        )
+                    }
+                    item {
+                        ToolTilePainterCard(
+                            painter = painterResource(id = R.drawable.ic_dua_hands),
+                            title = "الأدعية",
+                            subtitle = "موسوعة أدعية الكتاب والسنة — ٣ مصادر معتمدة و٢٨٥ دعاءً بالتشكيل والرواة والتخريج",
+                            testTag = "tool_duas_card",
+                            onClick = onOpenDuas
                         )
                     }
                     item {
@@ -462,6 +475,48 @@ private fun ToolTileCard(
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(icon, contentDescription = title, tint = MaterialTheme.colorScheme.primary)
+                }
+            }
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ToolTilePainterCard(
+    painter: Painter,
+    title: String,
+    subtitle: String,
+    testTag: String,
+    onClick: () -> Unit
+) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .testTag(testTag),
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(0.9.dp, MaterialTheme.colorScheme.outline)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Surface(
+                modifier = Modifier.size(48.dp),
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.primaryContainer,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f))
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(painter = painter, contentDescription = title, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
                 }
             }
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {

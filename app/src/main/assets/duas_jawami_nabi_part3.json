@@ -1,0 +1,54 @@
+{
+  "sourceId": "jawami_nabi",
+  "bookTitle": "من جوامع دعاء النبي ﷺ",
+  "author": "مجالس الذكر",
+  "edition": "بطاقات مصورة (50 بطاقة)",
+  "part": 3,
+  "items": [
+    {
+      "id": "jn_015",
+      "order": 15,
+      "originalNumber": "15",
+      "title": "الاستعاذة من البرص والجنون والجذام",
+      "text": "(( اللَّهُمَّ إِنِّي أَعُوذُ بِكَ مِنَ البَرَصِ والجُنُونِ والجُذَامِ، ومِنَ سَيِّئِ الأَسْقَامِ ))",
+      "sourceSection": "من جوامع دعاء النبي ﷺ",
+      "narrator": "عن أنس بن مالك رضي الله عنه أن النبي ﷺ كان يقول: (( اللهم إني أعوذ بك من البرص ... )).",
+      "sourceCitation": "صحيح الجامع (1281)",
+      "pageNumber": 15,
+      "isQuranVerse": false,
+      "categories": ["prophetic_jamia", "protection", "healing_wellness"],
+      "explanationNote": "",
+      "reviewNote": "وردت فتحة على النون في (مِنَ سَيِّئِ) في البطاقة المطبوعة وحُفظت كما هي."
+    },
+    {
+      "id": "jn_016",
+      "order": 16,
+      "originalNumber": "16",
+      "title": "الاستعاذة من جار السوء",
+      "text": "(( اللَّهُمَّ إِنِّي أَعُوذُ بِكَ مِنْ جَارِ السُّوءِ فِي دَارِ المُقَامَةِ، فَإِنَّ جَارَ البَادِيَةِ يَتَحَوَّلُ ))",
+      "sourceSection": "من جوامع دعاء النبي ﷺ",
+      "narrator": "عن أبي هريرة رضي الله عنه أن النبي ﷺ كان يقول في دعائه: (( اللهم إني أعوذ بك من جار السوء ... )).",
+      "sourceCitation": "صحيح الجامع (1290)",
+      "pageNumber": 16,
+      "isQuranVerse": false,
+      "categories": ["prophetic_jamia", "protection"],
+      "explanationNote": "",
+      "reviewNote": ""
+    },
+    {
+      "id": "jn_017",
+      "order": 17,
+      "originalNumber": "17",
+      "title": "الاستعاذة من القلة والفقر والذلة",
+      "text": "(( اللَّهُمَّ إِنِّي أَعُوذُ بِكَ مِنَ القِلَّةِ وَالفَقْرِ وَالذِّلَّةِ، وأَعُوذُ بِكَ أَنْ أَظْلِمَ أو أُظْلَمَ ))",
+      "sourceSection": "من جوامع دعاء النبي ﷺ",
+      "narrator": "عن أبي هريرة رضي الله عنه أن النبي ﷺ كان يقول: (( اللهم إني أعوذ بك من القلة ... )).",
+      "sourceCitation": "صحيح النسائي (5477)",
+      "pageNumber": 17,
+      "isQuranVerse": false,
+      "categories": ["prophetic_jamia", "protection", "rizq_blessing"],
+      "explanationNote": "",
+      "reviewNote": ""
+    }
+  ]
+}

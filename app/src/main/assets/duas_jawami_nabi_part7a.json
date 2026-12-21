@@ -1,0 +1,69 @@
+{
+  "sourceId": "jawami_nabi",
+  "bookTitle": "من جوامع دعاء النبي ﷺ",
+  "author": "مجالس الذكر",
+  "edition": "بطاقات مصورة (50 بطاقة)",
+  "part": 7,
+  "items": [
+    {
+      "id": "jn_038",
+      "order": 38,
+      "originalNumber": "38",
+      "title": "اللهم اغفر لي ذنوبي وخطاياي كلها",
+      "text": "(( اللَّهُمَّ اغْفِرْ لِي ذُنُوبِي وَخَطَايَايَ كُلَّهَا، اللَّهُمَّ أَنْعِشْنِي وَاجْبُرْنِي، وَاهْدِنِي لِصَالِحِ الأَعْمَالِ وَالأَخْلاقِ؛ فَإِنَّهُ لا يَهْدِي لِصَالِحِهَا وَلا يَصْرِفُ سَيِّئَهَا إِلا أَنْتَ ))",
+      "sourceSection": "من جوامع دعاء النبي ﷺ",
+      "narrator": "عن أبي أمامة الباهلي رضي الله عنه أن النبي ﷺ كان يقول: (( اللهم اغفر لي ذنوبي ... )).",
+      "sourceCitation": "صحيح الجامع (1266)",
+      "pageNumber": 38,
+      "isQuranVerse": false,
+      "categories": ["prophetic_jamia", "forgiveness_mercy", "guidance_steadfastness"],
+      "explanationNote": "",
+      "reviewNote": ""
+    },
+    {
+      "id": "jn_039",
+      "order": 39,
+      "originalNumber": "39",
+      "title": "اللهم لك أسلمت وبك آمنت",
+      "text": "(( اللَّهُمَّ لَكَ أَسْلَمْتُ، وَبِكَ آمَنْتُ وَعَلَيكَ تَوَكَّلْتُ، وَإِلَيكَ أَنَبْتُ، وَبِكَ خَاصَمْتُ، اللَّهُمَّ إِنِّي أَعُوذُ بِعِزَّتِكَ، لا إِلَهَ إِلا أَنْتَ؛ أَلَّا تُضِلَّنِي، أنْتَ الحَيُّ الَّذِي لا يَمُوتُ، وَالجِنُّ وَالإِنْسُ يَمُوتُونَ ))",
+      "sourceSection": "من جوامع دعاء النبي ﷺ",
+      "narrator": "عن عبدالله بن عباس رضي الله عنهما أن النبي ﷺ كان يقول: (( اللهم لك أسلمت ... )).",
+      "sourceCitation": "صحيح الجامع (1309)",
+      "pageNumber": 39,
+      "isQuranVerse": false,
+      "categories": ["prophetic_jamia", "tawassul_praise", "guidance_steadfastness", "protection"],
+      "explanationNote": "",
+      "reviewNote": ""
+    },
+    {
+      "id": "jn_040",
+      "order": 40,
+      "originalNumber": "40",
+      "title": "الاستعاذة من جهد البلاء ودرك الشقاء",
+      "text": "(( اللَّهُمَّ إِنِّي أَعُوذُ بِكَ مِنْ جَهْدِ البَلاءِ، وَدَرَكِ الشَّقَاءِ، وَسُوءِ القَضَاءِ، وَشَمَاتَةِ الأَعْدَاءِ ))",
+      "sourceSection": "من جوامع دعاء النبي ﷺ",
+      "narrator": "عن أبي هريرة رضي الله عنه أن النبي ﷺ (( كان يتعوذ من سوء القضاء ... )).",
+      "sourceCitation": "صحيح البخاري (6347)",
+      "pageNumber": 40,
+      "isQuranVerse": false,
+      "categories": ["prophetic_jamia", "protection", "distress_grief"],
+      "explanationNote": "",
+      "reviewNote": ""
+    },
+    {
+      "id": "jn_041",
+      "order": 41,
+      "originalNumber": "41",
+      "title": "الاستعاذة من الهم والحزن",
+      "text": "(( اللَّهُمَّ إِنِّي أَعُوذُ بِكَ مِنَ الهَمِّ والحَزَنِ، والعَجْزِ والكَسَلِ، والبُخْلِ والجُبْنِ، وضَلَعِ الدَّيْنِ، وغَلَبَةِ الرِّجَالِ ))",
+      "sourceSection": "من جوامع دعاء النبي ﷺ",
+      "narrator": "قال أنس رضي الله عنه في قصة ذهابه مع رسول الله ﷺ إلى خيبر: فكنت أخدم رسول الله ﷺ إذا نزل، فكنت أسمعه كثيرا يقول: (( اللهم إني أعوذ بك من الهم ... )).",
+      "sourceCitation": "صحيح البخاري (2893)",
+      "pageNumber": 41,
+      "isQuranVerse": false,
+      "categories": ["prophetic_jamia", "distress_grief", "protection", "needs"],
+      "explanationNote": "",
+      "reviewNote": ""
+    }
+  ]
+}

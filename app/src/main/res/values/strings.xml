@@ -1,4 +1,8 @@
 <resources>
     <string name="app_name">الرفيق القرآني</string>
     <string name="radio_notification_channel_name">بث الإذاعات القرآنية</string>
+    <string name="duas_title">الأدعية</string>
+    <string name="duas_subtitle">أدعية الكتاب والسنة الصحيحة</string>
+    <string name="duas_search_hint">ابحث في الأدعية أو الرواة أو المصادر...</string>
+    <string name="duas_banner_title">موسوعة الأدعية الصحيحة</string>
 </resources>

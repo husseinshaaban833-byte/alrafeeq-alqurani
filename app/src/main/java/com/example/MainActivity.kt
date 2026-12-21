@@ -105,6 +105,8 @@ import com.example.memorization.TasmeeSessionMode
 import com.example.memorization.TasmeeViewModel
 import com.example.adhkar.AdhkarHubScreen
 import com.example.adhkar.AdhkarViewModel
+import com.example.duas.DuasHubScreen
+import com.example.duas.DuasViewModel
 
 private enum class AppDestination {
     HOME,
@@ -120,6 +122,7 @@ private enum class AppDestination {
     TAJWEED_GUIDE,
     TASMEE_HUB,
     ADHKAR,
+    DUAS,
     SETTINGS
 }
 
@@ -339,6 +342,14 @@ private fun QuranCompanionScaffold(
             }
         }
     )
+    val duasViewModel: DuasViewModel = viewModel(
+        factory = viewModelFactory {
+            initializer {
+                val app = checkNotNull(this[APPLICATION_KEY])
+                DuasViewModel(app)
+            }
+        }
+    )
     val tasmeeState by tasmeeViewModel.uiState.collectAsStateWithLifecycle()
     var autoStartTasmeeNonce by remember { mutableIntStateOf(0) }
     var pendingTasmeeScope by remember { mutableStateOf<TasmeeScope?>(null) }
@@ -478,7 +489,7 @@ private fun QuranCompanionScaffold(
     if (activeDestination != AppDestination.HOME) {
         BackHandler {
             activeDestination = when (activeDestination) {
-                AppDestination.MUSHAF, AppDestination.PLUGIN_MUSHAF, AppDestination.SETTINGS, AppDestination.RADIO, AppDestination.VIRTUES, AppDestination.TAJWEED_GUIDE, AppDestination.TASMEE_HUB, AppDestination.ADHKAR -> lastNonOverlayDestination
+                AppDestination.MUSHAF, AppDestination.PLUGIN_MUSHAF, AppDestination.SETTINGS, AppDestination.RADIO, AppDestination.VIRTUES, AppDestination.TAJWEED_GUIDE, AppDestination.TASMEE_HUB, AppDestination.ADHKAR, AppDestination.DUAS -> lastNonOverlayDestination
                 AppDestination.MUSHAFS -> AppDestination.HOME
                 else -> AppDestination.HOME
             }
@@ -638,6 +649,10 @@ private fun QuranCompanionScaffold(
                         onOpenAdhkar = {
                             lastNonOverlayDestination = AppDestination.HOME
                             activeDestination = AppDestination.ADHKAR
+                        },
+                        onOpenDuas = {
+                            lastNonOverlayDestination = AppDestination.HOME
+                            activeDestination = AppDestination.DUAS
                         },
                         onOpenKhatmah = {
                             toolsInitialSection = ToolSection.KHATMAH
@@ -805,6 +820,10 @@ private fun QuranCompanionScaffold(
                             lastNonOverlayDestination = AppDestination.MORE
                             activeDestination = AppDestination.ADHKAR
                         },
+                        onOpenDuas = {
+                            lastNonOverlayDestination = AppDestination.MORE
+                            activeDestination = AppDestination.DUAS
+                        },
                         onOpenFullSettings = { openSettings(focusPrayer = false) },
                         onOpenPrayerSettings = { openSettings(focusPrayer = true) },
                         onSignedOut = onAuthChanged
@@ -851,6 +870,11 @@ private fun QuranCompanionScaffold(
 
                     AppDestination.ADHKAR -> AdhkarHubScreen(
                         viewModel = adhkarViewModel,
+                        onBack = { activeDestination = lastNonOverlayDestination }
+                    )
+
+                    AppDestination.DUAS -> DuasHubScreen(
+                        viewModel = duasViewModel,
                         onBack = { activeDestination = lastNonOverlayDestination }
                     )
 
