@@ -13,9 +13,12 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
+import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Thread-safe PDF page renderer with asset extraction and LRU bitmap cache.
+ * Thread-safe PDF page renderer with asset extraction, width-bucketed caching,
+ * cached page aspect ratios, and bounded LRU bitmap cache optimized for single
+ * and two-page spread reading.
  * Guarantees PdfRenderer opens only one page at a time under a Mutex.
  */
 class Lazuli569PdfRenderer(private val context: Context) {
@@ -24,8 +27,9 @@ class Lazuli569PdfRenderer(private val context: Context) {
     private var fileDescriptor: ParcelFileDescriptor? = null
     private var pdfRenderer: PdfRenderer? = null
     private var cachedPageCount: Int = Lazuli569MushafProfile.TOTAL_PAGES
+    private val aspectRatioCache = ConcurrentHashMap<Int, Float>()
 
-    private val bitmapCache: LruCache<String, Bitmap> = object : LruCache<String, Bitmap>(28 * 1024) {
+    private val bitmapCache: LruCache<String, Bitmap> = object : LruCache<String, Bitmap>(40 * 1024) {
         override fun sizeOf(key: String, value: Bitmap): Int = (value.byteCount / 1024).coerceAtLeast(1)
     }
 
@@ -35,11 +39,24 @@ class Lazuli569PdfRenderer(private val context: Context) {
         }
     }
 
+    fun getCachedAspectRatio(pageNumber: Int): Float? = aspectRatioCache[pageNumber]
+
+    /**
+     * Rounds requested render widths into clean buckets so slight DPI/inset changes
+     * during rotation or full-screen transitions reuse cached crisp bitmaps immediately.
+     */
+    private fun bucketWidthPx(requested: Int): Int = when {
+        requested <= 780 -> 720
+        requested <= 1160 -> 1080
+        requested <= 1560 -> 1440
+        else -> 1800
+    }
+
     suspend fun renderPage(
         pageNumber: Int,
         targetWidthPx: Int = 1080
     ): Bitmap? = withContext(Dispatchers.IO) {
-        val safeWidth = targetWidthPx.coerceIn(480, 2200)
+        val safeWidth = bucketWidthPx(targetWidthPx.coerceIn(480, 2200))
         val safePage = pageNumber.coerceIn(1, Lazuli569MushafProfile.TOTAL_PAGES)
         val cacheKey = "${safePage}_$safeWidth"
         bitmapCache.get(cacheKey)?.let { cached ->
@@ -54,6 +71,9 @@ class Lazuli569PdfRenderer(private val context: Context) {
             val index = (safePage - 1).coerceIn(0, (renderer.pageCount - 1).coerceAtLeast(0))
             runCatching {
                 renderer.openPage(index).use { page ->
+                    val widthOverHeight = page.width.coerceAtLeast(1).toFloat() /
+                        page.height.coerceAtLeast(1).toFloat()
+                    aspectRatioCache[safePage] = widthOverHeight
                     val ratio = page.height.toFloat() / page.width.coerceAtLeast(1).toFloat()
                     val renderHeight = (safeWidth * ratio).toInt().coerceIn(480, 3400)
                     val bitmap = Bitmap.createBitmap(safeWidth, renderHeight, Bitmap.Config.ARGB_8888)
@@ -67,7 +87,11 @@ class Lazuli569PdfRenderer(private val context: Context) {
     }
 
     suspend fun preloadAdjacentPages(currentPage: Int, targetWidthPx: Int = 1080) {
-        listOf(currentPage + 1, currentPage - 1).forEach { candidate ->
+        preloadPages(listOf(currentPage + 1, currentPage - 1), targetWidthPx)
+    }
+
+    suspend fun preloadPages(pages: List<Int>, targetWidthPx: Int = 1080) {
+        pages.distinct().forEach { candidate ->
             if (candidate in 1..Lazuli569MushafProfile.TOTAL_PAGES) {
                 renderPage(candidate, targetWidthPx)
             }

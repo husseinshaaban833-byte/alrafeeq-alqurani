@@ -42,6 +42,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -91,6 +92,7 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
 
+import com.example.mushafs.core.LocalMushafFullScreenController
 import com.example.mushafs.core.MushafsRegistry
 import com.example.mushafs.ui.MushafsScreen
 import com.example.radio.QuranRadioPlaybackService
@@ -529,6 +531,13 @@ private fun QuranCompanionScaffold(
         )
     }
 
+    var pluginFullScreenActive by remember { mutableStateOf(false) }
+    LaunchedEffect(activeDestination) {
+        if (activeDestination != AppDestination.PLUGIN_MUSHAF) {
+            pluginFullScreenActive = false
+        }
+    }
+
     val isExpandedScreen = LocalConfiguration.current.screenWidthDp >= 840
     val hideBottomBar = (activeDestination == AppDestination.MUSHAF && zenMode) ||
         activeDestination == AppDestination.PLUGIN_MUSHAF ||
@@ -599,7 +608,11 @@ private fun QuranCompanionScaffold(
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
-        contentWindowInsets = WindowInsets.safeDrawing,
+        contentWindowInsets = if (activeDestination == AppDestination.PLUGIN_MUSHAF && pluginFullScreenActive) {
+            WindowInsets(0, 0, 0, 0)
+        } else {
+            WindowInsets.safeDrawing
+        },
         snackbarHost = { SnackbarHost(snackbarHostState) },
         bottomBar = {
             if (!isExpandedScreen && !hideBottomBar) {
@@ -805,19 +818,25 @@ private fun QuranCompanionScaffold(
                     AppDestination.PLUGIN_MUSHAF -> {
                         val plugin = MushafsRegistry.findPlugin(activePluginId)
                         if (plugin != null) {
-                            plugin.ViewerScreen(
-                                viewModel = viewModel,
-                                initialPage = pluginInitialPage,
-                                initialSurah = pluginInitialSurah,
-                                initialAyah = pluginInitialAyah,
-                                onBackToMushafs = { activeDestination = AppDestination.MUSHAFS },
-                                onOpenBookmarks = {
-                                    favoritesInitialTab = 0
-                                    activeDestination = AppDestination.FAVORITES
-                                },
-                                onOpenAudioPlayer = { showFullAudioPlayer = true },
-                                onSearchVerses = { query -> viewModel.searchVersesReadOnly(query) }
-                            )
+                            CompositionLocalProvider(
+                                LocalMushafFullScreenController provides { fullScreen ->
+                                    pluginFullScreenActive = fullScreen
+                                }
+                            ) {
+                                plugin.ViewerScreen(
+                                    viewModel = viewModel,
+                                    initialPage = pluginInitialPage,
+                                    initialSurah = pluginInitialSurah,
+                                    initialAyah = pluginInitialAyah,
+                                    onBackToMushafs = { activeDestination = AppDestination.MUSHAFS },
+                                    onOpenBookmarks = {
+                                        favoritesInitialTab = 0
+                                        activeDestination = AppDestination.FAVORITES
+                                    },
+                                    onOpenAudioPlayer = { showFullAudioPlayer = true },
+                                    onSearchVerses = { query -> viewModel.searchVersesReadOnly(query) }
+                                )
+                            }
                         } else {
                             activeDestination = AppDestination.MUSHAFS
                         }

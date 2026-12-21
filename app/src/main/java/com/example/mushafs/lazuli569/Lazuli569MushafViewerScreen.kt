@@ -1,6 +1,7 @@
 package com.example.mushafs.lazuli569
 
 import android.graphics.Bitmap
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
@@ -13,8 +14,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Arrangement
@@ -80,8 +79,10 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -92,6 +93,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
@@ -100,16 +102,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
@@ -119,7 +120,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.model.BookmarkColorTag
 import com.example.data.model.SearchResultItem
 import com.example.data.model.SurahLoadMode
+import com.example.mushafs.core.LocalMushafFullScreenController
 import com.example.mushafs.core.MushafBookmarkEntry
+import com.example.mushafs.core.MushafOrientationEffect
+import com.example.mushafs.core.MushafOrientationMode
+import com.example.mushafs.core.MushafPageLayoutMode
+import com.example.mushafs.core.MushafSpreadLayoutHelper
+import com.example.mushafs.core.MushafSystemBarsEffect
 import com.example.ui.QuranViewModel
 import com.example.ui.components.AyahRosetteBadge
 import com.example.ui.components.BookmarkEditorBottomSheet
@@ -179,9 +186,12 @@ fun Lazuli569MushafViewerScreen(
     val bookmarks by dataStore.bookmarks.collectAsStateWithLifecycle(initialValue = emptyList())
     val isVerticalScroll by dataStore.isVerticalScroll.collectAsStateWithLifecycle(initialValue = false)
     val followAudio by dataStore.followAudioRecitation.collectAsStateWithLifecycle(initialValue = true)
+    val storedOrientationMode by dataStore.orientationMode.collectAsStateWithLifecycle(initialValue = MushafOrientationMode.AUTO)
+    val storedLayoutMode by dataStore.landscapeLayoutMode.collectAsStateWithLifecycle(initialValue = MushafPageLayoutMode.SINGLE_PAGE)
     val audioState by viewModel.audioState.collectAsStateWithLifecycle()
+    val hostFullScreenController = LocalMushafFullScreenController.current
 
-    var currentPage by remember {
+    var currentPage by rememberSaveable {
         val computed = when {
             initialPage != null -> initialPage.coerceIn(1, Lazuli569MushafProfile.TOTAL_PAGES)
             initialSurah != null -> Lazuli569MushafPageMap.getPageForAyah(initialSurah, initialAyah ?: 1)
@@ -189,7 +199,7 @@ fun Lazuli569MushafViewerScreen(
         }
         mutableIntStateOf(computed)
     }
-    var hasInitializedLastPosition by remember { mutableStateOf(false) }
+    var hasInitializedLastPosition by rememberSaveable { mutableStateOf(false) }
     var isProgrammaticScroll by remember { mutableStateOf(false) }
     var saveConfirmNonce by remember { mutableIntStateOf(0) }
     var showSavedFeedback by remember { mutableStateOf(false) }
@@ -204,31 +214,54 @@ fun Lazuli569MushafViewerScreen(
         }
     }
 
-    // Resolve last saved reading position silently when opened without an explicit target
+    // Resolve last saved reading position silently only once when opened without an explicit target
     LaunchedEffect(initialPage, initialSurah, initialAyah) {
-        if (initialPage != null) {
-            currentPage = initialPage.coerceIn(1, totalPages)
-            hasInitializedLastPosition = true
-        } else if (initialSurah != null) {
-            currentPage = Lazuli569MushafPageMap.getPageForAyah(initialSurah, initialAyah ?: 1)
-            hasInitializedLastPosition = true
-        } else if (!hasInitializedLastPosition) {
-            val saved = dataStore.getLastPositionSnapshot()
-            if (saved != null && saved.pageNumber > 1) {
-                currentPage = saved.pageNumber.coerceIn(1, totalPages)
+        if (!hasInitializedLastPosition) {
+            if (initialPage != null) {
+                currentPage = initialPage.coerceIn(1, totalPages)
+            } else if (initialSurah != null) {
+                currentPage = Lazuli569MushafPageMap.getPageForAyah(initialSurah, initialAyah ?: 1)
+            } else {
+                val saved = dataStore.getLastPositionSnapshot()
+                if (saved != null && saved.pageNumber > 1) {
+                    currentPage = saved.pageNumber.coerceIn(1, totalPages)
+                }
             }
             hasInitializedLastPosition = true
         }
     }
 
-    var zenMode by remember { mutableStateOf(false) }
+    // Display mode states (preserved across configuration changes via rememberSaveable)
+    var isFullScreen by rememberSaveable { mutableStateOf(false) }
+    var isCinematicMode by rememberSaveable { mutableStateOf(false) }
+    var controlsVisibleInFullScreen by rememberSaveable { mutableStateOf(false) }
+    var sessionOrientationRaw by rememberSaveable { mutableStateOf<String?>(null) }
+    var preCinematicOrientationRaw by rememberSaveable { mutableStateOf<String?>(null) }
+    var sessionLayoutRaw by rememberSaveable { mutableStateOf<String?>(null) }
+    var preCinematicLayoutRaw by rememberSaveable { mutableStateOf<String?>(null) }
+    var showDisplaySettingsSheet by remember { mutableStateOf(false) }
+
+    val activeOrientationMode = sessionOrientationRaw?.let(MushafOrientationMode::fromRaw) ?: storedOrientationMode
+    val activeLayoutMode = sessionLayoutRaw?.let(MushafPageLayoutMode::fromRaw) ?: storedLayoutMode
+
+    // Sync Activity orientation (restores original orientation on exit) and Android system bars
+    MushafOrientationEffect(mode = activeOrientationMode)
+    MushafSystemBarsEffect(isFullScreen = isFullScreen)
+
+    LaunchedEffect(isFullScreen) {
+        hostFullScreenController(isFullScreen)
+    }
+    DisposableEffect(Unit) {
+        onDispose { hostFullScreenController(false) }
+    }
+
     var showJumpSheet by remember { mutableStateOf(false) }
     var showSearchSheet by remember { mutableStateOf(false) }
     var showBookmarksSheet by remember { mutableStateOf(false) }
     var showAyahRecitePicker by remember { mutableStateOf(false) }
     var bookmarkSheetOpen by remember { mutableStateOf(false) }
     var editingBookmark by remember { mutableStateOf<MushafBookmarkEntry?>(null) }
-    var zoomScale by remember { mutableFloatStateOf(1f) }
+    var zoomScale by rememberSaveable { mutableFloatStateOf(1f) }
     var panOffset by remember { mutableStateOf(Offset.Zero) }
     var isAutoScrolling by remember { mutableStateOf(false) }
     var isUserDraggingList by remember { mutableStateOf(false) }
@@ -236,12 +269,19 @@ fun Lazuli569MushafViewerScreen(
     var sidebarInteractionNonce by remember { mutableIntStateOf(0) }
     var showTajweedLegendDialog by remember { mutableStateOf(false) }
 
+    val spreads = remember(totalPages) {
+        MushafSpreadLayoutHelper.buildSpreads(totalPages)
+    }
     val pagerState = rememberPagerState(
-        initialPage = (currentPage - 1).coerceIn(0, totalPages - 1),
+        initialPage = (currentPage - 1).coerceIn(0, (totalPages - 1).coerceAtLeast(0)),
         pageCount = { totalPages }
     )
+    val spreadPagerState = rememberPagerState(
+        initialPage = MushafSpreadLayoutHelper.spreadIndexForPage(currentPage, totalPages),
+        pageCount = { spreads.size.coerceAtLeast(1) }
+    )
     val verticalListState = rememberLazyListState(
-        initialFirstVisibleItemIndex = (currentPage - 1).coerceIn(0, totalPages - 1)
+        initialFirstVisibleItemIndex = (currentPage - 1).coerceIn(0, (totalPages - 1).coerceAtLeast(0))
     )
 
     val lazuliMetrics = remember(settings.surahLoadMode, currentPage, settings.autoScrollSpeed) {
@@ -269,13 +309,13 @@ fun Lazuli569MushafViewerScreen(
         settings.autoHideReadingSidebars,
         isAutoScrolling,
         sidebarInteractionNonce,
-        zenMode
+        isFullScreen
     ) {
         if (settings.showReadingSidebars &&
             settings.autoHideReadingSidebars &&
             sidebarsExpanded &&
             !isAutoScrolling &&
-            !zenMode
+            !isFullScreen
         ) {
             delay(5500L)
             sidebarsExpanded = false
@@ -339,15 +379,20 @@ fun Lazuli569MushafViewerScreen(
         }
     }
 
-    // Keep pager / list synced when currentPage changes programmatically
-    LaunchedEffect(currentPage, isVerticalScroll, hasInitializedLastPosition) {
+    // Keep single pager, spread pager, and vertical list synced when currentPage or layout changes
+    LaunchedEffect(currentPage, isVerticalScroll, hasInitializedLastPosition, spreads.size) {
         if (!hasInitializedLastPosition) return@LaunchedEffect
-        val targetIndex = (currentPage - 1).coerceIn(0, totalPages - 1)
+        val targetIndex = (currentPage - 1).coerceIn(0, (totalPages - 1).coerceAtLeast(0))
+        val targetSpreadIndex = MushafSpreadLayoutHelper.spreadIndexForPage(currentPage, totalPages)
         isProgrammaticScroll = true
         try {
             if (!isVerticalScroll && pagerState.currentPage != targetIndex) {
                 pagerState.scrollToPage(targetIndex)
-            } else if (isVerticalScroll && verticalListState.firstVisibleItemIndex != targetIndex) {
+            }
+            if (spreadPagerState.currentPage != targetSpreadIndex && targetSpreadIndex in spreads.indices) {
+                spreadPagerState.scrollToPage(targetSpreadIndex)
+            }
+            if (isVerticalScroll && verticalListState.firstVisibleItemIndex != targetIndex) {
                 verticalListState.scrollToItem(targetIndex)
             }
         } finally {
@@ -355,21 +400,6 @@ fun Lazuli569MushafViewerScreen(
         }
         zoomScale = 1f
         panOffset = Offset.Zero
-    }
-
-    // Track user swipes in horizontal pager
-    LaunchedEffect(pagerState, isVerticalScroll, hasInitializedLastPosition) {
-        if (!isVerticalScroll && hasInitializedLastPosition) {
-            snapshotFlow { pagerState.currentPage }
-                .distinctUntilChanged()
-                .collect { pageIndex ->
-                    if (isProgrammaticScroll) return@collect
-                    val newPage = (pageIndex + 1).coerceIn(1, totalPages)
-                    if (newPage != currentPage) {
-                        currentPage = newPage
-                    }
-                }
-        }
     }
 
     // Track user scrolls in vertical list
@@ -387,10 +417,9 @@ fun Lazuli569MushafViewerScreen(
         }
     }
 
-    // Silently persist Last Reading Position (debounced) & update reading log + preload adjacent PDF pages
+    // Silently persist Last Reading Position (debounced) & update reading log
     LaunchedEffect(currentPage, hasInitializedLastPosition) {
         if (!hasInitializedLastPosition) return@LaunchedEffect
-        pdfRenderer.preloadAdjacentPages(currentPage)
         val primarySurah = Lazuli569MushafPageMap.getPrimarySurahForPage(currentPage)
         val surahName = Lazuli569MushafPageMap.getSurahEntry(primarySurah).arabicName
         val range = Lazuli569MushafPageMap.getAyahRangeForPage(currentPage)
@@ -490,29 +519,176 @@ fun Lazuli569MushafViewerScreen(
         )
     }
 
-    Box(
+    // Helper actions for orientation, spread, full screen, and cinematic mode
+    fun setOrientationMode(mode: MushafOrientationMode) {
+        sessionOrientationRaw = mode.raw
+        scope.launch { dataStore.setOrientationMode(mode) }
+    }
+
+    fun setLayoutMode(mode: MushafPageLayoutMode) {
+        sessionLayoutRaw = mode.raw
+        scope.launch { dataStore.setLandscapeLayoutMode(mode) }
+    }
+
+    fun enterFullScreen() {
+        isFullScreen = true
+        controlsVisibleInFullScreen = false
+    }
+
+    fun exitFullScreenAndCinematic() {
+        isFullScreen = false
+        controlsVisibleInFullScreen = false
+        if (isCinematicMode) {
+            isCinematicMode = false
+            preCinematicOrientationRaw?.let { raw ->
+                sessionOrientationRaw = raw
+                preCinematicOrientationRaw = null
+            }
+            preCinematicLayoutRaw?.let { raw ->
+                sessionLayoutRaw = raw
+                preCinematicLayoutRaw = null
+            }
+        }
+    }
+
+    fun setCinematicMode(enabled: Boolean, availableWidthDp: Float, targetLandscapeWidthDp: Float) {
+        if (enabled) {
+            if (!isCinematicMode) {
+                preCinematicOrientationRaw = activeOrientationMode.raw
+                preCinematicLayoutRaw = activeLayoutMode.raw
+            }
+            isCinematicMode = true
+            isFullScreen = true
+            controlsVisibleInFullScreen = false
+            sessionOrientationRaw = MushafOrientationMode.LANDSCAPE.raw
+            val autoLayout = MushafSpreadLayoutHelper.layoutModeForCinematicEntry(
+                availableWidthDp = availableWidthDp,
+                targetLandscapeWidthDp = targetLandscapeWidthDp
+            )
+            sessionLayoutRaw = autoLayout.raw
+            if (isVerticalScroll) {
+                scope.launch { dataStore.setVerticalScroll(false) }
+            }
+        } else {
+            exitFullScreenAndCinematic()
+        }
+    }
+
+    BackHandler(enabled = isFullScreen) {
+        exitFullScreenAndCinematic()
+    }
+
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF091321))
-            .testTag("lazuli569_viewer_root"),
-        contentAlignment = Alignment.TopCenter
+            .background(Color(0xFF07111F))
+            .testTag("lazuli569_viewer_root")
     ) {
+        val containerWidthDp = maxWidth.value
+        val containerHeightDp = maxHeight.value
+        val isLandscape = containerWidthDp > containerHeightDp
+        val estimatedLandscapeWidthDp = maxOf(containerWidthDp, containerHeightDp)
+        val canShowTwoPageHere = containerWidthDp >= MushafSpreadLayoutHelper.MIN_WIDTH_FOR_TWO_PAGE_DP
+        val effectiveTwoPageSpread = !isVerticalScroll && MushafSpreadLayoutHelper.shouldShowTwoPageSpread(
+            layoutMode = activeLayoutMode,
+            isLandscape = isLandscape,
+            isCinematicMode = isCinematicMode,
+            availableWidthDp = containerWidthDp
+        )
+        val activeSpreadIndex = remember(currentPage, totalPages) {
+            MushafSpreadLayoutHelper.spreadIndexForPage(currentPage, totalPages)
+        }
+        val activeSpread = spreads.getOrElse(activeSpreadIndex) {
+            MushafSpreadLayoutHelper.buildSpreads(1).first()
+        }
+
+        // Sync user swipes from the currently active pager only
+        LaunchedEffect(pagerState, spreadPagerState, effectiveTwoPageSpread, isVerticalScroll, hasInitializedLastPosition) {
+            if (!hasInitializedLastPosition || isVerticalScroll) return@LaunchedEffect
+            if (effectiveTwoPageSpread) {
+                snapshotFlow { spreadPagerState.currentPage }
+                    .distinctUntilChanged()
+                    .collect { spreadIdx ->
+                        if (isProgrammaticScroll) return@collect
+                        val newPage = MushafSpreadLayoutHelper.primaryPageForSpread(spreadIdx, totalPages)
+                        if (!activeSpread.contains(newPage) && newPage != currentPage) {
+                            currentPage = newPage
+                        } else if (spreadIdx != activeSpreadIndex) {
+                            currentPage = newPage
+                        }
+                    }
+            } else {
+                snapshotFlow { pagerState.currentPage }
+                    .distinctUntilChanged()
+                    .collect { pageIdx ->
+                        if (isProgrammaticScroll) return@collect
+                        val newPage = (pageIdx + 1).coerceIn(1, totalPages)
+                        if (newPage != currentPage) {
+                            currentPage = newPage
+                        }
+                    }
+            }
+        }
+
+        // Bounded adjacent page preloading for smooth single & two-page spread navigation
+        LaunchedEffect(currentPage, effectiveTwoPageSpread, hasInitializedLastPosition) {
+            if (!hasInitializedLastPosition) return@LaunchedEffect
+            val pagesToPreload = MushafSpreadLayoutHelper.adjacentPagesToPreload(
+                currentSpread = activeSpread,
+                totalPages = totalPages,
+                twoPageSpread = effectiveTwoPageSpread
+            )
+            pdfRenderer.preloadPages(pagesToPreload, targetWidthPx = if (effectiveTwoPageSpread) 1080 else 1080)
+        }
+
+        val headerPageLabel = if (effectiveTwoPageSpread && activeSpread.leftPage != null) {
+            "ص ${ArabicTextUtils.toArabicDigits(activeSpread.rightPage)}-${ArabicTextUtils.toArabicDigits(activeSpread.leftPage!!)}/${ArabicTextUtils.toArabicDigits(totalPages)}"
+        } else {
+            "ص ${ArabicTextUtils.toArabicDigits(currentPage)}/${ArabicTextUtils.toArabicDigits(totalPages)}"
+        }
+
+        val handleTransform: (Float, Offset, Float, Float) -> Unit = { zoomChange, panChange, contentW, contentH ->
+            val nextScale = MushafSpreadLayoutHelper.clampZoom(zoomScale, zoomChange)
+            zoomScale = nextScale
+            panOffset = MushafSpreadLayoutHelper.clampPanOffset(
+                candidate = panOffset + panChange,
+                zoomScale = nextScale,
+                contentWidthPx = contentW,
+                contentHeightPx = contentH
+            )
+        }
+
+        val handleDoubleTapZoom: () -> Unit = {
+            if (zoomScale > 1.05f) {
+                zoomScale = 1f
+                panOffset = Offset.Zero
+            } else {
+                zoomScale = 2.0f
+            }
+        }
+
+        val handleSingleTap: () -> Unit = {
+            if (isFullScreen) {
+                controlsVisibleInFullScreen = !controlsVisibleInFullScreen
+            } else {
+                enterFullScreen()
+            }
+        }
+
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .widthIn(max = 720.dp)
+            modifier = Modifier.fillMaxSize()
         ) {
-            // Top Toolbar (hidden in Zen mode)
-            AnimatedVisibility(visible = !zenMode) {
-                Surface(
-                    color = lazuliHeaderColor,
-                    border = BorderStroke(0.7.dp, lazuliBorderGold.copy(alpha = 0.45f))
-                ) {
-                    Column(modifier = Modifier.fillMaxWidth()) {
+            // Top Toolbar + Display Controls Strip (hidden in Full Screen & Cinematic Modes)
+            AnimatedVisibility(visible = !isFullScreen) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Surface(
+                        color = lazuliHeaderColor,
+                        border = BorderStroke(0.7.dp, lazuliBorderGold.copy(alpha = 0.45f))
+                    ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 6.dp, vertical = 4.dp),
+                                .padding(horizontal = 4.dp, vertical = 2.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
@@ -565,7 +741,7 @@ fun Lazuli569MushafViewerScreen(
                                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                                         ) {
                                             Text(
-                                                text = "ص ${ArabicTextUtils.toArabicDigits(currentPage)}/${ArabicTextUtils.toArabicDigits(totalPages)} • ج ${ArabicTextUtils.toArabicDigits(currentJuz)}",
+                                                text = "$headerPageLabel • ج ${ArabicTextUtils.toArabicDigits(currentJuz)}",
                                                 style = MaterialTheme.typography.labelSmall.copy(
                                                     fontSize = 10.sp,
                                                     letterSpacing = 0.sp
@@ -584,7 +760,8 @@ fun Lazuli569MushafViewerScreen(
                                 IconButton(
                                     onClick = { showTajweedLegendDialog = true },
                                     modifier = Modifier
-                                        .size(width = 40.dp, height = 48.dp)
+                                        .minimumInteractiveComponentSize()
+                                        .size(48.dp)
                                         .testTag("lazuli569_tajweed_guide_btn")
                                 ) {
                                     Image(
@@ -596,7 +773,8 @@ fun Lazuli569MushafViewerScreen(
                                 IconButton(
                                     onClick = { showSearchSheet = true },
                                     modifier = Modifier
-                                        .size(width = 40.dp, height = 48.dp)
+                                        .minimumInteractiveComponentSize()
+                                        .size(48.dp)
                                         .testTag("lazuli569_search_btn")
                                 ) {
                                     Icon(
@@ -625,7 +803,8 @@ fun Lazuli569MushafViewerScreen(
                                 )
                                 Surface(
                                     modifier = Modifier
-                                        .size(width = 40.dp, height = 48.dp)
+                                        .minimumInteractiveComponentSize()
+                                        .size(48.dp)
                                         .clip(CircleShape)
                                         .combinedClickable(
                                             onClick = {
@@ -689,7 +868,8 @@ fun Lazuli569MushafViewerScreen(
                                 IconButton(
                                     onClick = { showBookmarksSheet = true },
                                     modifier = Modifier
-                                        .size(width = 40.dp, height = 48.dp)
+                                        .minimumInteractiveComponentSize()
+                                        .size(48.dp)
                                         .testTag("lazuli569_bookmarks_list_btn")
                                 ) {
                                     Icon(
@@ -703,7 +883,8 @@ fun Lazuli569MushafViewerScreen(
                                         scope.launch { dataStore.setVerticalScroll(!isVerticalScroll) }
                                     },
                                     modifier = Modifier
-                                        .size(width = 40.dp, height = 48.dp)
+                                        .minimumInteractiveComponentSize()
+                                        .size(48.dp)
                                         .testTag("lazuli569_scroll_mode_btn")
                                 ) {
                                     Icon(
@@ -715,48 +896,95 @@ fun Lazuli569MushafViewerScreen(
                             }
                         }
                     }
+
+                    MushafDisplayToolbarStrip(
+                        isLandscape = isLandscape,
+                        orientationMode = activeOrientationMode,
+                        effectiveTwoPageSpread = effectiveTwoPageSpread,
+                        preferredLayoutMode = activeLayoutMode,
+                        isFullScreen = isFullScreen,
+                        isCinematicMode = isCinematicMode,
+                        zoomScale = zoomScale,
+                        canShowTwoPageHere = canShowTwoPageHere,
+                        onToggleOrientation = {
+                            val next = MushafSpreadLayoutHelper.resolveNextOrientationToggle(isLandscape)
+                            setOrientationMode(next)
+                        },
+                        onToggleSpreadLayout = {
+                            val next = if (activeLayoutMode == MushafPageLayoutMode.TWO_PAGE_SPREAD) {
+                                MushafPageLayoutMode.SINGLE_PAGE
+                            } else {
+                                MushafPageLayoutMode.TWO_PAGE_SPREAD
+                            }
+                            setLayoutMode(next)
+                            if (isVerticalScroll && next == MushafPageLayoutMode.TWO_PAGE_SPREAD) {
+                                scope.launch { dataStore.setVerticalScroll(false) }
+                            }
+                        },
+                        onToggleFullScreen = {
+                            if (isFullScreen) exitFullScreenAndCinematic() else enterFullScreen()
+                        },
+                        onToggleCinematicMode = {
+                            setCinematicMode(!isCinematicMode, containerWidthDp, estimatedLandscapeWidthDp)
+                        },
+                        onResetZoom = {
+                            zoomScale = 1f
+                            panOffset = Offset.Zero
+                        },
+                        onOpenDisplaySettings = { showDisplaySettingsSheet = true }
+                    )
                 }
             }
 
-            // Main PDF Canvas Area
+            // Main PDF Canvas Area (RTL Mushaf reading flow)
             Box(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
+                    .background(Color(0xFF07111F))
             ) {
-                if (!isVerticalScroll) {
-                    HorizontalPager(
-                        state = pagerState,
-                        userScrollEnabled = zoomScale <= 1.05f,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .testTag("lazuli569_horizontal_pager")
-                    ) { pageIndex ->
-                        val pageNum = pageIndex + 1
-                        PdfPageCard(
-                            pageNumber = pageNum,
-                            pdfRenderer = pdfRenderer,
-                            zoomScale = if (pageNum == currentPage) zoomScale else 1f,
-                            panOffset = if (pageNum == currentPage) panOffset else Offset.Zero,
-                            onDoubleTapZoom = {
-                                if (zoomScale > 1.05f) {
-                                    zoomScale = 1f
-                                    panOffset = Offset.Zero
-                                } else {
-                                    zoomScale = 2.0f
-                                }
-                            },
-                            onSingleTap = { zenMode = !zenMode },
-                            onTransform = { zoomChange, panChange ->
-                                val nextScale = (zoomScale * zoomChange).coerceIn(1f, 3f)
-                                zoomScale = nextScale
-                                panOffset = if (nextScale > 1.02f) {
-                                    panOffset + panChange
-                                } else {
-                                    Offset.Zero
-                                }
-                            }
-                        )
+                if (effectiveTwoPageSpread) {
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                        HorizontalPager(
+                            state = spreadPagerState,
+                            userScrollEnabled = zoomScale <= 1.05f,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .testTag("lazuli569_spread_pager")
+                        ) { spreadIndex ->
+                            val spread = spreads[spreadIndex]
+                            val isActive = spreadIndex == activeSpreadIndex
+                            MushafTwoPageSpreadCard(
+                                spread = spread,
+                                pdfRenderer = pdfRenderer,
+                                zoomScale = if (isActive) zoomScale else 1f,
+                                panOffset = if (isActive) panOffset else Offset.Zero,
+                                onDoubleTapZoom = handleDoubleTapZoom,
+                                onSingleTap = handleSingleTap,
+                                onTransform = handleTransform
+                            )
+                        }
+                    }
+                } else if (!isVerticalScroll) {
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                        HorizontalPager(
+                            state = pagerState,
+                            userScrollEnabled = zoomScale <= 1.05f,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .testTag("lazuli569_horizontal_pager")
+                        ) { pageIndex ->
+                            val pageNum = pageIndex + 1
+                            PdfPageCard(
+                                pageNumber = pageNum,
+                                pdfRenderer = pdfRenderer,
+                                zoomScale = if (pageNum == currentPage) zoomScale else 1f,
+                                panOffset = if (pageNum == currentPage) panOffset else Offset.Zero,
+                                onDoubleTapZoom = handleDoubleTapZoom,
+                                onSingleTap = handleSingleTap,
+                                onTransform = handleTransform
+                            )
+                        }
                     }
                 } else {
                     LazyColumn(
@@ -774,104 +1002,117 @@ fun Lazuli569MushafViewerScreen(
                                 pdfRenderer = pdfRenderer,
                                 zoomScale = if (pageNum == currentPage) zoomScale else 1f,
                                 panOffset = if (pageNum == currentPage) panOffset else Offset.Zero,
-                                onDoubleTapZoom = {
-                                    if (zoomScale > 1.05f) {
-                                        zoomScale = 1f
-                                        panOffset = Offset.Zero
-                                    } else {
-                                        zoomScale = 2.0f
-                                    }
-                                },
-                                onSingleTap = { zenMode = !zenMode },
-                                onTransform = { zoomChange, panChange ->
-                                    val nextScale = (zoomScale * zoomChange).coerceIn(1f, 3f)
-                                    zoomScale = nextScale
-                                    panOffset = if (nextScale > 1.02f) {
-                                        panOffset + panChange
-                                    } else {
-                                        Offset.Zero
-                                    }
-                                }
+                                onDoubleTapZoom = handleDoubleTapZoom,
+                                onSingleTap = handleSingleTap,
+                                onTransform = handleTransform
                             )
                         }
                     }
                 }
 
-                // Floating Zoom & Zen Controls
-                if (zenMode) {
-                    Surface(
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(12.dp)
-                            .clickable { zenMode = false },
-                        shape = RoundedCornerShape(20.dp),
-                        color = lazuliHeaderColor.copy(alpha = 0.88f),
-                        border = BorderStroke(1.dp, AntiqueGold.copy(alpha = 0.6f))
-                    ) {
-                        Text(
-                            text = "إظهار الأدوات",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = SoftGold,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                        )
-                    }
+                // Full Screen / Cinematic overlay controls (revealed on single tap)
+                if (isFullScreen) {
+                    MushafFullScreenFloatingControls(
+                        visible = controlsVisibleInFullScreen,
+                        pageLabel = headerPageLabel,
+                        isLandscape = isLandscape,
+                        effectiveTwoPageSpread = effectiveTwoPageSpread,
+                        isCinematicMode = isCinematicMode,
+                        zoomScale = zoomScale,
+                        onExitFullScreen = { exitFullScreenAndCinematic() },
+                        onToggleOrientation = {
+                            val next = MushafSpreadLayoutHelper.resolveNextOrientationToggle(isLandscape)
+                            setOrientationMode(next)
+                        },
+                        onToggleSpreadLayout = {
+                            val next = if (activeLayoutMode == MushafPageLayoutMode.TWO_PAGE_SPREAD) {
+                                MushafPageLayoutMode.SINGLE_PAGE
+                            } else {
+                                MushafPageLayoutMode.TWO_PAGE_SPREAD
+                            }
+                            setLayoutMode(next)
+                        },
+                        onToggleCinematicMode = {
+                            setCinematicMode(!isCinematicMode, containerWidthDp, estimatedLandscapeWidthDp)
+                        },
+                        onResetZoom = {
+                            zoomScale = 1f
+                            panOffset = Offset.Zero
+                        },
+                        modifier = Modifier.align(Alignment.TopCenter)
+                    )
                 } else {
                     Row(
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
                             .padding(10.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         if (zoomScale > 1.05f) {
                             Surface(
-                                modifier = Modifier.clickable {
-                                    zoomScale = 1f
-                                    panOffset = Offset.Zero
-                                },
-                                shape = RoundedCornerShape(16.dp),
-                                color = lazuliHeaderColor.copy(alpha = 0.9f),
-                                border = BorderStroke(0.8.dp, AntiqueGold)
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .height(48.dp)
+                                    .clip(RoundedCornerShape(24.dp))
+                                    .clickable {
+                                        zoomScale = 1f
+                                        panOffset = Offset.Zero
+                                    }
+                                    .testTag("lazuli569_fab_reset_zoom_btn"),
+                                shape = RoundedCornerShape(24.dp),
+                                color = lazuliHeaderColor.copy(alpha = 0.92f),
+                                border = BorderStroke(0.9.dp, AntiqueGold)
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
-                                    Icon(Icons.Filled.ZoomOut, contentDescription = "إعادة الحجم", tint = SoftGold, modifier = Modifier.size(16.dp))
+                                    Icon(Icons.Filled.ZoomOut, contentDescription = "إعادة ضبط التكبير", tint = SoftGold, modifier = Modifier.size(18.dp))
                                     Text("${(zoomScale * 100).toInt()}%", style = MaterialTheme.typography.labelSmall, color = Color.White)
                                 }
                             }
                         } else {
                             Surface(
-                                modifier = Modifier.clickable { zoomScale = 1.85f },
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .size(48.dp)
+                                    .clip(CircleShape)
+                                    .clickable { zoomScale = 1.85f }
+                                    .testTag("lazuli569_fab_zoom_in_btn"),
                                 shape = CircleShape,
-                                color = lazuliHeaderColor.copy(alpha = 0.82f),
+                                color = lazuliHeaderColor.copy(alpha = 0.85f),
                                 border = BorderStroke(0.8.dp, AntiqueGold.copy(alpha = 0.6f))
                             ) {
-                                Icon(
-                                    imageVector = Icons.Filled.ZoomIn,
-                                    contentDescription = "تكبير الصفحة",
-                                    tint = SoftGold,
-                                    modifier = Modifier
-                                        .padding(8.dp)
-                                        .size(18.dp)
-                                )
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Filled.ZoomIn,
+                                        contentDescription = "تكبير الصفحة",
+                                        tint = SoftGold,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
                             }
                         }
                         Surface(
-                            modifier = Modifier.clickable { zenMode = true },
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .size(48.dp)
+                                .clip(CircleShape)
+                                .clickable { enterFullScreen() }
+                                .testTag("lazuli569_fab_fullscreen_btn"),
                             shape = CircleShape,
-                            color = lazuliHeaderColor.copy(alpha = 0.82f),
+                            color = lazuliHeaderColor.copy(alpha = 0.85f),
                             border = BorderStroke(0.8.dp, AntiqueGold.copy(alpha = 0.6f))
                         ) {
-                            Icon(
-                                imageVector = Icons.Filled.CenterFocusStrong,
-                                contentDescription = "وضع التركيز الكامل",
-                                tint = SoftGold,
-                                modifier = Modifier
-                                    .padding(8.dp)
-                                    .size(18.dp)
-                            )
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Filled.CenterFocusStrong,
+                                    contentDescription = "تفعيل وضع ملء الشاشة",
+                                    tint = SoftGold,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -879,7 +1120,7 @@ fun Lazuli569MushafViewerScreen(
                 MushafReadingSidebarsOverlay(
                     metrics = lazuliMetrics,
                     palette = lazuliSidebarPalette,
-                    isVisible = settings.showReadingSidebars && !zenMode && zoomScale <= 1.05f,
+                    isVisible = settings.showReadingSidebars && !isFullScreen && zoomScale <= 1.05f,
                     isExpanded = sidebarsExpanded,
                     isAutoScrolling = isAutoScrolling,
                     autoScrollSpeed = settings.autoScrollSpeed,
@@ -922,8 +1163,33 @@ fun Lazuli569MushafViewerScreen(
                 )
             }
 
-            // Bottom Recitation & Page Footer Bar
-            AnimatedVisibility(visible = !zenMode) {
+            if (showDisplaySettingsSheet) {
+                MushafDisplaySettingsSheet(
+                    orientationMode = activeOrientationMode,
+                    layoutMode = activeLayoutMode,
+                    isFullScreen = isFullScreen,
+                    isCinematicMode = isCinematicMode,
+                    onOrientationModeChange = { setOrientationMode(it) },
+                    onLayoutModeChange = { mode ->
+                        setLayoutMode(mode)
+                        if (isVerticalScroll && mode == MushafPageLayoutMode.TWO_PAGE_SPREAD) {
+                            scope.launch { dataStore.setVerticalScroll(false) }
+                        }
+                    },
+                    onFullScreenChange = { enabled ->
+                        showDisplaySettingsSheet = false
+                        if (enabled) enterFullScreen() else exitFullScreenAndCinematic()
+                    },
+                    onCinematicModeChange = { enabled ->
+                        showDisplaySettingsSheet = false
+                        setCinematicMode(enabled, containerWidthDp, estimatedLandscapeWidthDp)
+                    },
+                    onDismiss = { showDisplaySettingsSheet = false }
+                )
+            }
+
+            // Bottom Recitation & Page Footer Bar (hidden in Full Screen & Cinematic Modes)
+            AnimatedVisibility(visible = !isFullScreen) {
                 Surface(
                     color = lazuliHeaderColor,
                     border = BorderStroke(0.7.dp, lazuliBorderGold.copy(alpha = 0.45f))
@@ -1579,100 +1845,6 @@ fun Lazuli569MushafViewerScreen(
                                 }
                             }
                         }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun PdfPageCard(
-    pageNumber: Int,
-    pdfRenderer: Lazuli569PdfRenderer,
-    zoomScale: Float,
-    panOffset: Offset,
-    onDoubleTapZoom: () -> Unit,
-    onSingleTap: () -> Unit,
-    onTransform: (zoomChange: Float, panChange: Offset) -> Unit
-) {
-    BoxWithConstraints(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 6.dp, vertical = 4.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        val targetWidthPx = remember(maxWidth) {
-            (maxWidth.value * 2.4f).toInt().coerceIn(720, 1800)
-        }
-        val bitmap by produceState<Bitmap?>(initialValue = null, pageNumber, targetWidthPx) {
-            value = pdfRenderer.renderPage(pageNumber, targetWidthPx)
-        }
-
-        val aspect = bitmap?.let { it.width.toFloat() / it.height.coerceAtLeast(1).toFloat() } ?: 0.707f
-        val availWidth = (maxWidth - 12.dp).coerceAtLeast(120.dp)
-        val availHeight = (maxHeight - 8.dp).coerceAtLeast(120.dp)
-        val fittedWidth = minOf(availWidth, availHeight * aspect)
-        val fittedHeight = fittedWidth / aspect
-
-        val frameModifier = Modifier
-            .size(width = fittedWidth, height = fittedHeight)
-            .clip(RoundedCornerShape(10.dp))
-            .background(Color.White)
-            .pointerInput(pageNumber) {
-                detectTapGestures(
-                    onDoubleTap = { onDoubleTapZoom() },
-                    onTap = { onSingleTap() }
-                )
-            }
-            .then(
-                if (zoomScale > 1.02f) {
-                    Modifier.pointerInput(pageNumber) {
-                        detectTransformGestures { _, pan, zoom, _ ->
-                            onTransform(zoom, pan)
-                        }
-                    }
-                } else {
-                    Modifier
-                }
-            )
-            .graphicsLayer {
-                scaleX = zoomScale
-                scaleY = zoomScale
-                translationX = panOffset.x
-                translationY = panOffset.y
-            }
-
-        Surface(
-            modifier = frameModifier,
-            shape = RoundedCornerShape(10.dp),
-            color = Color.White,
-            border = BorderStroke(1.dp, AntiqueGold.copy(alpha = 0.45f)),
-            shadowElevation = 4.dp
-        ) {
-            val rendered = bitmap
-            if (rendered != null && !rendered.isRecycled) {
-                Image(
-                    bitmap = rendered.asImageBitmap(),
-                    contentDescription = "صفحة المصحف الشريف رقم $pageNumber",
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxSize()
-                )
-            } else {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        CircularProgressIndicator(color = Color(0xFF1D4ED8))
-                        Text(
-                            text = "جاري عرض الصفحة ${ArabicTextUtils.toArabicDigits(pageNumber)}...",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = Color(0xFF1E293B)
-                        )
                     }
                 }
             }

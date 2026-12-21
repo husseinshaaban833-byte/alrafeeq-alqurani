@@ -369,7 +369,7 @@ private fun MushafEditionCard(
                     )
                     Text(
                         text = if (definition.sourceType == MushafSourceType.MODULAR_PDF) {
-                            "ملف PDF مدمج • يدعم البحث والتلاوة والإشارات وآخر موضع"
+                            "ملف PDF مدمج • يدعم الوضع الأفقي وصفحتين متقابلتين وملء الشاشة والوضع السينمائي"
                         } else {
                             "مصحف تفاعلي • يدعم التفاسير والخطوط والزخارف"
                         },

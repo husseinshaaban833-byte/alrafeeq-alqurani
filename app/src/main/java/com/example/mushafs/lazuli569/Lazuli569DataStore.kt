@@ -11,6 +11,8 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.data.model.BookmarkColorTag
 import com.example.mushafs.core.MushafBookmarkEntry
+import com.example.mushafs.core.MushafOrientationMode
+import com.example.mushafs.core.MushafPageLayoutMode
 import com.example.mushafs.core.MushafReadingPosition
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -38,6 +40,9 @@ class Lazuli569DataStore(private val context: Context) {
         val BOOKMARKS_JSON = stringPreferencesKey("lazuli569_bookmarks_json")
         val VERTICAL_SCROLL = booleanPreferencesKey("lazuli569_vertical_scroll")
         val FOLLOW_AUDIO = booleanPreferencesKey("lazuli569_follow_audio")
+        val ORIENTATION_MODE = stringPreferencesKey("lazuli569_orientation_mode")
+        val LANDSCAPE_LAYOUT_MODE = stringPreferencesKey("lazuli569_landscape_layout_mode")
+        val FULL_SCREEN_PREF = booleanPreferencesKey("lazuli569_full_screen_pref")
     }
 
     val lastPosition: Flow<MushafReadingPosition?> = context.lazuli569DataStore.data.map { prefs ->
@@ -71,6 +76,18 @@ class Lazuli569DataStore(private val context: Context) {
 
     val followAudioRecitation: Flow<Boolean> = context.lazuli569DataStore.data.map { prefs ->
         prefs[Keys.FOLLOW_AUDIO] ?: true
+    }
+
+    val orientationMode: Flow<MushafOrientationMode> = context.lazuli569DataStore.data.map { prefs ->
+        MushafOrientationMode.fromRaw(prefs[Keys.ORIENTATION_MODE])
+    }
+
+    val landscapeLayoutMode: Flow<MushafPageLayoutMode> = context.lazuli569DataStore.data.map { prefs ->
+        MushafPageLayoutMode.fromRaw(prefs[Keys.LANDSCAPE_LAYOUT_MODE])
+    }
+
+    val fullScreenPreference: Flow<Boolean> = context.lazuli569DataStore.data.map { prefs ->
+        prefs[Keys.FULL_SCREEN_PREF] ?: false
     }
 
     suspend fun getLastPositionSnapshot(): MushafReadingPosition? = lastPosition.first()
@@ -194,6 +211,24 @@ class Lazuli569DataStore(private val context: Context) {
     suspend fun setFollowAudioRecitation(follow: Boolean) {
         context.lazuli569DataStore.edit { prefs ->
             prefs[Keys.FOLLOW_AUDIO] = follow
+        }
+    }
+
+    suspend fun setOrientationMode(mode: MushafOrientationMode) {
+        context.lazuli569DataStore.edit { prefs ->
+            prefs[Keys.ORIENTATION_MODE] = mode.raw
+        }
+    }
+
+    suspend fun setLandscapeLayoutMode(mode: MushafPageLayoutMode) {
+        context.lazuli569DataStore.edit { prefs ->
+            prefs[Keys.LANDSCAPE_LAYOUT_MODE] = mode.raw
+        }
+    }
+
+    suspend fun setFullScreenPreference(enabled: Boolean) {
+        context.lazuli569DataStore.edit { prefs ->
+            prefs[Keys.FULL_SCREEN_PREF] = enabled
         }
     }
 
