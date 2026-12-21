@@ -14,7 +14,7 @@ on:
       - '.github/workflows/build-apk.yml'
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -75,10 +75,32 @@ jobs:
             exit 1
           fi
 
-      - name: Upload APK
+      - name: Verify APK integrity
+        run: |
+          APK_PATH="app/build/outputs/apk/debug/app-debug.apk"
+          test -f "$APK_PATH"
+          python3 -c "import zipfile; z = zipfile.ZipFile('$APK_PATH'); bad = z.testzip(); assert bad is None, f'Corrupt entry: {bad}'; print(f'APK OK: {len(z.namelist())} entries')"
+
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: Quran-Android-APK
           path: app/build/outputs/apk/debug/*.apk
+          compression-level: 0
           if-no-files-found: error
           retention-days: 14
+
+      - name: Publish direct APK download (no ZIP required)
+        if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk Quran-Android-debug.apk
+          TAG="latest-debug"
+          gh release delete "$TAG" --yes --cleanup-tag || true
+          gh release create "$TAG" Quran-Android-debug.apk \
+            --target "$GITHUB_SHA" \
+            --title "Quran Android Debug APK" \
+            --notes "تحميل مباشر لملف APK بدون الحاجة لفك الضغط." \
+            --prerelease
