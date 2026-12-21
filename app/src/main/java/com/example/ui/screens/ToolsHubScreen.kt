@@ -143,6 +143,7 @@ fun ToolsHubScreen(
     onOpenTasmee: () -> Unit = {},
     onOpenAdhkar: () -> Unit = {},
     onOpenDuas: () -> Unit = {},
+    onOpenMuezzin: (() -> Unit)? = null,
     onOpenFullSettings: () -> Unit = {},
     onOpenPrayerSettings: () -> Unit = onOpenFullSettings,
     onSignedOut: () -> Unit
@@ -201,7 +202,9 @@ fun ToolsHubScreen(
                     item {
                         val prayerTimes by viewModel.prayerTimes.collectAsStateWithLifecycle()
                         LuxuryHeroGradientCard(
-                            modifier = Modifier.clickable { activeSection = ToolSection.PRAYER_QIBLA }
+                            modifier = Modifier.clickable {
+                                onOpenMuezzin?.invoke() ?: run { activeSection = ToolSection.PRAYER_QIBLA }
+                            }
                         ) {
                             Row(
                                 modifier = Modifier

@@ -47,7 +47,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
@@ -107,6 +109,13 @@ import com.example.adhkar.AdhkarHubScreen
 import com.example.adhkar.AdhkarViewModel
 import com.example.duas.DuasHubScreen
 import com.example.duas.DuasViewModel
+import com.example.muezzin.MuezzinAdhanPlayer
+import com.example.muezzin.MuezzinAdhanService
+import com.example.muezzin.MuezzinHubTab
+import com.example.muezzin.MuezzinSmartScheduler
+import com.example.muezzin.MuezzinViewModel
+import com.example.muezzin.ui.AdhanFullScreenOverlay
+import com.example.muezzin.ui.MuezzinHubScreen
 
 private enum class AppDestination {
     HOME,
@@ -123,6 +132,7 @@ private enum class AppDestination {
     TASMEE_HUB,
     ADHKAR,
     DUAS,
+    MUEZZIN,
     SETTINGS
 }
 
@@ -350,22 +360,69 @@ private fun QuranCompanionScaffold(
             }
         }
     )
+    val muezzinViewModel: MuezzinViewModel = viewModel(
+        factory = viewModelFactory {
+            initializer {
+                val app = checkNotNull(this[APPLICATION_KEY])
+                MuezzinViewModel(app)
+            }
+        }
+    )
     val tasmeeState by tasmeeViewModel.uiState.collectAsStateWithLifecycle()
+    val adhanPlaybackState by MuezzinAdhanPlayer.playbackState.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+    var quranPausedByAdhan by remember { mutableStateOf(false) }
+    var muezzinInitialTab by remember { mutableStateOf(MuezzinHubTab.TODAY) }
+    var muezzinInitialOpenQibla by remember { mutableStateOf(false) }
     var autoStartTasmeeNonce by remember { mutableIntStateOf(0) }
     var pendingTasmeeScope by remember { mutableStateOf<TasmeeScope?>(null) }
     var pendingTasmeeMode by remember { mutableStateOf<TasmeeSessionMode?>(null) }
     val scaffoldSettings by viewModel.appSettings.collectAsStateWithLifecycle()
 
+    DisposableEffect(viewModel, radioViewModel) {
+        MuezzinAdhanPlayer.onPauseCompetingAudio = { pauseQuran, pauseRadio ->
+            if (pauseQuran && viewModel.audioPlayer.state.value.isPlaying) {
+                quranPausedByAdhan = true
+                viewModel.audioPlayer.pause()
+            }
+            if (pauseRadio) {
+                radioViewModel.pausePlayback()
+            }
+        }
+        MuezzinAdhanPlayer.onResumeCompetingAudio = {
+            if (quranPausedByAdhan && !viewModel.audioPlayer.state.value.isPlaying) {
+                quranPausedByAdhan = false
+                viewModel.audioPlayer.togglePlayPause()
+            } else {
+                quranPausedByAdhan = false
+            }
+        }
+        onDispose {
+            MuezzinAdhanPlayer.onPauseCompetingAudio = null
+            MuezzinAdhanPlayer.onResumeCompetingAudio = null
+        }
+    }
+
     LaunchedEffect(notificationLaunchTarget) {
         when (notificationLaunchTarget) {
-            PrayerAlarmReceiver.TARGET_PRAYER -> {
-                toolsInitialSection = ToolSection.PRAYER_QIBLA
-                activeDestination = AppDestination.MORE
+            PrayerAlarmReceiver.TARGET_PRAYER,
+            MuezzinSmartScheduler.TARGET_MUEZZIN,
+            MuezzinAdhanService.TARGET_ADHAN_OVERLAY -> {
+                lastNonOverlayDestination = AppDestination.HOME
+                muezzinInitialTab = MuezzinHubTab.TODAY
+                muezzinInitialOpenQibla = false
+                activeDestination = AppDestination.MUEZZIN
                 onConsumeLaunchTarget()
             }
-            PrayerAlarmReceiver.TARGET_ADHKAR -> {
+            PrayerAlarmReceiver.TARGET_ADHKAR,
+            MuezzinSmartScheduler.TARGET_ADHKAR -> {
                 lastNonOverlayDestination = AppDestination.HOME
                 activeDestination = AppDestination.ADHKAR
+                onConsumeLaunchTarget()
+            }
+            MuezzinSmartScheduler.TARGET_DUAS -> {
+                lastNonOverlayDestination = AppDestination.HOME
+                activeDestination = AppDestination.DUAS
                 onConsumeLaunchTarget()
             }
             QuranRadioPlaybackService.TARGET_RADIO_SCREEN -> {
@@ -475,6 +532,7 @@ private fun QuranCompanionScaffold(
     val isExpandedScreen = LocalConfiguration.current.screenWidthDp >= 840
     val hideBottomBar = (activeDestination == AppDestination.MUSHAF && zenMode) ||
         activeDestination == AppDestination.PLUGIN_MUSHAF ||
+        activeDestination == AppDestination.MUEZZIN ||
         activeDestination == AppDestination.SETTINGS
 
     if (showFullAudioPlayer) {
@@ -489,7 +547,16 @@ private fun QuranCompanionScaffold(
     if (activeDestination != AppDestination.HOME) {
         BackHandler {
             activeDestination = when (activeDestination) {
-                AppDestination.MUSHAF, AppDestination.PLUGIN_MUSHAF, AppDestination.SETTINGS, AppDestination.RADIO, AppDestination.VIRTUES, AppDestination.TAJWEED_GUIDE, AppDestination.TASMEE_HUB, AppDestination.ADHKAR, AppDestination.DUAS -> lastNonOverlayDestination
+                AppDestination.MUSHAF,
+                AppDestination.PLUGIN_MUSHAF,
+                AppDestination.SETTINGS,
+                AppDestination.RADIO,
+                AppDestination.VIRTUES,
+                AppDestination.TAJWEED_GUIDE,
+                AppDestination.TASMEE_HUB,
+                AppDestination.ADHKAR,
+                AppDestination.DUAS,
+                AppDestination.MUEZZIN -> lastNonOverlayDestination
                 AppDestination.MUSHAFS -> AppDestination.HOME
                 else -> AppDestination.HOME
             }
@@ -639,12 +706,16 @@ private fun QuranCompanionScaffold(
                             activeDestination = AppDestination.INDEX
                         },
                         onOpenPrayerTimes = {
-                            toolsInitialSection = ToolSection.PRAYER_QIBLA
-                            activeDestination = AppDestination.MORE
+                            lastNonOverlayDestination = AppDestination.HOME
+                            muezzinInitialTab = MuezzinHubTab.TODAY
+                            muezzinInitialOpenQibla = false
+                            activeDestination = AppDestination.MUEZZIN
                         },
                         onOpenQibla = {
-                            toolsInitialSection = ToolSection.QIBLA
-                            activeDestination = AppDestination.MORE
+                            lastNonOverlayDestination = AppDestination.HOME
+                            muezzinInitialTab = MuezzinHubTab.TODAY
+                            muezzinInitialOpenQibla = true
+                            activeDestination = AppDestination.MUEZZIN
                         },
                         onOpenAdhkar = {
                             lastNonOverlayDestination = AppDestination.HOME
@@ -824,6 +895,12 @@ private fun QuranCompanionScaffold(
                             lastNonOverlayDestination = AppDestination.MORE
                             activeDestination = AppDestination.DUAS
                         },
+                        onOpenMuezzin = {
+                            lastNonOverlayDestination = AppDestination.MORE
+                            muezzinInitialTab = MuezzinHubTab.TODAY
+                            muezzinInitialOpenQibla = false
+                            activeDestination = AppDestination.MUEZZIN
+                        },
                         onOpenFullSettings = { openSettings(focusPrayer = false) },
                         onOpenPrayerSettings = { openSettings(focusPrayer = true) },
                         onSignedOut = onAuthChanged
@@ -878,6 +955,25 @@ private fun QuranCompanionScaffold(
                         onBack = { activeDestination = lastNonOverlayDestination }
                     )
 
+                    AppDestination.MUEZZIN -> MuezzinHubScreen(
+                        muezzinViewModel = muezzinViewModel,
+                        quranViewModel = viewModel,
+                        initialTab = muezzinInitialTab,
+                        initialOpenQibla = muezzinInitialOpenQibla,
+                        onBack = { activeDestination = lastNonOverlayDestination },
+                        onOpenAdhkar = {
+                            lastNonOverlayDestination = AppDestination.MUEZZIN
+                            activeDestination = AppDestination.ADHKAR
+                        },
+                        onOpenDuas = {
+                            lastNonOverlayDestination = AppDestination.MUEZZIN
+                            activeDestination = AppDestination.DUAS
+                        },
+                        onShowMessage = { msg ->
+                            scope.launch { snackbarHostState.showSnackbar(msg) }
+                        }
+                    )
+
                     AppDestination.SETTINGS -> SettingsScreen(
                         viewModel = viewModel,
                         initialFocusPrayer = settingsFocusPrayer,
@@ -913,5 +1009,32 @@ private fun QuranCompanionScaffold(
                 }
             }
         }
+    }
+
+    if (adhanPlaybackState.isPlaying || adhanPlaybackState.startedAtMillis > 0L) {
+        AdhanFullScreenOverlay(
+            playbackState = adhanPlaybackState,
+            onVolumeChange = { vol -> muezzinViewModel.setAdhanVolume(vol) },
+            onStop = {
+                MuezzinAdhanPlayer.stopAdhan()
+                MuezzinAdhanService.stopSafely(context)
+            },
+            onDismiss = {
+                MuezzinAdhanPlayer.dismissOverlay()
+                MuezzinAdhanService.stopSafely(context)
+            },
+            onOpenAdhkar = {
+                MuezzinAdhanPlayer.dismissOverlay()
+                MuezzinAdhanService.stopSafely(context)
+                lastNonOverlayDestination = activeDestination
+                activeDestination = AppDestination.ADHKAR
+            },
+            onOpenDuas = {
+                MuezzinAdhanPlayer.dismissOverlay()
+                MuezzinAdhanService.stopSafely(context)
+                lastNonOverlayDestination = activeDestination
+                activeDestination = AppDestination.DUAS
+            }
+        )
     }
 }

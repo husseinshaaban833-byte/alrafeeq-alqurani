@@ -231,6 +231,14 @@ class RadioViewModel(
         }
     }
 
+    fun pausePlayback() {
+        val controller = mediaController ?: return
+        if (controller.isPlaying || controller.playWhenReady) {
+            controller.pause()
+            _uiState.update { it.copy(playbackStatus = RadioPlaybackStatus.PAUSED) }
+        }
+    }
+
     fun reconnectCurrentStation() {
         val station = _uiState.value.currentStation ?: return
         autoReconnectJob?.cancel()
