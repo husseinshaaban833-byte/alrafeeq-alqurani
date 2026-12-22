@@ -107,11 +107,13 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.model.RepeatMode
 import com.example.data.model.SearchResultItem
 import com.example.mushafs.core.LocalMushafFullScreenController
 import com.example.mushafs.core.MushafOrientationEffect
 import com.example.mushafs.core.MushafOrientationMode
 import com.example.mushafs.core.MushafPageLayoutMode
+import com.example.mushafs.core.MushafPageSurahSegment
 import com.example.mushafs.core.MushafSpread
 import com.example.mushafs.core.MushafSpreadLayoutHelper
 import com.example.mushafs.core.MushafSystemBarsEffect
@@ -199,6 +201,7 @@ fun MadaniImagesMushafViewerScreen(
 
     val dataStore = remember(context) { MadaniImagesDataStore(context.applicationContext) }
     val imageRepo = remember(context) { MadaniPageImageRepository(context.applicationContext) }
+    val exactPageResolver = remember(context) { MadaniExactPageMetadataResolver(context.applicationContext) }
 
     DisposableEffect(settings.keepScreenOn) {
         view.keepScreenOn = settings.keepScreenOn
@@ -245,6 +248,10 @@ fun MadaniImagesMushafViewerScreen(
     var isDownloadingJuz by remember { mutableStateOf(false) }
     var downloadProgress by remember { mutableStateOf(0 to 0) }
     var savedBannerMessage by remember { mutableStateOf<String?>(null) }
+    var exactPageSegments by remember { mutableStateOf<List<MushafPageSurahSegment>?>(null) }
+    var isResolvingPageAudio by remember { mutableStateOf(false) }
+    var pendingMultiSurahSegments by remember { mutableStateOf<List<MushafPageSurahSegment>?>(null) }
+    var lastAdvancedSegmentKey by remember { mutableStateOf<String?>(null) }
 
     val activeOrientationMode = sessionOrientationRaw?.let(MushafOrientationMode::fromRaw) ?: storedOrientationMode
     val activeLayoutMode = sessionLayoutRaw?.let(MushafPageLayoutMode::fromRaw) ?: storedLayoutMode
@@ -334,36 +341,84 @@ fun MadaniImagesMushafViewerScreen(
         }
     }
 
-    // Follow audio playback automatically when enabled
+    // Follow audio playback automatically ONLY when exact page boundaries are cached,
+    // so approximate page formulas never bounce the user away from the displayed page.
     LaunchedEffect(audioState.surahNumber, audioState.currentAyahNumber, audioState.isPlaying, followAudio) {
         if (followAudio && audioState.isPlaying) {
-            val targetPage = MadaniImagesPageMap.getPageForAyah(
+            val targetPage = exactPageResolver.findExactCachedPageForAyah(
                 surahNumber = audioState.surahNumber,
                 ayahNumber = audioState.currentAyahNumber
             )
-            if (targetPage in 1..totalPages && targetPage != currentPage) {
+            if (targetPage != null && targetPage in 1..totalPages && targetPage != currentPage) {
                 currentPage = targetPage
             }
         }
     }
 
-    // Persist reading position & prefetch adjacent pages smoothly
+    // Seamless cross-surah continuation for multi-surah pages (e.g., page 440: 35:45 -> 36:1..12)
+    LaunchedEffect(
+        pendingMultiSurahSegments,
+        audioState.surahNumber,
+        audioState.currentAyahNumber,
+        audioState.isPlaying,
+        audioState.isBuffering,
+        audioState.progressFraction
+    ) {
+        val segments = pendingMultiSurahSegments ?: return@LaunchedEffect
+        if (audioState.isPlaying || audioState.isBuffering || audioState.progressFraction < 0.99f) return@LaunchedEffect
+
+        val finishedIndex = segments.indexOfFirst { seg ->
+            audioState.surahNumber == seg.surahNumber && audioState.currentAyahNumber == seg.endAyah
+        }
+        if (finishedIndex in 0 until segments.lastIndex) {
+            val nextSeg = segments[finishedIndex + 1]
+            val key = "${audioState.surahNumber}:${audioState.currentAyahNumber}->${nextSeg.surahNumber}:${nextSeg.startAyah}"
+            if (lastAdvancedSegmentKey != key) {
+                lastAdvancedSegmentKey = key
+                viewModel.audioPlayer.setRepeatMode(RepeatMode.NONE)
+                viewModel.playSurahAyah(nextSeg.surahNumber, nextSeg.startAyah)
+            }
+        } else if (finishedIndex == segments.lastIndex) {
+            pendingMultiSurahSegments = null
+        }
+    }
+
+    // Persist reading position, resolve exact page ayah boundaries, & prefetch adjacent pages smoothly
     LaunchedEffect(currentPage, hasInitializedLastPosition) {
         if (!hasInitializedLastPosition) return@LaunchedEffect
         val safePage = currentPage.coerceIn(1, totalPages)
+        val cached = exactPageResolver.getCachedSegments(safePage)
+        exactPageSegments = cached
+
         val header = MadaniImagesPageMap.getPageHeaderInfo(safePage)
-        val firstAyah = MadaniImagesPageMap.getAyahRangeForPage(safePage).first.ayahNumber
+        val fallbackFirstAyah = MadaniImagesPageMap.getAyahRangeForPage(safePage).first.ayahNumber
         dataStore.saveLastPosition(
             pageNumber = safePage,
-            surahNumber = header.primarySurah.number,
-            ayahNumber = firstAyah
+            surahNumber = cached?.firstOrNull()?.surahNumber ?: header.primarySurah.number,
+            ayahNumber = cached?.firstOrNull()?.startAyah ?: fallbackFirstAyah
         )
         // Reset zoom cleanly on page change
         zoomScale = 1f
         panOffset = Offset.Zero
         if (!isScrubbing) scrubPage = safePage.toFloat()
 
-        // Silently cache neighboring pages for snappy offline flips
+        // Resolve exact ayahs printed on this page (API -> Room -> fallback)
+        launch {
+            val resolved = exactPageResolver.resolveExactSegments(safePage)
+            if (currentPage == safePage) {
+                exactPageSegments = resolved
+            }
+            val firstSeg = resolved.firstOrNull()
+            if (firstSeg != null) {
+                dataStore.saveLastPosition(
+                    pageNumber = safePage,
+                    surahNumber = firstSeg.surahNumber,
+                    ayahNumber = firstSeg.startAyah
+                )
+            }
+        }
+
+        // Silently cache neighboring pages & exact metadata for snappy offline flips
         listOf(safePage + 1, safePage - 1, safePage + 2)
             .filter { it in 1..totalPages }
             .forEach { neighbor ->
@@ -372,15 +427,32 @@ fun MadaniImagesMushafViewerScreen(
                         offlineStatusTick++
                     }
                 }
+                if (neighbor == safePage + 1 || neighbor == safePage - 1) {
+                    launch {
+                        exactPageResolver.resolveExactSegments(neighbor)
+                    }
+                }
             }
     }
 
     val headerInfo = remember(currentPage) { MadaniImagesPageMap.getPageHeaderInfo(currentPage) }
-    val currentPageStartRef = remember(currentPage) {
-        MadaniImagesPageMap.getAyahRangeForPage(currentPage).first
+    val activePageSegments = remember(currentPage, exactPageSegments) {
+        exactPageSegments?.takeIf { it.isNotEmpty() }
+            ?: MadaniImagesPageMap.getSurahAyahSegmentsOnPage(currentPage)
     }
-    val isRecitingCurrentSurah = audioState.isPlaying &&
-        audioState.surahNumber == currentPageStartRef.surahNumber
+    val effectiveHeaderSurahLabel = remember(headerInfo, exactPageSegments) {
+        val segs = exactPageSegments
+        when {
+            segs.isNullOrEmpty() -> headerInfo.surahDisplayLabel
+            segs.size == 1 -> "سورة ${segs[0].surahName}"
+            segs.size == 2 -> "${segs[0].surahName} • ${segs[1].surahName}"
+            else -> "${segs.first().surahName} - ${segs.last().surahName}"
+        }
+    }
+    val isRecitingCurrentPage = audioState.isPlaying && activePageSegments.any { seg ->
+        audioState.surahNumber == seg.surahNumber &&
+            audioState.currentAyahNumber in seg.startAyah..seg.endAyah
+    }
     val isAudioActive = audioState.isPlaying || audioState.isBuffering || audioState.currentPositionMs > 0
     val scrubHeaderInfo = remember(scrubPage.roundToInt()) {
         MadaniImagesPageMap.getPageHeaderInfo(scrubPage.roundToInt().coerceIn(1, totalPages))
@@ -394,12 +466,38 @@ fun MadaniImagesMushafViewerScreen(
     }
 
     val handleTopBarReciteClick: () -> Unit = {
-        if (isRecitingCurrentSurah) {
+        if (isRecitingCurrentPage) {
             viewModel.audioPlayer.togglePlayPause()
-        } else {
-            viewModel.playSurahAyah(currentPageStartRef.surahNumber, currentPageStartRef.ayahNumber)
-            savedBannerMessage =
-                "جارٍ تشغيل تلاوة سورة ${headerInfo.primarySurah.arabicName} من آية ${ArabicTextUtils.toArabicDigits(currentPageStartRef.ayahNumber)}"
+        } else if (!isResolvingPageAudio) {
+            val targetPage = currentPage
+            scope.launch {
+                isResolvingPageAudio = true
+                val segments = exactPageResolver.resolveExactSegments(targetPage)
+                if (currentPage == targetPage) {
+                    exactPageSegments = segments
+                }
+                isResolvingPageAudio = false
+
+                val firstSeg = segments.firstOrNull() ?: return@launch
+                lastAdvancedSegmentKey = null
+                if (segments.size == 1) {
+                    pendingMultiSurahSegments = null
+                    viewModel.playAyahRange(
+                        surahNumber = firstSeg.surahNumber,
+                        startAyah = firstSeg.startAyah,
+                        endAyah = firstSeg.endAyah,
+                        repeatCount = 1
+                    )
+                    savedBannerMessage =
+                        "تلاوة ص ${ArabicTextUtils.toArabicDigits(targetPage)}: سورة ${firstSeg.surahName} (${ArabicTextUtils.toArabicDigits(firstSeg.startAyah)}–${ArabicTextUtils.toArabicDigits(firstSeg.endAyah)})"
+                } else {
+                    pendingMultiSurahSegments = segments
+                    viewModel.audioPlayer.setRepeatMode(RepeatMode.NONE)
+                    viewModel.playSurahAyah(firstSeg.surahNumber, firstSeg.startAyah)
+                    savedBannerMessage =
+                        "تلاوة ص ${ArabicTextUtils.toArabicDigits(targetPage)}: بدءاً من سورة ${firstSeg.surahName} آية ${ArabicTextUtils.toArabicDigits(firstSeg.startAyah)}"
+                }
+            }
         }
     }
 
@@ -621,8 +719,10 @@ fun MadaniImagesMushafViewerScreen(
         ) {
             MadaniTopHeaderBar(
                 headerInfo = headerInfo,
+                surahTitleOverride = effectiveHeaderSurahLabel,
                 isBookmarked = isCurrentPageBookmarked,
-                isRecitingCurrentSurah = isRecitingCurrentSurah,
+                isRecitingCurrentPage = isRecitingCurrentPage,
+                isResolvingAudio = isResolvingPageAudio,
                 isFullScreen = isFullScreen,
                 onBack = {
                     if (isFullScreen || isCinematicMode) {
@@ -732,7 +832,7 @@ fun MadaniImagesMushafViewerScreen(
                 color = TopBottomBarEmerald.copy(alpha = 0.52f)
             ) {
                 Text(
-                    text = "${headerInfo.surahDisplayLabel} • ${ArabicTextUtils.toArabicDigits(currentPage)} / ${ArabicTextUtils.toArabicDigits(totalPages)}",
+                    text = "$effectiveHeaderSurahLabel • ${ArabicTextUtils.toArabicDigits(currentPage)} / ${ArabicTextUtils.toArabicDigits(totalPages)}",
                     style = MaterialTheme.typography.labelSmall,
                     color = Color.White,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
@@ -917,8 +1017,10 @@ fun MadaniImagesMushafViewerScreen(
 @Composable
 private fun MadaniTopHeaderBar(
     headerInfo: MadaniPageHeaderInfo,
+    surahTitleOverride: String,
     isBookmarked: Boolean,
-    isRecitingCurrentSurah: Boolean,
+    isRecitingCurrentPage: Boolean,
+    isResolvingAudio: Boolean,
     isFullScreen: Boolean,
     onBack: () -> Unit,
     onOpenIndex: () -> Unit,
@@ -965,7 +1067,7 @@ private fun MadaniTopHeaderBar(
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             Text(
-                                text = headerInfo.surahDisplayLabel,
+                                text = surahTitleOverride,
                                 fontFamily = CalligraphyFontFamily,
                                 fontSize = 19.sp,
                                 color = Color.White,
@@ -984,22 +1086,31 @@ private fun MadaniTopHeaderBar(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             IconButton(
                                 onClick = onToggleRecite,
+                                enabled = !isResolvingAudio,
                                 modifier = Modifier.testTag("madani_img_recite_btn")
                             ) {
-                                Icon(
-                                    imageVector = if (isRecitingCurrentSurah) {
-                                        Icons.Filled.PauseCircle
-                                    } else {
-                                        Icons.Filled.PlayCircle
-                                    },
-                                    contentDescription = if (isRecitingCurrentSurah) {
-                                        "إيقاف تلاوة الصفحة مؤقتاً"
-                                    } else {
-                                        "تلاوة الصفحة الحالية"
-                                    },
-                                    tint = if (isRecitingCurrentSurah) AntiqueGold else SoftGold,
-                                    modifier = Modifier.size(26.dp)
-                                )
+                                if (isResolvingAudio) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(20.dp),
+                                        strokeWidth = 2.dp,
+                                        color = SoftGold
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = if (isRecitingCurrentPage) {
+                                            Icons.Filled.PauseCircle
+                                        } else {
+                                            Icons.Filled.PlayCircle
+                                        },
+                                        contentDescription = if (isRecitingCurrentPage) {
+                                            "إيقاف تلاوة الصفحة مؤقتاً"
+                                        } else {
+                                            "تلاوة الصفحة الحالية"
+                                        },
+                                        tint = if (isRecitingCurrentPage) AntiqueGold else SoftGold,
+                                        modifier = Modifier.size(26.dp)
+                                    )
+                                }
                             }
                             if (showInlineSearch) {
                                 IconButton(

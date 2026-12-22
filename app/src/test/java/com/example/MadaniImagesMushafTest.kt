@@ -10,7 +10,12 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
 class MadaniImagesMushafTest {
 
     @Test
@@ -104,5 +109,97 @@ class MadaniImagesMushafTest {
             com.example.mushafs.madaniimages.TapZoneAction.TOGGLE_BARS,
             com.example.mushafs.madaniimages.resolvePageTapZone(tapX = 920f, widthPx = width, zoomScale = 1.8f)
         )
+    }
+
+    @Test
+    fun exactPageParser_alQuranCloud_parsesSingleAndMultiSurahPages() {
+        val multiSurahJson = """
+            {
+              "code": 200,
+              "status": "OK",
+              "data": {
+                "number": 440,
+                "ayahs": [
+                  { "numberInSurah": 45, "surah": { "number": 35 } },
+                  { "numberInSurah": 1, "surah": { "number": 36 } },
+                  { "numberInSurah": 2, "surah": { "number": 36 } },
+                  { "numberInSurah": 12, "surah": { "number": 36 } }
+                ]
+              }
+            }
+        """.trimIndent()
+
+        val segs = com.example.mushafs.madaniimages.MadaniExactPageMetadataResolver
+            .parseAlQuranCloudPageSegments(multiSurahJson)
+        assertEquals(2, segs.size)
+        assertEquals(35, segs[0].surahNumber)
+        assertEquals(45, segs[0].startAyah)
+        assertEquals(45, segs[0].endAyah)
+        assertEquals(36, segs[1].surahNumber)
+        assertEquals(1, segs[1].startAyah)
+        assertEquals(12, segs[1].endAyah)
+
+        val singleSurahJson = """
+            {
+              "data": {
+                "ayahs": [
+                  { "numberInSurah": 13, "surah": { "number": 36 } },
+                  { "numberInSurah": 14, "surah": { "number": 36 } },
+                  { "numberInSurah": 27, "surah": { "number": 36 } }
+                ]
+              }
+            }
+        """.trimIndent()
+        val singleSegs = com.example.mushafs.madaniimages.MadaniExactPageMetadataResolver
+            .parseAlQuranCloudPageSegments(singleSurahJson)
+        assertEquals(1, singleSegs.size)
+        assertEquals(36, singleSegs[0].surahNumber)
+        assertEquals(13, singleSegs[0].startAyah)
+        assertEquals(27, singleSegs[0].endAyah)
+    }
+
+    @Test
+    fun exactPageParser_quranCom_parsesMultiSurahVerseKeys() {
+        val json = """
+            {
+              "verses": [
+                { "verse_key": "35:45" },
+                { "verse_key": "36:1" },
+                { "verse_key": "36:12" }
+              ]
+            }
+        """.trimIndent()
+        val segs = com.example.mushafs.madaniimages.MadaniExactPageMetadataResolver
+            .parseQuranComPageSegments(json)
+        assertEquals(2, segs.size)
+        assertEquals(35, segs[0].surahNumber)
+        assertEquals(45, segs[0].startAyah)
+        assertEquals(45, segs[0].endAyah)
+        assertEquals(36, segs[1].surahNumber)
+        assertEquals(1, segs[1].startAyah)
+        assertEquals(12, segs[1].endAyah)
+    }
+
+    @Test
+    fun exactPageParser_groupAyahRefsToSegments_handlesEmptyAndMalformedInputs() {
+        assertTrue(
+            com.example.mushafs.madaniimages.MadaniExactPageMetadataResolver
+                .groupAyahRefsToSegments(emptyList()).isEmpty()
+        )
+        assertTrue(
+            com.example.mushafs.madaniimages.MadaniExactPageMetadataResolver
+                .parseAlQuranCloudPageSegments("not-json").isEmpty()
+        )
+        assertTrue(
+            com.example.mushafs.madaniimages.MadaniExactPageMetadataResolver
+                .parseQuranComPageSegments("{}").isEmpty()
+        )
+        val segs = com.example.mushafs.madaniimages.MadaniExactPageMetadataResolver
+            .groupAyahRefsToSegments(listOf(112 to 1, 112 to 4, 113 to 1, 113 to 5, 114 to 1, 114 to 6))
+        assertEquals(3, segs.size)
+        assertEquals(listOf(112, 113, 114), segs.map { it.surahNumber })
+        assertEquals(1..4, segs[0].startAyah..segs[0].endAyah)
+        assertEquals(1..5, segs[1].startAyah..segs[1].endAyah)
+        assertEquals(1..6, segs[2].startAyah..segs[2].endAyah)
     }
 }

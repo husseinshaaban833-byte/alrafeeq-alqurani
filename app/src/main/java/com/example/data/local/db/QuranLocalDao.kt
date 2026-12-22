@@ -55,6 +55,9 @@ interface QuranLocalDao {
     @Query("SELECT * FROM cached_ayahs WHERE surahNumber = :surahNumber ORDER BY numberInSurah ASC")
     suspend fun getSurahAyahs(surahNumber: Int): List<CachedAyahEntity>
 
+    @Query("SELECT * FROM cached_ayahs WHERE page = :pageNumber ORDER BY globalNumber ASC")
+    suspend fun getAyahsForPage(pageNumber: Int): List<CachedAyahEntity>
+
     @Query("SELECT DISTINCT surahNumber FROM cached_ayahs ORDER BY surahNumber ASC")
     fun observeCachedSurahNumbers(): Flow<List<Int>>
 

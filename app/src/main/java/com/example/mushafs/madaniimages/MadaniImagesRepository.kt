@@ -13,10 +13,12 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.data.local.db.QuranAppDatabase
 import com.example.data.model.BookmarkColorTag
 import com.example.mushafs.core.MushafBookmarkEntry
 import com.example.mushafs.core.MushafOrientationMode
 import com.example.mushafs.core.MushafPageLayoutMode
+import com.example.mushafs.core.MushafPageSurahSegment
 import com.example.mushafs.core.MushafReadingPosition
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -572,3 +574,267 @@ class MadaniPageImageRepository(private val context: Context) {
         }
     }
 }
+
+/**
+ * Resolves the **exact** authentic Madinah 604-page Mushaf ayah boundaries for any displayed page
+ * (e.g. page 440 -> Fatir 35:45 followed by Yasin 36:1..12).
+ *
+ * Resolution order:
+ * 1. In-memory map (instant)
+ * 2. Persistent local JSON cache (`exact_page_segments.json`)
+ * 3. AlQuran Cloud official page endpoint (`https://api.alquran.cloud/v1/page/{page}/quran-uthmani`)
+ * 4. Quran.com v4 backup endpoint (`https://api.quran.com/api/v4/verses/by_page/{page}?per_page=50`)
+ * 5. Local Room DB (`cached_ayahs WHERE page = :page`)
+ * 6. Fallback approximation via [MadaniImagesPageMap.getSurahAyahSegmentsOnPage]
+ */
+class MadaniExactPageMetadataResolver(private val context: Context) {
+
+    private val appContext = context.applicationContext
+    private val cacheFile: File by lazy {
+        File(
+            File(appContext.filesDir, MadaniImagesMushafProfile.CACHE_DIR).apply { mkdirs() },
+            "exact_page_segments.json"
+        )
+    }
+
+    private val memoryMap = ConcurrentHashMap<Int, List<MushafPageSurahSegment>>()
+    private val diskMutex = Mutex()
+    private val pageLocks = ConcurrentHashMap<Int, Mutex>()
+
+    @Volatile
+    private var diskLoaded = false
+
+    private val httpClient: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(10, TimeUnit.SECONDS)
+            .readTimeout(12, TimeUnit.SECONDS)
+            .followRedirects(true)
+            .build()
+    }
+
+    fun getCachedSegments(pageNumber: Int): List<MushafPageSurahSegment>? =
+        memoryMap[pageNumber.coerceIn(1, MadaniImagesMushafProfile.TOTAL_PAGES)]
+
+    /**
+     * Looks up the exact cached page number containing `(surahNumber, ayahNumber)`.
+     * Returns null when not yet resolved so audio-follow never guesses and jumps to a wrong page.
+     */
+    fun findExactCachedPageForAyah(surahNumber: Int, ayahNumber: Int): Int? {
+        for ((page, segments) in memoryMap) {
+            if (segments.any { it.surahNumber == surahNumber && ayahNumber in it.startAyah..it.endAyah }) {
+                return page
+            }
+        }
+        return null
+    }
+
+    suspend fun resolveExactSegments(pageNumber: Int): List<MushafPageSurahSegment> =
+        withContext(Dispatchers.IO) {
+            val safePage = pageNumber.coerceIn(1, MadaniImagesMushafProfile.TOTAL_PAGES)
+            ensureDiskCacheLoaded()
+
+            memoryMap[safePage]?.takeIf { it.isNotEmpty() }?.let { return@withContext it }
+
+            val lock = pageLocks.getOrPut(safePage) { Mutex() }
+            lock.withLock {
+                memoryMap[safePage]?.takeIf { it.isNotEmpty() }?.let { return@withLock it }
+
+                // 1. Authoritative remote API: AlQuran Cloud
+                fetchFromAlQuranCloud(safePage)?.takeIf { it.isNotEmpty() }?.let { exact ->
+                    memoryMap[safePage] = exact
+                    persistDiskCache()
+                    return@withLock exact
+                }
+
+                // 2. Backup remote API: Quran.com v4
+                fetchFromQuranCom(safePage)?.takeIf { it.isNotEmpty() }?.let { exact ->
+                    memoryMap[safePage] = exact
+                    persistDiskCache()
+                    return@withLock exact
+                }
+
+                // 3. Offline Room DB (exact if the full Quran or surrounding surahs are cached)
+                val roomRows = runCatching {
+                    QuranAppDatabase.getInstance(appContext).quranLocalDao().getAyahsForPage(safePage)
+                }.getOrDefault(emptyList())
+                if (roomRows.isNotEmpty()) {
+                    val refs = roomRows.map { it.surahNumber to it.numberInSurah }
+                    val fromRoom = groupAyahRefsToSegments(refs)
+                    if (fromRoom.isNotEmpty()) {
+                        return@withLock fromRoom
+                    }
+                }
+
+                // 4. Last-resort offline approximation (do NOT cache as exact)
+                MadaniImagesPageMap.getSurahAyahSegmentsOnPage(safePage)
+            }
+        }
+
+    /**
+     * Resolves whether the page metadata came from an exact verified source vs offline approximation.
+     */
+    fun isPageExactCached(pageNumber: Int): Boolean =
+        memoryMap.containsKey(pageNumber.coerceIn(1, MadaniImagesMushafProfile.TOTAL_PAGES))
+
+    private suspend fun ensureDiskCacheLoaded() {
+        if (diskLoaded) return
+        diskMutex.withLock {
+            if (diskLoaded) return
+            runCatching {
+                if (cacheFile.exists() && cacheFile.length() > 2L) {
+                    val root = JSONObject(cacheFile.readText(Charsets.UTF_8))
+                    val keys = root.keys()
+                    while (keys.hasNext()) {
+                        val key = keys.next()
+                        val page = key.toIntOrNull() ?: continue
+                        val arr = root.optJSONArray(key) ?: continue
+                        val list = (0 until arr.length()).mapNotNull { idx ->
+                            val obj = arr.optJSONObject(idx) ?: return@mapNotNull null
+                            val s = obj.optInt("s", 0)
+                            val start = obj.optInt("a", 0)
+                            val end = obj.optInt("e", 0)
+                            if (s in 1..114 && start >= 1 && end >= start) {
+                                MushafPageSurahSegment(
+                                    surahNumber = s,
+                                    surahName = MadaniImagesPageMap.getSurahInfo(s).arabicName,
+                                    startAyah = start,
+                                    endAyah = end
+                                )
+                            } else null
+                        }
+                        if (list.isNotEmpty()) memoryMap[page] = list
+                    }
+                }
+            }
+            diskLoaded = true
+        }
+    }
+
+    private suspend fun persistDiskCache() {
+        diskMutex.withLock {
+            runCatching {
+                val root = JSONObject()
+                memoryMap.forEach { (page, segments) ->
+                    val arr = JSONArray()
+                    segments.forEach { seg ->
+                        arr.put(
+                            JSONObject().apply {
+                                put("s", seg.surahNumber)
+                                put("a", seg.startAyah)
+                                put("e", seg.endAyah)
+                            }
+                        )
+                    }
+                    root.put(page.toString(), arr)
+                }
+                cacheFile.writeText(root.toString(), Charsets.UTF_8)
+            }
+        }
+    }
+
+    private fun fetchFromAlQuranCloud(pageNumber: Int): List<MushafPageSurahSegment>? =
+        runCatching {
+            val request = Request.Builder()
+                .url("https://api.alquran.cloud/v1/page/$pageNumber/quran-uthmani")
+                .header("User-Agent", "QuranCompanionAndroid/1.0")
+                .build()
+            httpClient.newCall(request).execute().use { resp ->
+                if (!resp.isSuccessful) return@use null
+                val body = resp.body?.string() ?: return@use null
+                parseAlQuranCloudPageSegments(body)
+            }
+        }.getOrNull()
+
+    private fun fetchFromQuranCom(pageNumber: Int): List<MushafPageSurahSegment>? =
+        runCatching {
+            val request = Request.Builder()
+                .url("https://api.quran.com/api/v4/verses/by_page/$pageNumber?per_page=50")
+                .header("User-Agent", "QuranCompanionAndroid/1.0")
+                .build()
+            httpClient.newCall(request).execute().use { resp ->
+                if (!resp.isSuccessful) return@use null
+                val body = resp.body?.string() ?: return@use null
+                parseQuranComPageSegments(body)
+            }
+        }.getOrNull()
+
+    companion object {
+
+        fun parseAlQuranCloudPageSegments(rawJson: String): List<MushafPageSurahSegment> {
+            return runCatching {
+                val root = JSONObject(rawJson)
+                val data = root.optJSONObject("data") ?: return@runCatching emptyList()
+                val ayahs = data.optJSONArray("ayahs") ?: return@runCatching emptyList()
+                val refs = ArrayList<Pair<Int, Int>>(ayahs.length())
+                for (i in 0 until ayahs.length()) {
+                    val a = ayahs.optJSONObject(i) ?: continue
+                    val surahNum = a.optJSONObject("surah")?.optInt("number", 0) ?: 0
+                    val ayahNum = a.optInt("numberInSurah", 0)
+                    if (surahNum in 1..114 && ayahNum >= 1) {
+                        refs.add(surahNum to ayahNum)
+                    }
+                }
+                groupAyahRefsToSegments(refs)
+            }.getOrDefault(emptyList())
+        }
+
+        fun parseQuranComPageSegments(rawJson: String): List<MushafPageSurahSegment> {
+            return runCatching {
+                val root = JSONObject(rawJson)
+                val verses = root.optJSONArray("verses") ?: return@runCatching emptyList()
+                val refs = ArrayList<Pair<Int, Int>>(verses.length())
+                for (i in 0 until verses.length()) {
+                    val v = verses.optJSONObject(i) ?: continue
+                    val key = v.optString("verse_key", "")
+                    val parts = key.split(":")
+                    if (parts.size == 2) {
+                        val surahNum = parts[0].toIntOrNull() ?: 0
+                        val ayahNum = parts[1].toIntOrNull() ?: 0
+                        if (surahNum in 1..114 && ayahNum >= 1) {
+                            refs.add(surahNum to ayahNum)
+                        }
+                    }
+                }
+                groupAyahRefsToSegments(refs)
+            }.getOrDefault(emptyList())
+        }
+
+        fun groupAyahRefsToSegments(refs: List<Pair<Int, Int>>): List<MushafPageSurahSegment> {
+            if (refs.isEmpty()) return emptyList()
+            val result = mutableListOf<MushafPageSurahSegment>()
+            var currentSurah = refs.first().first
+            var startAyah = refs.first().second
+            var endAyah = startAyah
+
+            for (i in 1 until refs.size) {
+                val (s, a) = refs[i]
+                if (s == currentSurah) {
+                    if (a < startAyah) startAyah = a
+                    if (a > endAyah) endAyah = a
+                } else {
+                    result.add(
+                        MushafPageSurahSegment(
+                            surahNumber = currentSurah,
+                            surahName = MadaniImagesPageMap.getSurahInfo(currentSurah).arabicName,
+                            startAyah = startAyah,
+                            endAyah = endAyah
+                        )
+                    )
+                    currentSurah = s
+                    startAyah = a
+                    endAyah = a
+                }
+            }
+            result.add(
+                MushafPageSurahSegment(
+                    surahNumber = currentSurah,
+                    surahName = MadaniImagesPageMap.getSurahInfo(currentSurah).arabicName,
+                    startAyah = startAyah,
+                    endAyah = endAyah
+                )
+            )
+            return result
+        }
+    }
+}
+
