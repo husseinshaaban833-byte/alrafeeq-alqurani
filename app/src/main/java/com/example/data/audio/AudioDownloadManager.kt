@@ -96,15 +96,29 @@ class AudioDownloadManager(private val context: Context) {
                 if (target.exists() && target.length() > 128L) {
                     downloaded++
                 } else {
-                    val url = "https://cdn.islamic.network/quran/audio/${reciter.bitrate}/${reciter.id}/$globalAyah.mp3"
-                    val req = Request.Builder().url(url).build()
-                    client.newCall(req).execute().use { resp ->
-                        if (!resp.isSuccessful) {
-                            throw IllegalStateException("HTTP ${resp.code}")
+                    val candidateUrls = reciter.audioCandidateUrls(surah.number, ayah, globalAyah)
+                    var lastError: Exception? = null
+                    var saved = false
+                    for (url in candidateUrls) {
+                        try {
+                            val req = Request.Builder().url(url).build()
+                            client.newCall(req).execute().use { resp ->
+                                if (!resp.isSuccessful) {
+                                    throw IllegalStateException("HTTP ${resp.code} for $url")
+                                }
+                                val bytes = resp.body?.bytes() ?: throw IllegalStateException("Empty body")
+                                if (bytes.size <= 128) throw IllegalStateException("Audio payload too small")
+                                target.writeBytes(bytes)
+                                downloaded++
+                                saved = true
+                            }
+                            if (saved) break
+                        } catch (e: Exception) {
+                            lastError = e
                         }
-                        val bytes = resp.body?.bytes() ?: throw IllegalStateException("Empty body")
-                        target.writeBytes(bytes)
-                        downloaded++
+                    }
+                    if (!saved) {
+                        throw (lastError ?: IllegalStateException("Unable to download ayah audio"))
                     }
                 }
                 onProgress(ayah, total, "جاري تحميل سورة ${surah.arabicName} (${reciter.arabicName}): $ayah / $total")

@@ -14,18 +14,23 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Repeat
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Speed
@@ -402,34 +407,117 @@ fun FullAudioPlayerScreen(
     }
 
     if (showReciterDialog) {
+        var reciterQuery by remember { mutableStateOf("") }
+        var selectedFilter by remember { mutableStateOf("الكل") }
+        val filters = listOf("الكل", "المصحف المعلم", "مرتل", "مجود", "ورش عن نافع")
+        val filteredReciters = remember(reciterQuery, selectedFilter) {
+            val normQ = ArabicTextUtils.normalizeForSearch(reciterQuery).lowercase()
+            QuranCatalog.reciters.filter { r ->
+                val matchesFilter = when (selectedFilter) {
+                    "المصحف المعلم" -> r.isMuallim
+                    "مرتل" -> r.style.contains("مرتل")
+                    "مجود" -> r.style.contains("مجود")
+                    "ورش عن نافع" -> r.style.contains("ورش")
+                    else -> true
+                }
+                val matchesQuery = normQ.isBlank() ||
+                    ArabicTextUtils.normalizeForSearch(r.arabicName).lowercase().contains(normQ) ||
+                    ArabicTextUtils.normalizeForSearch(r.country).lowercase().contains(normQ) ||
+                    ArabicTextUtils.normalizeForSearch(r.style).lowercase().contains(normQ)
+                matchesFilter && matchesQuery
+            }
+        }
+
         AlertDialog(
             onDismissRequest = { showReciterDialog = false },
             containerColor = MaterialTheme.colorScheme.surface,
-            title = { Text("اختر القارئ", color = MaterialTheme.colorScheme.primary) },
+            title = {
+                Text(
+                    text = "اختر القارئ (${ArabicTextUtils.toArabicDigits(QuranCatalog.reciters.size)})",
+                    color = MaterialTheme.colorScheme.primary
+                )
+            },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    QuranCatalog.reciters.forEach { reciter ->
-                        val isCurrent = reciter.id == audioState.reciter.id
-                        Surface(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    viewModel.selectReciter(reciter)
-                                    showReciterDialog = false
+                    OutlinedTextField(
+                        value = reciterQuery,
+                        onValueChange = { reciterQuery = it },
+                        placeholder = { Text("ابحث بالاسم أو الدولة...") },
+                        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        filters.forEach { f ->
+                            FilterChip(
+                                selected = selectedFilter == f,
+                                onClick = { selectedFilter = f },
+                                label = { Text(f, maxLines = 1) }
+                            )
+                        }
+                    }
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 320.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        items(filteredReciters, key = { it.id }) { reciter ->
+                            val isCurrent = reciter.id == audioState.reciter.id
+                            Surface(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        viewModel.selectReciter(reciter)
+                                        showReciterDialog = false
+                                    },
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (isCurrent) {
+                                    MaterialTheme.colorScheme.secondaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceVariant
                                 },
-                            shape = RoundedCornerShape(12.dp),
-                            color = if (isCurrent) {
-                                MaterialTheme.colorScheme.secondaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.surfaceVariant
-                            }
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(12.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween
+                                border = if (isCurrent) BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null
                             ) {
-                                Text(reciter.arabicName, color = MaterialTheme.colorScheme.onSurface)
-                                Text(reciter.style, color = MaterialTheme.colorScheme.primary)
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = reciter.arabicName,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = buildString {
+                                                if (reciter.country.isNotBlank()) {
+                                                    append(reciter.country)
+                                                    append(" • ")
+                                                }
+                                                append(reciter.style)
+                                            },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                    if (isCurrent) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Check,
+                                            contentDescription = "القارئ الحالي",
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
                             }
                         }
                     }

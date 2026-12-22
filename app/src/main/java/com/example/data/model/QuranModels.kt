@@ -49,9 +49,36 @@ data class SurahDetail(
 data class Reciter(
     val id: String,
     val arabicName: String,
-    val style: String, // "مرتل", "مجود", "معلم"
-    val bitrate: Int = 128
-)
+    val style: String, // "مرتل", "مجود", "معلم", "ورش عن نافع"
+    val bitrate: Int = 128,
+    val country: String = "",
+    val everyAyahFolder: String? = null,
+    val quranComRecitationId: Int? = null
+) {
+    val isMuallim: Boolean
+        get() = style.contains("معلم")
+
+    fun audioCandidateUrls(surahNumber: Int, ayahNumber: Int, globalAyah: Int): List<String> {
+        val urls = LinkedHashSet<String>()
+        everyAyahFolder?.takeIf { it.isNotBlank() }?.let { folder ->
+            val s = surahNumber.toString().padStart(3, '0')
+            val a = ayahNumber.toString().padStart(3, '0')
+            urls.add("https://everyayah.com/data/$folder/$s$a.mp3")
+        }
+        if (!id.startsWith("ea.")) {
+            urls.add("https://cdn.islamic.network/quran/audio/$bitrate/$id/$globalAyah.mp3")
+            listOf(128, 64, 192, 48, 40, 32).forEach { br ->
+                if (br != bitrate) {
+                    urls.add("https://cdn.islamic.network/quran/audio/$br/$id/$globalAyah.mp3")
+                }
+            }
+        }
+        return urls.toList()
+    }
+
+    fun primaryAudioUrl(surahNumber: Int, ayahNumber: Int, globalAyah: Int): String =
+        audioCandidateUrls(surahNumber, ayahNumber, globalAyah).first()
+}
 
 enum class ReaderTheme(val arabicLabel: String) {
     AUTO_BY_THEME("تلقائية حسب الثيم"),

@@ -8,11 +8,252 @@ import com.example.data.model.SurahInfo
 object QuranCatalog {
 
     val reciters: List<Reciter> = listOf(
-        Reciter("ar.alafasy", "مشاري راشد العفاسي", "مرتل"),
-        Reciter("ar.abdulbasitmurattal", "عبد الباسط عبد الصمد", "مرتل"),
-        Reciter("ar.husary", "محمود خليل الحصري", "معلم"),
-        Reciter("ar.minshawi", "محمد صديق المنشاوي", "مجود"),
-        Reciter("ar.mahermuaiqly", "ماهر المعيقلي", "مرتل")
+        // --- المصحف المعلم والتعليمي ---
+        Reciter(
+            id = "ar.husarymuallim",
+            arabicName = "محمود خليل الحصري - المصحف المعلم",
+            style = "معلم",
+            bitrate = 128,
+            country = "مصر",
+            everyAyahFolder = "Husary_Muallim_128kbps",
+            quranComRecitationId = 12
+        ),
+        Reciter(
+            id = "ea.khalifaaltunaiji",
+            arabicName = "خليفة الطنيجي - المصحف المعلم",
+            style = "معلم",
+            bitrate = 64,
+            country = "الإمارات",
+            everyAyahFolder = "khalefa_al_tunaiji_64kbps"
+        ),
+        Reciter(
+            id = "ar.aymanswoaid",
+            arabicName = "أيمن رشدي سويد",
+            style = "معلم • تجويد",
+            bitrate = 64,
+            country = "سوريا"
+        ),
+        // --- الكويت ---
+        Reciter(
+            id = "ar.alafasy",
+            arabicName = "مشاري راشد العفاسي",
+            style = "مرتل",
+            bitrate = 128,
+            country = "الكويت",
+            quranComRecitationId = 7
+        ),
+        // --- مصر (كبار القراء) ---
+        Reciter(
+            id = "ar.abdulbasitmurattal",
+            arabicName = "عبد الباسط عبد الصمد",
+            style = "مرتل",
+            bitrate = 128,
+            country = "مصر",
+            quranComRecitationId = 2
+        ),
+        Reciter(
+            id = "ar.abdulsamad",
+            arabicName = "عبد الباسط عبد الصمد - مجود",
+            style = "مجود",
+            bitrate = 64,
+            country = "مصر",
+            quranComRecitationId = 1
+        ),
+        Reciter(
+            id = "ar.husary",
+            arabicName = "محمود خليل الحصري",
+            style = "مرتل",
+            bitrate = 128,
+            country = "مصر",
+            quranComRecitationId = 6
+        ),
+        Reciter(
+            id = "ar.husarymujawwad",
+            arabicName = "محمود خليل الحصري - مجود",
+            style = "مجود",
+            bitrate = 128,
+            country = "مصر"
+        ),
+        Reciter(
+            id = "ar.minshawi",
+            arabicName = "محمد صديق المنشاوي",
+            style = "مرتل",
+            bitrate = 128,
+            country = "مصر",
+            everyAyahFolder = "Minshawy_Murattal_128kbps",
+            quranComRecitationId = 9
+        ),
+        Reciter(
+            id = "ar.minshawimujawwad",
+            arabicName = "محمد صديق المنشاوي - مجود",
+            style = "مجود",
+            bitrate = 64,
+            country = "مصر",
+            everyAyahFolder = "Minshawy_Mujawwad_192kbps",
+            quranComRecitationId = 8
+        ),
+        Reciter(
+            id = "ea.mustafaismail",
+            arabicName = "مصطفى إسماعيل",
+            style = "مجود",
+            bitrate = 48,
+            country = "مصر",
+            everyAyahFolder = "Mustafa_Ismail_48kbps"
+        ),
+        Reciter(
+            id = "ea.mahmoudalibanna",
+            arabicName = "محمود علي البنا",
+            style = "مرتل",
+            bitrate = 32,
+            country = "مصر",
+            everyAyahFolder = "mahmoud_ali_al_banna_32kbps"
+        ),
+        Reciter(
+            id = "ar.muhammadjibreel",
+            arabicName = "محمد جبريل",
+            style = "مرتل",
+            bitrate = 128,
+            country = "مصر"
+        ),
+        // --- المملكة العربية السعودية والحرمين الشريفين ---
+        Reciter(
+            id = "ar.mahermuaiqly",
+            arabicName = "ماهر المعيقلي",
+            style = "مرتل",
+            bitrate = 128,
+            country = "السعودية"
+        ),
+        Reciter(
+            id = "ar.abdurrahmaansudais",
+            arabicName = "عبد الرحمن السديس",
+            style = "مرتل",
+            bitrate = 192,
+            country = "السعودية",
+            quranComRecitationId = 3
+        ),
+        Reciter(
+            id = "ar.saoodshuraym",
+            arabicName = "سعود الشريم",
+            style = "مرتل",
+            bitrate = 64,
+            country = "السعودية",
+            quranComRecitationId = 10
+        ),
+        Reciter(
+            id = "ea.yasserdosari",
+            arabicName = "ياسر الدوسري",
+            style = "مرتل",
+            bitrate = 128,
+            country = "السعودية",
+            everyAyahFolder = "Dussary_128kbps"
+        ),
+        Reciter(
+            id = "ea.nasseralqatami",
+            arabicName = "ناصر القطامي",
+            style = "مرتل",
+            bitrate = 128,
+            country = "السعودية",
+            everyAyahFolder = "Nasser_Alqatami_128kbps"
+        ),
+        Reciter(
+            id = "ea.saadalghamdi",
+            arabicName = "سعد الغامدي",
+            style = "مرتل",
+            bitrate = 40,
+            country = "السعودية",
+            everyAyahFolder = "Ghamadi_40kbps"
+        ),
+        Reciter(
+            id = "ar.hudhaify",
+            arabicName = "علي عبد الرحمن الحذيفي",
+            style = "مرتل",
+            bitrate = 128,
+            country = "السعودية"
+        ),
+        Reciter(
+            id = "ar.shaatree",
+            arabicName = "أبو بكر الشاطري",
+            style = "مرتل",
+            bitrate = 128,
+            country = "السعودية",
+            quranComRecitationId = 4
+        ),
+        Reciter(
+            id = "ar.ahmedajamy",
+            arabicName = "أحمد بن علي العجمي",
+            style = "مرتل",
+            bitrate = 128,
+            country = "السعودية"
+        ),
+        Reciter(
+            id = "ar.hanirifai",
+            arabicName = "هاني الرفاعي",
+            style = "مرتل",
+            bitrate = 192,
+            country = "السعودية",
+            quranComRecitationId = 5
+        ),
+        Reciter(
+            id = "ar.muhammadayyoub",
+            arabicName = "محمد أيوب",
+            style = "مرتل",
+            bitrate = 128,
+            country = "السعودية"
+        ),
+        Reciter(
+            id = "ar.abdullahbasfar",
+            arabicName = "عبد الله بصفر",
+            style = "مرتل",
+            bitrate = 192,
+            country = "السعودية"
+        ),
+        Reciter(
+            id = "ar.ibrahimakhbar",
+            arabicName = "إبراهيم الأخضر",
+            style = "مرتل",
+            bitrate = 32,
+            country = "السعودية"
+        ),
+        Reciter(
+            id = "ea.alijaber",
+            arabicName = "علي جابر",
+            style = "مرتل",
+            bitrate = 64,
+            country = "السعودية",
+            everyAyahFolder = "Ali_Jaber_64kbps"
+        ),
+        // --- الإمارات واليمن والجزائر والعالم الإسلامي ---
+        Reciter(
+            id = "ea.salaahbukhatir",
+            arabicName = "صلاح بوخاطر",
+            style = "مرتل",
+            bitrate = 128,
+            country = "الإمارات",
+            everyAyahFolder = "Salaah_AbdulRahman_Bukhatir_128kbps"
+        ),
+        Reciter(
+            id = "ea.faresabbad",
+            arabicName = "فارس عباد",
+            style = "مرتل",
+            bitrate = 64,
+            country = "اليمن",
+            everyAyahFolder = "Fares_Abbad_64kbps"
+        ),
+        Reciter(
+            id = "ea.yassinaljazaery",
+            arabicName = "ياسين الجزائري",
+            style = "ورش عن نافع",
+            bitrate = 64,
+            country = "الجزائر",
+            everyAyahFolder = "warsh/warsh_yassin_al_jazaery_64kbps"
+        ),
+        Reciter(
+            id = "ar.parhizgar",
+            arabicName = "شهريار برهيزكار",
+            style = "مرتل",
+            bitrate = 48,
+            country = "إيران"
+        )
     )
 
     val cities: List<CityLocation> = listOf(

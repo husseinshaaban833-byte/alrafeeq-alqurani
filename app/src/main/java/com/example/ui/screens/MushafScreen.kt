@@ -119,6 +119,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.audio.QuranWordSyncEngine
+import com.example.data.audio.WordTimingRange
 import com.example.data.firebase.AiUiState
 import com.example.data.local.QuranCatalog
 import com.example.data.model.AppSettings
@@ -379,6 +381,24 @@ fun MushafScreen(
             .groupBy { it.surahNumber }
     }
     val tasmeeActiveBlueColor = if (settings.isDarkMode) Color(0xFF64B5F6) else Color(0xFF1565C0)
+    val isAudioActive = audioState.isPlaying || audioState.isBuffering
+    val shouldHighlightAudioWord = isAudioActive || (audioState.currentPositionMs > 0 && audioState.errorMessage == null)
+    val activeAudioAyahBg = palette.accent.copy(alpha = if (settings.isDarkMode) 0.14f else 0.11f)
+    val activeAudioWordBg = palette.accent.copy(alpha = if (settings.isDarkMode) 0.44f else 0.34f)
+    val activeAudioWordFg = if (settings.isDarkMode) Color(0xFFFFFFFF) else Color(0xFF1A140B)
+    var surahWordSegments by remember { mutableStateOf<Map<Int, List<WordTimingRange>>>(emptyMap()) }
+
+    // Fetch real word-level timestamps when the active reciter supports them; fallback is automatic for ALL reciters.
+    LaunchedEffect(audioState.surahNumber, audioState.reciter.id, audioState.reciter.quranComRecitationId) {
+        surahWordSegments = emptyMap()
+        val reciterSegId = audioState.reciter.quranComRecitationId
+        if (reciterSegId != null) {
+            surahWordSegments = QuranWordSyncEngine.getOrFetchSurahSegments(
+                surahNumber = audioState.surahNumber,
+                quranComRecitationId = reciterSegId
+            )
+        }
+    }
 
     LaunchedEffect(surahDetail?.info?.number, surahDetail?.ayahs?.size) {
         val detail = surahDetail ?: return@LaunchedEffect
@@ -465,6 +485,80 @@ fun MushafScreen(
             }
             BrowseMode.SWIPE_UP -> {
                 val idx = detail.ayahs.indexOfFirst { it.numberInSurah == tasmeeUiState.currentAyahNumber }
+                if (idx >= 0 && pagerState.currentPage != idx) {
+                    pagerState.animateScrollToPage(idx)
+                }
+            }
+        }
+    }
+
+    // Exact Audio-to-Page / Audio-to-Ayah / Audio-to-Surah sync for ALL reciters
+    LaunchedEffect(
+        isAudioActive,
+        audioState.surahNumber,
+        audioState.currentAyahNumber,
+        browseMode,
+        surahDetail?.info?.number,
+        surahDetail?.ayahs?.size
+    ) {
+        if (!isAudioActive) return@LaunchedEffect
+        isAutoScrolling = false
+        val detail = surahDetail ?: return@LaunchedEffect
+        if (detail.info.number != audioState.surahNumber) {
+            viewModel.loadSurah(audioState.surahNumber, audioState.currentAyahNumber)
+            return@LaunchedEffect
+        }
+        val recitedAyah = detail.ayahs.firstOrNull {
+            it.numberInSurah == audioState.currentAyahNumber
+        } ?: return@LaunchedEffect
+
+        // Keep top toolbar, page number, bookmark pill, and sidebars strictly matched with recitation
+        viewModel.updateReadingSessionAyah(recitedAyah)
+
+        when (browseMode) {
+            BrowseMode.PAGE_BY_PAGE -> {
+                val pages = detail.ayahs.groupBy { it.page }.toSortedMap().values.toList()
+                val targetPageIdx = pages.indexOfFirst { pageAyahs ->
+                    pageAyahs.any { it.numberInSurah == recitedAyah.numberInSurah }
+                }
+                if (targetPageIdx >= 0) {
+                    val targetItemIdx = targetPageIdx + 1
+                    val itemInfo = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == targetItemIdx }
+                    val viewportHeight = listState.layoutInfo.viewportEndOffset - listState.layoutInfo.viewportStartOffset
+                    val needsScroll = itemInfo == null ||
+                        itemInfo.offset < -itemInfo.size / 3 ||
+                        (viewportHeight > 0 && itemInfo.offset > viewportHeight / 2)
+                    if (needsScroll) {
+                        val distance = kotlin.math.abs(listState.firstVisibleItemIndex - targetItemIdx)
+                        if (distance > 2) {
+                            listState.scrollToItem(targetItemIdx)
+                        } else {
+                            listState.animateScrollToItem(targetItemIdx)
+                        }
+                    }
+                }
+            }
+            BrowseMode.CONTINUOUS_SCROLL -> {
+                val idx = detail.ayahs.indexOfFirst { it.numberInSurah == recitedAyah.numberInSurah }
+                if (idx >= 0) {
+                    val targetItemIdx = idx + 1
+                    val itemInfo = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == targetItemIdx }
+                    val viewportHeight = listState.layoutInfo.viewportEndOffset - listState.layoutInfo.viewportStartOffset
+                    val needsScroll = itemInfo == null ||
+                        itemInfo.offset < 0 ||
+                        (viewportHeight > 0 && itemInfo.offset + itemInfo.size > viewportHeight)
+                    if (needsScroll) {
+                        val distance = kotlin.math.abs(listState.firstVisibleItemIndex - targetItemIdx)
+                        if (distance > 4) {
+                            listState.scrollToItem(targetItemIdx)
+                        } else {
+                            listState.animateScrollToItem(targetItemIdx)
+                        }
+                    }
+                }
+            }
+            BrowseMode.SWIPE_UP -> {
+                val idx = detail.ayahs.indexOfFirst { it.numberInSurah == recitedAyah.numberInSurah }
                 if (idx >= 0 && pagerState.currentPage != idx) {
                     pagerState.animateScrollToPage(idx)
                 }
@@ -678,7 +772,7 @@ fun MushafScreen(
                     val currentPageAyahs = remember(surahDetail?.ayahs, currentPageNum) {
                         surahDetail?.ayahs.orEmpty().filter { it.page == currentPageNum }
                     }
-                    val isRecitingCurrentPage = audioState.isPlaying && currentPageAyahs.any { ayah ->
+                    val isRecitingCurrentPage = (audioState.isPlaying || audioState.isBuffering) && currentPageAyahs.any { ayah ->
                         audioState.surahNumber == ayah.surahNumber &&
                             audioState.currentAyahNumber == ayah.numberInSurah
                     }
@@ -894,7 +988,6 @@ fun MushafScreen(
                                             val targetAyahNum = startAyah?.numberInSurah ?: 1
                                             viewModel.audioPlayer.setRepeatMode(RepeatMode.NONE)
                                             viewModel.playSurahAyah(targetSurahNum, targetAyahNum)
-                                            onOpenAudioPlayer()
                                         }
                                     },
                                     modifier = Modifier
@@ -1126,7 +1219,7 @@ fun MushafScreen(
                             pageSpacing = 12.dp
                         ) { pageIndex ->
                             val ayah = detail.ayahs[pageIndex]
-                            val isPlayingThis = audioState.isPlaying &&
+                            val isPlayingThis = shouldHighlightAudioWord &&
                                 audioState.surahNumber == ayah.surahNumber &&
                                 audioState.currentAyahNumber == ayah.numberInSurah
                             val ayahBookmarks = bookmarksByAyah["${ayah.surahNumber}_${ayah.numberInSurah}"].orEmpty()
@@ -1149,6 +1242,21 @@ fun MushafScreen(
                                     placeholderColor = palette.textSecondary,
                                     fontSizeSp = fontSizeSp
                                 )
+                            } else if (isPlayingThis) {
+                                QuranWordSyncEngine.buildRecitedAyahAnnotatedText(
+                                    rawText = ayah.textUthmani,
+                                    showTashkeel = settings.showTashkeel,
+                                    baseColor = palette.textPrimary,
+                                    fontChoice = settings.arabicFont,
+                                    enableTajweed = showTajweed,
+                                    progressFraction = audioState.progressFraction,
+                                    remoteSegments = surahWordSegments[ayah.numberInSurah],
+                                    isMuallim = audioState.reciter.isMuallim,
+                                    ayahHighlightBg = activeAudioAyahBg,
+                                    activeWordBg = activeAudioWordBg,
+                                    activeWordFg = activeAudioWordFg,
+                                    applyAyahBg = false
+                                ) to emptyMap()
                             } else {
                                 ArabicTextUtils.buildTajweedAnnotatedText(
                                     text = displayAyahText,
@@ -1461,23 +1569,46 @@ fun MushafScreen(
                                                 } else {
                                                     buildAnnotatedString {
                                                         runAyahs.forEach { ayah ->
-                                                            val isPlayingThis = audioState.isPlaying &&
+                                                            val isPlayingThis = shouldHighlightAudioWord &&
                                                                 audioState.surahNumber == ayah.surahNumber &&
                                                                 audioState.currentAyahNumber == ayah.numberInSurah
-                                                            val ayahStr = if (settings.showTashkeel) {
-                                                                ayah.textUthmani
+                                                            val textSpan = if (isPlayingThis) {
+                                                                QuranWordSyncEngine.buildRecitedAyahAnnotatedText(
+                                                                    rawText = ayah.textUthmani,
+                                                                    showTashkeel = settings.showTashkeel,
+                                                                    baseColor = palette.textPrimary,
+                                                                    fontChoice = settings.arabicFont,
+                                                                    enableTajweed = showTajweed,
+                                                                    progressFraction = audioState.progressFraction,
+                                                                    remoteSegments = surahWordSegments[ayah.numberInSurah],
+                                                                    isMuallim = audioState.reciter.isMuallim,
+                                                                    ayahHighlightBg = activeAudioAyahBg,
+                                                                    activeWordBg = activeAudioWordBg,
+                                                                    activeWordFg = activeAudioWordFg,
+                                                                    applyAyahBg = true
+                                                                )
                                                             } else {
-                                                                ArabicTextUtils.stripTashkeel(ayah.textUthmani)
+                                                                val ayahStr = if (settings.showTashkeel) {
+                                                                    ayah.textUthmani
+                                                                } else {
+                                                                    ArabicTextUtils.stripTashkeel(ayah.textUthmani)
+                                                                }
+                                                                ArabicTextUtils.buildTajweedAnnotatedText(
+                                                                    text = ayahStr,
+                                                                    baseColor = palette.textPrimary,
+                                                                    fontChoice = settings.arabicFont,
+                                                                    enableTajweed = showTajweed
+                                                                )
                                                             }
-                                                            val textSpan = ArabicTextUtils.buildTajweedAnnotatedText(
-                                                                text = ayahStr,
-                                                                baseColor = if (isPlayingThis) palette.accent else palette.textPrimary,
-                                                                fontChoice = settings.arabicFont,
-                                                                enableTajweed = showTajweed
-                                                            )
                                                             append(textSpan)
                                                             if (settings.showAyahNumbers) {
-                                                                withStyle(SpanStyle(color = palette.accent, fontWeight = FontWeight.Bold)) {
+                                                                withStyle(
+                                                                    SpanStyle(
+                                                                        color = palette.accent,
+                                                                        fontWeight = FontWeight.Bold,
+                                                                        background = if (isPlayingThis) activeAudioAyahBg else Color.Unspecified
+                                                                    )
+                                                                ) {
                                                                     append(" ﴿${ArabicTextUtils.toArabicDigits(ayah.numberInSurah)}﴾ ")
                                                                 }
                                                             } else {
@@ -1609,7 +1740,7 @@ fun MushafScreen(
                                 items = detail.ayahs,
                                 key = { "${it.surahNumber}_${it.numberInSurah}" }
                             ) { ayah ->
-                                val isPlayingThis = audioState.isPlaying &&
+                                val isPlayingThis = shouldHighlightAudioWord &&
                                     audioState.surahNumber == ayah.surahNumber &&
                                     audioState.currentAyahNumber == ayah.numberInSurah
                                 val isFocused = targetAyah == ayah.numberInSurah
@@ -1771,6 +1902,21 @@ fun MushafScreen(
                                                 placeholderColor = palette.textSecondary,
                                                 fontSizeSp = fontSizeSp
                                             )
+                                        } else if (isPlayingThis) {
+                                            QuranWordSyncEngine.buildRecitedAyahAnnotatedText(
+                                                rawText = ayah.textUthmani,
+                                                showTashkeel = settings.showTashkeel,
+                                                baseColor = palette.textPrimary,
+                                                fontChoice = settings.arabicFont,
+                                                enableTajweed = showTajweed,
+                                                progressFraction = audioState.progressFraction,
+                                                remoteSegments = surahWordSegments[ayah.numberInSurah],
+                                                isMuallim = audioState.reciter.isMuallim,
+                                                ayahHighlightBg = activeAudioAyahBg,
+                                                activeWordBg = activeAudioWordBg,
+                                                activeWordFg = activeAudioWordFg,
+                                                applyAyahBg = false
+                                            ) to emptyMap()
                                         } else {
                                             ArabicTextUtils.buildTajweedAnnotatedText(
                                                 text = ayahStr,

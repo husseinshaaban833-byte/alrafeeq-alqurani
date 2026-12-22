@@ -166,13 +166,38 @@ fun AudioRecitationSettingsSection(
         testTag = "section_audio_recitation"
     ) {
         Text(
-            text = "القارئ الحالي",
+            text = "القارئ الحالي (${ArabicTextUtils.toArabicDigits(QuranCatalog.reciters.size)} قارئ)",
             style = MaterialTheme.typography.titleSmall,
             color = MaterialTheme.colorScheme.primary,
             fontWeight = FontWeight.Bold
         )
+        var selectedReciterFilter by remember { mutableStateOf("الكل") }
+        val reciterFilters = listOf("الكل", "المصحف المعلم", "مرتل", "مجود", "ورش عن نافع")
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            reciterFilters.forEach { label ->
+                FilterChip(
+                    selected = selectedReciterFilter == label,
+                    onClick = { selectedReciterFilter = label },
+                    label = { Text(label, maxLines = 1) }
+                )
+            }
+        }
+        val filteredSettingsReciters = remember(selectedReciterFilter) {
+            QuranCatalog.reciters.filter { r ->
+                when (selectedReciterFilter) {
+                    "المصحف المعلم" -> r.isMuallim
+                    "مرتل" -> r.style.contains("مرتل")
+                    "مجود" -> r.style.contains("مجود")
+                    "ورش عن نافع" -> r.style.contains("ورش")
+                    else -> true
+                }
+            }
+        }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            QuranCatalog.reciters.forEach { reciter ->
+            filteredSettingsReciters.forEach { reciter ->
                 val isSelected = reciter.id == activeReciter.id
                 Surface(
                     modifier = Modifier
@@ -219,7 +244,13 @@ fun AudioRecitationSettingsSection(
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "تلاوة ${reciter.style} • ${reciter.bitrate} kbps",
+                                text = buildString {
+                                    if (reciter.country.isNotBlank()) {
+                                        append(reciter.country)
+                                        append(" • ")
+                                    }
+                                    append("تلاوة ${reciter.style} • ${reciter.bitrate} kbps")
+                                },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

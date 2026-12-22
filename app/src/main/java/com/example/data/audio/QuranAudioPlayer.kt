@@ -219,16 +219,33 @@ class QuranAudioPlayer(
 
     private fun startStreamingAyah(surahNumber: Int, ayahNumber: Int, reciter: Reciter) {
         progressJob?.cancel()
+        val globalAyah = QuranCatalog.getGlobalAyahNumber(surahNumber, ayahNumber)
+        val localFile = localFileResolver?.invoke(reciter.id, globalAyah)
+        val candidateSources = buildList {
+            if (localFile != null) add(localFile.absolutePath)
+            addAll(reciter.audioCandidateUrls(surahNumber, ayahNumber, globalAyah))
+        }
+        startStreamingCandidate(candidateSources, 0)
+    }
+
+    private fun startStreamingCandidate(candidateSources: List<String>, index: Int) {
         try {
             mediaPlayer?.release()
         } catch (_: Exception) {
         }
         mediaPlayer = null
 
-        val globalAyah = QuranCatalog.getGlobalAyahNumber(surahNumber, ayahNumber)
-        val localFile = localFileResolver?.invoke(reciter.id, globalAyah)
-        val audioSource = localFile?.absolutePath
-            ?: "https://cdn.islamic.network/quran/audio/${reciter.bitrate}/${reciter.id}/$globalAyah.mp3"
+        val audioSource = candidateSources.getOrNull(index)
+        if (audioSource == null) {
+            _state.update {
+                it.copy(
+                    isPlaying = false,
+                    isBuffering = false,
+                    errorMessage = "تعذر تشغيل التلاوة — يرجى التحقق من الاتصال بالإنترنت"
+                )
+            }
+            return
+        }
 
         val mp = MediaPlayer().apply {
             setAudioAttributes(
@@ -256,13 +273,17 @@ class QuranAudioPlayer(
                 handleAyahCompleted()
             }
             setOnErrorListener { _, what, extra ->
-                Log.e("QuranAudio", "MediaPlayer error what=$what extra=$extra src=$audioSource")
-                _state.update {
-                    it.copy(
-                        isPlaying = false,
-                        isBuffering = false,
-                        errorMessage = "تعذر تشغيل التلاوة — يرجى التحقق من الاتصال بالإنترنت"
-                    )
+                Log.w("QuranAudio", "MediaPlayer error what=$what extra=$extra src=$audioSource (attempt ${index + 1}/${candidateSources.size})")
+                if (index + 1 < candidateSources.size) {
+                    startStreamingCandidate(candidateSources, index + 1)
+                } else {
+                    _state.update {
+                        it.copy(
+                            isPlaying = false,
+                            isBuffering = false,
+                            errorMessage = "تعذر تشغيل التلاوة — يرجى التحقق من الاتصال بالإنترنت"
+                        )
+                    }
                 }
                 true
             }
@@ -273,13 +294,17 @@ class QuranAudioPlayer(
             mp.setDataSource(audioSource)
             mp.prepareAsync()
         } catch (e: Exception) {
-            Log.e("QuranAudio", "Failed preparing data source $audioSource", e)
-            _state.update {
-                it.copy(
-                    isPlaying = false,
-                    isBuffering = false,
-                    errorMessage = "تعذر تحميل ملف التلاوة الصوتي"
-                )
+            Log.w("QuranAudio", "Failed preparing data source $audioSource", e)
+            if (index + 1 < candidateSources.size) {
+                startStreamingCandidate(candidateSources, index + 1)
+            } else {
+                _state.update {
+                    it.copy(
+                        isPlaying = false,
+                        isBuffering = false,
+                        errorMessage = "تعذر تحميل ملف التلاوة الصوتي"
+                    )
+                }
             }
         }
     }
@@ -365,7 +390,7 @@ class QuranAudioPlayer(
                     } catch (_: Exception) {
                     }
                 }
-                delay(250L)
+                delay(80L)
             }
         }
     }
