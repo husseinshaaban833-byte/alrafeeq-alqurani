@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.OfflinePin
+import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -128,7 +129,7 @@ fun MushafsScreen(
                             color = MaterialTheme.colorScheme.primary
                         )
                         Text(
-                            text = "${ArabicTextUtils.toArabicDigits(definitions.size)} مصاحف متاحة أوفلاين",
+                            text = "${ArabicTextUtils.toArabicDigits(definitions.size)} مصاحف شريفة متاحة",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -251,10 +252,10 @@ private fun MushafEditionCard(
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
-                                    imageVector = if (definition.sourceType == MushafSourceType.MODULAR_PDF) {
-                                        Icons.Filled.PictureAsPdf
-                                    } else {
-                                        Icons.AutoMirrored.Filled.MenuBook
+                                    imageVector = when (definition.sourceType) {
+                                        MushafSourceType.MODULAR_PDF -> Icons.Filled.PictureAsPdf
+                                        MushafSourceType.MODULAR_IMAGES -> Icons.Filled.PhotoLibrary
+                                        MushafSourceType.BUILTIN_TEXT -> Icons.AutoMirrored.Filled.MenuBook
                                     },
                                     contentDescription = definition.arabicTitle,
                                     tint = SoftGold,
@@ -368,10 +369,13 @@ private fun MushafEditionCard(
                         modifier = Modifier.size(16.dp)
                     )
                     Text(
-                        text = if (definition.sourceType == MushafSourceType.MODULAR_PDF) {
-                            "ملف PDF مدمج • يدعم الوضع الأفقي وصفحتين متقابلتين وملء الشاشة والوضع السينمائي"
-                        } else {
-                            "مصحف تفاعلي • يدعم التفاسير والخطوط والزخارف"
+                        text = when (definition.sourceType) {
+                            MushafSourceType.MODULAR_PDF ->
+                                "ملف PDF مدمج • يدعم الوضع الأفقي وصفحتين متقابلتين وملء الشاشة والوضع السينمائي"
+                            MushafSourceType.MODULAR_IMAGES ->
+                                "صور صفحات كاملة (٦٠٤ صفحة) مطابقة للمصحف الورقي • تمرير من اليمين لليسار وحفظ أوفلاين"
+                            MushafSourceType.BUILTIN_TEXT ->
+                                "مصحف تفاعلي • يدعم التفاسير والخطوط والزخارف"
                         },
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant

@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.mushafs.lazuli569.Lazuli569MushafPlugin
+import com.example.mushafs.madaniimages.MadaniImagesMushafPlugin
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
@@ -41,9 +42,10 @@ object MushafsRegistry {
         badgeText = "٦٠٤ صفحة • نص تفاعلي وتفسير"
     )
 
-    // Single modular registration point: remove Lazuli569MushafPlugin to detach the 569-page Mushaf.
+    // Single modular registration point: remove a plugin entry to detach its Mushaf cleanly.
     val plugins: List<MushafPlugin> = listOf(
-        Lazuli569MushafPlugin
+        Lazuli569MushafPlugin,
+        MadaniImagesMushafPlugin
     )
 
     val allDefinitions: List<MushafDefinition>

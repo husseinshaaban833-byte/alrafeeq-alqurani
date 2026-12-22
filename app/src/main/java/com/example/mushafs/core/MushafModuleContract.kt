@@ -9,7 +9,8 @@ import kotlinx.coroutines.flow.Flow
 
 enum class MushafSourceType {
     BUILTIN_TEXT,
-    MODULAR_PDF
+    MODULAR_PDF,
+    MODULAR_IMAGES
 }
 
 @Immutable
