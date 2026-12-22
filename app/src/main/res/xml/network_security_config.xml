@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- Default strict HTTPS across the whole app -->
+    <base-config cleartextTrafficPermitted="false" />
+
+    <!--
+        Allow cleartext fallback and HTTPS->HTTP redirects ONLY for known
+        Quran radio streaming providers that serve legacy Icecast/Shoutcast/HLS mirrors.
+    -->
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="true">radiojar.com</domain>
+        <domain includeSubdomains="true">qurango.net</domain>
+        <domain includeSubdomains="true">mp3quran.net</domain>
+        <domain includeSubdomains="true">mp3islam.com</domain>
+        <domain includeSubdomains="true">akamaized.net</domain>
+        <domain includeSubdomains="true">mangomolo.com</domain>
+        <domain includeSubdomains="true">mgmlcdn.com</domain>
+        <domain includeSubdomains="true">ercdn.net</domain>
+        <domain includeSubdomains="true">itworkscdn.net</domain>
+        <domain includeSubdomains="true">quran.com.kw</domain>
+        <domain includeSubdomains="true">tda.dz</domain>
+        <domain includeSubdomains="true">radiotunisienne.tn</domain>
+        <domain includeSubdomains="true">streamerr.co</domain>
+    </domain-config>
+</network-security-config>

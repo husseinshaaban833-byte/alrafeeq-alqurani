@@ -461,6 +461,7 @@ internal fun RadioScreenContent(
                     station = activeStation,
                     status = uiState.playbackStatus,
                     streamErrorMessage = uiState.streamErrorMessage,
+                    statusHint = uiState.statusHint,
                     isFavorite = activeStation.id in uiState.favoriteIds,
                     onTogglePlayPause = onToggleMiniPlayer,
                     onReconnect = onReconnectStream,
@@ -655,6 +656,7 @@ private fun RadioMiniPlayerDock(
     station: RadioStation,
     status: RadioPlaybackStatus,
     streamErrorMessage: String?,
+    statusHint: String?,
     isFavorite: Boolean,
     onTogglePlayPause: () -> Unit,
     onReconnect: () -> Unit,
@@ -766,6 +768,17 @@ private fun RadioMiniPlayerDock(
                         }
                     }
                 }
+            }
+
+            if (status == RadioPlaybackStatus.LOADING && !statusHint.isNullOrBlank()) {
+                Text(
+                    text = statusHint,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = AntiqueGold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag("radio_stream_failover_hint")
+                )
             }
 
             if (!streamErrorMessage.isNullOrBlank()) {

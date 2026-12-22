@@ -7,6 +7,7 @@ import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
@@ -28,10 +29,13 @@ class QuranRadioPlaybackService : MediaSessionService() {
         super.onCreate()
 
         val httpDataSourceFactory = DefaultHttpDataSource.Factory()
-            .setUserAgent("QuranCompanionRadio/1.0 (Android; Media3)")
+            .setUserAgent("Mozilla/5.0 (Linux; Android 14) QuranCompanionRadio/1.0")
             .setAllowCrossProtocolRedirects(true)
-            .setConnectTimeoutMs(12_000)
-            .setReadTimeoutMs(15_000)
+            .setConnectTimeoutMs(10_000)
+            .setReadTimeoutMs(12_000)
+            .setDefaultRequestProperties(mapOf("Icy-MetaData" to "1"))
+
+        val dataSourceFactory = DefaultDataSource.Factory(this, httpDataSourceFactory)
 
         val loadControl = DefaultLoadControl.Builder()
             .setBufferDurationsMs(
@@ -45,8 +49,8 @@ class QuranRadioPlaybackService : MediaSessionService() {
         val player = ExoPlayer.Builder(this)
             .setMediaSourceFactory(
                 DefaultMediaSourceFactory(this)
-                    .setDataSourceFactory(httpDataSourceFactory)
-                    .setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(3))
+                    .setDataSourceFactory(dataSourceFactory)
+                    .setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(1))
             )
             .setLoadControl(loadControl)
             .setAudioAttributes(

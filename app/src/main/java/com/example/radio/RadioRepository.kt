@@ -8,6 +8,8 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.util.ArabicTextUtils
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
@@ -25,6 +27,7 @@ class RadioRepository(
     private object Keys {
         val FAVORITE_IDS = stringSetPreferencesKey("favorite_radio_ids")
         val CACHED_RADIOS_JSON = stringPreferencesKey("cached_radios_json")
+        val CACHED_BROWSER_RADIOS_JSON = stringPreferencesKey("cached_browser_radios_json")
         val LAST_STATION_ID = stringPreferencesKey("last_played_radio_id")
     }
 
@@ -54,29 +57,59 @@ class RadioRepository(
     suspend fun getLastPlayedStationId(): String? =
         dataStore.data.map { it[Keys.LAST_STATION_ID] }.first()
 
-    suspend fun loadStations(forceRefresh: Boolean = false): RadioCatalogResult {
-        return try {
+    suspend fun loadStations(forceRefresh: Boolean = false): RadioCatalogResult = coroutineScope {
+        val browserDeferred = async {
+            runCatching { apiService.fetchRadioBrowserJson() }.getOrNull()
+        }
+
+        return@coroutineScope try {
             val rawJson = apiService.fetchRadiosJson()
+            val browserJson = browserDeferred.await()
             dataStore.edit { prefs ->
                 prefs[Keys.CACHED_RADIOS_JSON] = rawJson
+                if (!browserJson.isNullOrBlank()) {
+                    prefs[Keys.CACHED_BROWSER_RADIOS_JSON] = browserJson
+                }
             }
+            val effectiveBrowserJson = browserJson
+                ?: dataStore.data.map { it[Keys.CACHED_BROWSER_RADIOS_JSON] }.first()
+            val browserStations = effectiveBrowserJson
+                ?.takeIf { it.isNotBlank() }
+                ?.let { json -> runCatching { RadioApiService.parseRadioBrowserJson(json) }.getOrDefault(emptyList()) }
+                .orEmpty()
+
             val remoteStations = RadioApiService.parseRadiosJson(rawJson)
                 .map { dto -> classifyRawStation(dto) }
             RadioCatalogResult(
-                stations = mergeCuratedAndRemote(remoteStations),
+                stations = mergeCuratedAndRemote(remoteStations, browserStations),
                 apiErrorMessage = null,
                 isFromRemoteApi = true
             )
         } catch (e: Exception) {
+            val browserJson = browserDeferred.await()
+            if (!browserJson.isNullOrBlank()) {
+                dataStore.edit { prefs ->
+                    prefs[Keys.CACHED_BROWSER_RADIOS_JSON] = browserJson
+                }
+            }
             val cachedJson = dataStore.data.map { it[Keys.CACHED_RADIOS_JSON] }.first()
+            val cachedBrowserJson = browserJson
+                ?: dataStore.data.map { it[Keys.CACHED_BROWSER_RADIOS_JSON] }.first()
+
             val cachedStations = if (!forceRefresh && !cachedJson.isNullOrBlank()) {
                 runCatching {
                     RadioApiService.parseRadiosJson(cachedJson).map { classifyRawStation(it) }
                 }.getOrDefault(emptyList())
             } else emptyList()
 
+            val browserStations = cachedBrowserJson
+                ?.takeIf { it.isNotBlank() }
+                ?.let { json -> runCatching { RadioApiService.parseRadioBrowserJson(json) }.getOrDefault(emptyList()) }
+                .orEmpty()
+
             val merged = mergeCuratedAndRemote(
-                if (cachedStations.isNotEmpty()) cachedStations else fallbackReciterStations
+                if (cachedStations.isNotEmpty()) cachedStations else fallbackReciterStations,
+                browserStations
             )
             RadioCatalogResult(
                 stations = merged,
@@ -139,8 +172,32 @@ class RadioRepository(
             "المعلم"
         )
 
+        private val COUNTRY_CODE_TO_ARABIC: Map<String, String> = mapOf(
+            "EG" to "مصر",
+            "SA" to "السعودية",
+            "AE" to "الإمارات",
+            "KW" to "الكويت",
+            "QA" to "قطر",
+            "OM" to "سلطنة عُمان",
+            "BH" to "البحرين",
+            "JO" to "الأردن",
+            "DZ" to "الجزائر",
+            "TN" to "تونس",
+            "MA" to "المغرب",
+            "YE" to "اليمن",
+            "PS" to "فلسطين",
+            "SD" to "السودان",
+            "IQ" to "العراق",
+            "LY" to "ليبيا"
+        )
+
+        private val EXCLUDED_OFFICIAL_COUNTRY_KEYWORDS = listOf(
+            "فتاوى", "fatwa", "عثيمين", "uthaymeen", "تفسير", "tafsir",
+            "رقية", "ruqyah", "ترجمة", "translation", "english", "french", "urdu"
+        )
+
         /**
-         * Verified live HTTPS official Arab Country Quran Radio streams.
+         * Curated official Arab Country Quran Radio streams with verified multi-mirror fallback URLs.
          */
         val curatedArabCountryStations: List<RadioStation> = listOf(
             RadioStation(
@@ -149,7 +206,14 @@ class RadioRepository(
                 streamUrl = "https://stream.radiojar.com/8s5u5tpdtwzuv",
                 category = RadioCategory.COUNTRIES,
                 countryName = "مصر",
-                riwayahOrStyle = "البث الرسمي المباشر"
+                riwayahOrStyle = "البث الرسمي المباشر",
+                fallbackUrls = listOf(
+                    "https://n0a.radiojar.com/8s5u5tpdtwzuv",
+                    "https://n12.radiojar.com/8s5u5tpdtwzuv",
+                    "https://n0e.radiojar.com/8s5u5tpdtwzuv",
+                    "https://backup.qurango.net/radio/cairo",
+                    "http://stream.radiojar.com/8s5u5tpdtwzuv"
+                )
             ),
             RadioStation(
                 id = "country_sa_official",
@@ -157,7 +221,14 @@ class RadioRepository(
                 streamUrl = "https://stream.radiojar.com/0tpy1h0kxtzuv",
                 category = RadioCategory.COUNTRIES,
                 countryName = "السعودية",
-                riwayahOrStyle = "البث الرسمي المباشر"
+                riwayahOrStyle = "البث الرسمي المباشر",
+                fallbackUrls = listOf(
+                    "https://n0a.radiojar.com/0tpy1h0kxtzuv",
+                    "https://n12.radiojar.com/0tpy1h0kxtzuv",
+                    "https://cdn-globecast.akamaized.net/live/eds/saudi_quran/hls_roku/index.m3u8",
+                    "http://cdnamd-hls-globecast.akamaized.net/live/ramdisk/saudi_quran/hls1/saudi_quran.m3u8",
+                    "http://stream.radiojar.com/0tpy1h0kxtzuv"
+                )
             ),
             RadioStation(
                 id = "country_sa_makkah",
@@ -165,7 +236,13 @@ class RadioRepository(
                 streamUrl = "https://stream.radiojar.com/4wqre23fytzuv",
                 category = RadioCategory.COUNTRIES,
                 countryName = "السعودية",
-                riwayahOrStyle = "الحرم المكي الشريف"
+                riwayahOrStyle = "الحرم المكي الشريف",
+                fallbackUrls = listOf(
+                    "https://n0a.radiojar.com/4wqre23fytzuv",
+                    "https://qurango.net/radio/makkah",
+                    "https://cdn-globecast.akamaized.net/live/eds/saudi_quran/hls_roku/index.m3u8",
+                    "http://stream.radiojar.com/4wqre23fytzuv"
+                )
             ),
             RadioStation(
                 id = "country_ae_sharjah",
@@ -173,15 +250,23 @@ class RadioRepository(
                 streamUrl = "https://l3.itworkscdn.net/smcquranlive/quranradiolive/icecast.audio",
                 category = RadioCategory.COUNTRIES,
                 countryName = "الإمارات",
-                riwayahOrStyle = "البث الرسمي المباشر"
+                riwayahOrStyle = "البث الرسمي المباشر",
+                fallbackUrls = listOf(
+                    "http://l3.itworkscdn.net/smcquranlive/quranradiolive/icecast.audio"
+                )
             ),
             RadioStation(
                 id = "country_kw_official",
                 name = "إذاعة القرآن الكريم - دولة الكويت",
-                streamUrl = "https://radio.mp3islam.com/listen/quran_radio/radio.mp3",
+                streamUrl = "https://kwtkrdota.cdn.mangomolo.com/k1rdo/k1rdo.stream.smil/playlist.m3u8",
                 category = RadioCategory.COUNTRIES,
                 countryName = "الكويت",
-                riwayahOrStyle = "البث الرسمي المباشر"
+                riwayahOrStyle = "البث الرسمي المباشر",
+                fallbackUrls = listOf(
+                    "https://radio.mp3islam.com/listen/quran_radio/radio.mp3",
+                    "https://server03.quran.com.kw:7147/;*.mp3",
+                    "http://kwtkrdota.cdn.mangomolo.com/k1rdo/k1rdo.stream.smil/playlist.m3u8"
+                )
             ),
             RadioStation(
                 id = "country_om_official",
@@ -189,7 +274,10 @@ class RadioRepository(
                 streamUrl = "https://partwota.cdn.mgmlcdn.com/quranrdoorg/quranrdo.stream_aac/chunklist.m3u8",
                 category = RadioCategory.COUNTRIES,
                 countryName = "سلطنة عُمان",
-                riwayahOrStyle = "البث الرسمي المباشر"
+                riwayahOrStyle = "البث الرسمي المباشر",
+                fallbackUrls = listOf(
+                    "http://partwota.cdn.mgmlcdn.com/quranrdoorg/quranrdo.stream_aac/chunklist.m3u8"
+                )
             ),
             RadioStation(
                 id = "country_jo_official",
@@ -197,7 +285,10 @@ class RadioRepository(
                 streamUrl = "https://jrtv-live.ercdn.net/jrradio/quranradio.m3u8",
                 category = RadioCategory.COUNTRIES,
                 countryName = "الأردن",
-                riwayahOrStyle = "البث الرسمي المباشر"
+                riwayahOrStyle = "البث الرسمي المباشر",
+                fallbackUrls = listOf(
+                    "http://jrtv-live.ercdn.net/jrradio/quranradio.m3u8"
+                )
             ),
             RadioStation(
                 id = "country_dz_official",
@@ -205,7 +296,10 @@ class RadioRepository(
                 streamUrl = "https://webradio1.tda.dz:8001/Coran_64K.mp3",
                 category = RadioCategory.COUNTRIES,
                 countryName = "الجزائر",
-                riwayahOrStyle = "الإذاعة الوطنية الرسمية"
+                riwayahOrStyle = "الإذاعة الوطنية الرسمية",
+                fallbackUrls = listOf(
+                    "http://webradio1.tda.dz:8001/Coran_64K.mp3"
+                )
             ),
             RadioStation(
                 id = "country_tn_zitouna",
@@ -213,7 +307,10 @@ class RadioRepository(
                 streamUrl = "https://radio.radiotunisienne.tn/radiozaitouna",
                 category = RadioCategory.COUNTRIES,
                 countryName = "تونس",
-                riwayahOrStyle = "الإذاعة الوطنية التونسية"
+                riwayahOrStyle = "الإذاعة الوطنية التونسية",
+                fallbackUrls = listOf(
+                    "http://radio.radiotunisienne.tn/radiozaitouna"
+                )
             ),
             RadioStation(
                 id = "country_ye_sanaa",
@@ -320,27 +417,87 @@ class RadioRepository(
                 category = category,
                 countryName = matchedCountry ?: if (category == RadioCategory.COUNTRIES) "إذاعات عامة" else null,
                 riwayahOrStyle = detectedRiwayah ?: if (category == RadioCategory.RECITERS) fallbackLabel else fallbackLabel,
-                recentDate = dto.recentDate
+                recentDate = dto.recentDate,
+                fallbackUrls = listOfNotNull(dto.fallbackUrl)
             )
         }
 
-        fun mergeCuratedAndRemote(remote: List<RadioStation>): List<RadioStation> {
-            val result = ArrayList<RadioStation>(curatedArabCountryStations.size + remote.size)
-            val seenUrls = HashSet<String>()
-            val seenNames = HashSet<String>()
+        private fun normalizeUrlKey(url: String): String =
+            url.trim().trimEnd('/').lowercase()
 
-            fun addIfUnique(station: RadioStation) {
-                val urlKey = station.streamUrl.trim().trimEnd('/').lowercase()
+        private fun mergeFallbackUrls(existing: RadioStation, extraUrls: List<String>): RadioStation {
+            val primaryKey = normalizeUrlKey(existing.streamUrl)
+            val seen = existing.fallbackUrls.map(::normalizeUrlKey).toMutableSet().apply { add(primaryKey) }
+            val merged = existing.fallbackUrls.toMutableList()
+            for (raw in extraUrls) {
+                val cleaned = raw.trim()
+                if (cleaned.isBlank()) continue
+                val key = normalizeUrlKey(cleaned)
+                if (key !in seen) {
+                    seen.add(key)
+                    merged.add(cleaned)
+                }
+            }
+            return if (merged.size == existing.fallbackUrls.size) existing else existing.copy(fallbackUrls = merged)
+        }
+
+        fun mergeCuratedAndRemote(
+            remote: List<RadioStation>,
+            browserStations: List<RadioBrowserStationDto> = emptyList()
+        ): List<RadioStation> {
+            val result = ArrayList<RadioStation>(curatedArabCountryStations.size + remote.size)
+            val indexByUrl = HashMap<String, Int>()
+            val indexByName = HashMap<String, Int>()
+
+            fun addOrMerge(station: RadioStation) {
+                val urlKey = normalizeUrlKey(station.streamUrl)
                 val nameKey = ArabicTextUtils.normalizeForSearch(station.name)
-                if (urlKey !in seenUrls && nameKey !in seenNames) {
-                    seenUrls.add(urlKey)
-                    seenNames.add(nameKey)
-                    result.add(station)
+                val existingIndex = indexByUrl[urlKey] ?: indexByName[nameKey]
+                if (existingIndex != null) {
+                    val existing = result[existingIndex]
+                    val merged = mergeFallbackUrls(existing, station.allStreamUrls())
+                    result[existingIndex] = merged
+                    merged.allStreamUrls().forEach { u ->
+                        indexByUrl.putIfAbsent(normalizeUrlKey(u), existingIndex)
+                    }
+                    return
+                }
+                val newIndex = result.size
+                result.add(station)
+                indexByName[nameKey] = newIndex
+                station.allStreamUrls().forEach { u ->
+                    indexByUrl.putIfAbsent(normalizeUrlKey(u), newIndex)
                 }
             }
 
-            curatedArabCountryStations.forEach(::addIfUnique)
-            remote.forEach(::addIfUnique)
+            curatedArabCountryStations.forEach(::addOrMerge)
+            remote.forEach(::addOrMerge)
+
+            // Enrich official country stations with live health-checked Radio Browser mirrors
+            if (browserStations.isNotEmpty()) {
+                for (dto in browserStations) {
+                    val arabicCountry = COUNTRY_CODE_TO_ARABIC[dto.countryCode] ?: continue
+                    val normDtoName = ArabicTextUtils.normalizeForSearch(dto.name).lowercase()
+                    val isExcluded = EXCLUDED_OFFICIAL_COUNTRY_KEYWORDS.any { kw ->
+                        normDtoName.contains(ArabicTextUtils.normalizeForSearch(kw).lowercase())
+                    }
+                    if (isExcluded) continue
+
+                    val candidateUrls = listOfNotNull(dto.streamUrl, dto.fallbackUrl)
+                    // Prefer attaching to the primary official station for that country (first matching country station)
+                    val targetIdx = result.indexOfFirst { st ->
+                        st.category == RadioCategory.COUNTRIES && st.countryName == arabicCountry
+                    }
+                    if (targetIdx >= 0) {
+                        val updated = mergeFallbackUrls(result[targetIdx], candidateUrls)
+                        result[targetIdx] = updated
+                        updated.allStreamUrls().forEach { u ->
+                            indexByUrl.putIfAbsent(normalizeUrlKey(u), targetIdx)
+                        }
+                    }
+                }
+            }
+
             return result
         }
 

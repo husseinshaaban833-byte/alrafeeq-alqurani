@@ -68,7 +68,134 @@ class RadioFeatureRobolectricTest {
         assertEquals(2, parsed.size)
         assertEquals("1", parsed[0].id)
         assertEquals("https://backup.qurango.net/radio/ibrahim_alakdar", parsed[0].url)
+        assertEquals("http://backup.qurango.net/radio/ibrahim_alakdar", parsed[0].fallbackUrl)
         assertEquals("https://example.com/sa.png", parsed[1].imageUrl)
+        assertEquals(null, parsed[1].fallbackUrl)
+    }
+
+    @Test
+    fun `RadioApiService parses Radio Browser payload and filters broken or non-Arab streams`() {
+        val sampleJson = """
+            [
+              {
+                "stationuuid": "kw-live-1",
+                "name": "Kuwait Quran Live",
+                "url": "https://kw.example.com/redirect",
+                "url_resolved": "https://kw.example.com/live.m3u8",
+                "countrycode": "KW",
+                "lastcheckok": 1,
+                "favicon": "https://kw.example.com/icon.png"
+              },
+              {
+                "stationuuid": "eg-broken",
+                "name": "Broken Egypt Stream",
+                "url": "https://eg.example.com/broken.mp3",
+                "url_resolved": "https://eg.example.com/broken.mp3",
+                "countrycode": "EG",
+                "lastcheckok": 0
+              },
+              {
+                "stationuuid": "us-live",
+                "name": "US Stream",
+                "url": "https://us.example.com/live.mp3",
+                "countrycode": "US",
+                "lastcheckok": 1
+              }
+            ]
+        """.trimIndent()
+
+        val parsed = RadioApiService.parseRadioBrowserJson(sampleJson)
+        assertEquals(1, parsed.size)
+        assertEquals("kw-live-1", parsed[0].id)
+        assertEquals("https://kw.example.com/live.m3u8", parsed[0].streamUrl)
+        assertEquals("https://kw.example.com/redirect", parsed[0].fallbackUrl)
+        assertEquals("KW", parsed[0].countryCode)
+    }
+
+    @Test
+    fun `RadioRepository merges alternate urls from matching remote and Radio Browser stations for EG SA KW`() {
+        val remoteDtos = listOf(
+            RawRadioDto(
+                id = "901",
+                name = "إذاعة القرآن الكريم من القاهرة",
+                url = "https://mirror-cairo.example.com/stream.mp3",
+                imageUrl = null,
+                recentDate = null,
+                fallbackUrl = "http://mirror-cairo.example.com/stream.mp3"
+            )
+        )
+        val browserDtos = listOf(
+            com.example.radio.RadioBrowserStationDto(
+                id = "rb_kw_official",
+                name = "Quran Radio Kuwait",
+                streamUrl = "https://kw-verified.example.com/quran.m3u8",
+                fallbackUrl = null,
+                countryCode = "KW",
+                isLiveVerified = true
+            ),
+            com.example.radio.RadioBrowserStationDto(
+                id = "rb_kw_fatwa",
+                name = "Kuwait Fatwa Radio",
+                streamUrl = "https://kw-fatwa.example.com/fatwa.mp3",
+                fallbackUrl = null,
+                countryCode = "KW",
+                isLiveVerified = true
+            ),
+            com.example.radio.RadioBrowserStationDto(
+                id = "rb_sa_live",
+                name = "Saudi Holy Quran",
+                streamUrl = "https://sa-verified.example.com/quran.mp3",
+                fallbackUrl = null,
+                countryCode = "SA",
+                isLiveVerified = true
+            )
+        )
+
+        val merged = RadioRepository.mergeCuratedAndRemote(
+            remote = remoteDtos.map { RadioRepository.classifyRawStation(it) },
+            browserStations = browserDtos
+        )
+
+        val cairo = merged.first { it.id == "country_eg_cairo" }
+        val saudi = merged.first { it.id == "country_sa_official" }
+        val makkah = merged.first { it.id == "country_sa_makkah" }
+        val kuwait = merged.first { it.id == "country_kw_official" }
+
+        assertTrue(cairo.allStreamUrls().contains("https://mirror-cairo.example.com/stream.mp3"))
+        assertTrue(cairo.allStreamUrls().contains("http://mirror-cairo.example.com/stream.mp3"))
+        assertTrue(saudi.allStreamUrls().contains("https://sa-verified.example.com/quran.mp3"))
+        assertTrue(kuwait.allStreamUrls().contains("https://kw-verified.example.com/quran.m3u8"))
+        assertFalse(kuwait.allStreamUrls().contains("https://kw-fatwa.example.com/fatwa.mp3"))
+
+        assertTrue(cairo.allStreamUrls().size >= 3)
+        assertTrue(saudi.allStreamUrls().size >= 3)
+        assertTrue(makkah.allStreamUrls().size >= 3)
+        assertTrue(kuwait.allStreamUrls().size >= 3)
+    }
+
+    @Test
+    fun `RadioStation allStreamUrls preserves primary order deduplicates and skips invalid urls`() {
+        val station = com.example.radio.RadioStation(
+            id = "test_station",
+            name = "Test Radio",
+            streamUrl = "https://primary.example.com/live.mp3",
+            fallbackUrls = listOf(
+                "https://primary.example.com/live.mp3",
+                "  ",
+                "ftp://ignored.example.com/live.mp3",
+                "https://backup1.example.com/live.m3u8",
+                "http://backup2.example.com/live.mp3",
+                "https://backup1.example.com/live.m3u8"
+            )
+        )
+        assertEquals(
+            listOf(
+                "https://primary.example.com/live.mp3",
+                "https://backup1.example.com/live.m3u8",
+                "http://backup2.example.com/live.mp3"
+            ),
+            station.allStreamUrls()
+        )
     }
 
     @Test
