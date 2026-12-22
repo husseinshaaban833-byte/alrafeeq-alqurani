@@ -76,4 +76,33 @@ class MadaniImagesMushafTest {
         assertFalse(MadaniPageImageRepository.isValidImageBytes(html))
         assertFalse(MadaniPageImageRepository.isValidImageBytes(ByteArray(100)))
     }
+
+    @Test
+    fun tapZone_matchesArabicRtlMushafErgonomics() {
+        val width = 1000f
+        // Left edge -> NEXT page (التالي)
+        assertEquals(
+            com.example.mushafs.madaniimages.TapZoneAction.NEXT_PAGE,
+            com.example.mushafs.madaniimages.resolvePageTapZone(tapX = 120f, widthPx = width, zoomScale = 1f)
+        )
+        // Right edge -> PREVIOUS page (السابق)
+        assertEquals(
+            com.example.mushafs.madaniimages.TapZoneAction.PREVIOUS_PAGE,
+            com.example.mushafs.madaniimages.resolvePageTapZone(tapX = 880f, widthPx = width, zoomScale = 1f)
+        )
+        // Center -> TOGGLE bars / full screen
+        assertEquals(
+            com.example.mushafs.madaniimages.TapZoneAction.TOGGLE_BARS,
+            com.example.mushafs.madaniimages.resolvePageTapZone(tapX = 500f, widthPx = width, zoomScale = 1f)
+        )
+        // While zoomed in -> edge taps only toggle bars to avoid accidental page turns
+        assertEquals(
+            com.example.mushafs.madaniimages.TapZoneAction.TOGGLE_BARS,
+            com.example.mushafs.madaniimages.resolvePageTapZone(tapX = 80f, widthPx = width, zoomScale = 1.8f)
+        )
+        assertEquals(
+            com.example.mushafs.madaniimages.TapZoneAction.TOGGLE_BARS,
+            com.example.mushafs.madaniimages.resolvePageTapZone(tapX = 920f, widthPx = width, zoomScale = 1.8f)
+        )
+    }
 }

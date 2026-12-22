@@ -91,6 +91,7 @@ internal fun MadaniIndexSheet(
     onSelectPage: (Int) -> Unit,
     onDeleteBookmark: (String) -> Unit,
     onOpenBookmarksScreen: () -> Unit,
+    onOpenSearch: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -110,13 +111,30 @@ internal fun MadaniIndexSheet(
                 .heightIn(max = 560.dp)
                 .padding(bottom = 20.dp)
         ) {
-            Text(
-                text = "فهرس المصحف المصوّر",
-                fontFamily = CalligraphyFontFamily,
-                fontSize = 22.sp,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
-            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = "فهرس المصحف المصوّر",
+                    fontFamily = CalligraphyFontFamily,
+                    fontSize = 22.sp,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                IconButton(
+                    onClick = onOpenSearch,
+                    modifier = Modifier.testTag("madani_img_index_open_search_btn")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Search,
+                        contentDescription = "البحث في آيات المصحف",
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
             TabRow(
                 selectedTabIndex = selectedTab,
                 containerColor = MaterialTheme.colorScheme.surface,
