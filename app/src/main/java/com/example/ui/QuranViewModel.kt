@@ -283,7 +283,7 @@ class QuranViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), IslamicFrameStyle.MADINAH_MUSHAF)
     val displayMode: StateFlow<ReadingDisplayMode> = appSettings.map {
         if (it.browseMode == BrowseMode.PAGE_BY_PAGE) ReadingDisplayMode.MUSHAF_PAGE else ReadingDisplayMode.FLOW_LIST
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), ReadingDisplayMode.FLOW_LIST)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), ReadingDisplayMode.MUSHAF_PAGE)
     val fontSizeSp: StateFlow<Int> = appSettings.map { it.fontSizeSp }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), 24)
     val showTajweed: StateFlow<Boolean> = appSettings.map { it.showTajweed }

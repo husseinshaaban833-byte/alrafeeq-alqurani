@@ -20,7 +20,7 @@ enum class BrowseMode(val arabicLabel: String, val description: String) {
 
     companion object {
         fun fromRaw(raw: String?): BrowseMode =
-            entries.firstOrNull { it.name == raw } ?: CONTINUOUS_SCROLL
+            entries.firstOrNull { it.name == raw } ?: PAGE_BY_PAGE
     }
 }
 
@@ -269,7 +269,7 @@ data class AppSettings(
     // 1. العرض والمظهر
     val keepScreenOn: Boolean = true,
     val appLanguage: AppLanguage = AppLanguage.ARABIC,
-    val browseMode: BrowseMode = BrowseMode.CONTINUOUS_SCROLL,
+    val browseMode: BrowseMode = BrowseMode.PAGE_BY_PAGE,
     val surahLoadMode: SurahLoadMode = SurahLoadMode.SINGLE_SURAH,
     val lastReadBehavior: LastReadBehavior = LastReadBehavior.AUTO_RESUME,
     val isDarkMode: Boolean = true,

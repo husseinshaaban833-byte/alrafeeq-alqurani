@@ -71,7 +71,7 @@ class UserPreferencesDataStore(private val context: Context) {
 
     val displayMode: Flow<ReadingDisplayMode> = dataStore.data.map { prefs ->
         val raw = prefs[Keys.DISPLAY_MODE]
-        ReadingDisplayMode.entries.firstOrNull { it.name == raw } ?: ReadingDisplayMode.FLOW_LIST
+        ReadingDisplayMode.entries.firstOrNull { it.name == raw } ?: ReadingDisplayMode.MUSHAF_PAGE
     }
 
     val fontSizeSp: Flow<Int> = dataStore.data.map { (it[Keys.FONT_SIZE_SP] ?: 24).coerceIn(18, 70) }

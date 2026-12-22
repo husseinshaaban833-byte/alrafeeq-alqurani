@@ -54,6 +54,7 @@ import androidx.compose.material.icons.filled.BookmarkAdded
 import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Flag
+import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.Settings
@@ -131,6 +132,7 @@ import com.example.data.model.FavoriteAyah
 import com.example.data.model.IslamicFrameStyle
 import com.example.data.model.QuranTextAlign
 import com.example.data.model.ReaderTheme
+import com.example.data.model.RepeatMode
 import com.example.data.model.SurahLoadMode
 import com.example.ui.CloudUiState
 import com.example.ui.QuranViewModel
@@ -667,10 +669,19 @@ fun MushafScreen(
                     border = BorderStroke(0.5.dp, palette.border)
                 ) {
                     val currentAnchorAyah = currentReadingAyah
-                        ?.takeIf { it.surahNumber == surahDetail?.info?.number }
+                        ?.takeIf { anchor ->
+                            surahDetail?.ayahs?.any { it.globalNumber == anchor.globalNumber } == true
+                        }
                         ?: surahDetail?.ayahs?.firstOrNull()
                     val currentPageNum = currentAnchorAyah?.page ?: (surahDetail?.info?.startPage ?: 1)
                     val currentPageBookmark = pageBookmarksByPage[currentPageNum]
+                    val currentPageAyahs = remember(surahDetail?.ayahs, currentPageNum) {
+                        surahDetail?.ayahs.orEmpty().filter { it.page == currentPageNum }
+                    }
+                    val isRecitingCurrentPage = audioState.isPlaying && currentPageAyahs.any { ayah ->
+                        audioState.surahNumber == ayah.surahNumber &&
+                            audioState.currentAyahNumber == ayah.numberInSurah
+                    }
 
                     val saveIconScale by animateFloatAsState(
                         targetValue = if (showSavedFeedback) 1.18f else 1f,
@@ -851,17 +862,56 @@ fun MushafScreen(
 
                                 IconButton(
                                     onClick = {
-                                        val surahNum = surahDetail?.info?.number ?: 1
-                                        viewModel.playSurahAyah(surahNum, 1)
-                                        onOpenAudioPlayer()
+                                        if (isRecitingCurrentPage) {
+                                            viewModel.audioPlayer.togglePlayPause()
+                                        } else {
+                                            val detail = surahDetail
+                                            val livePageAyahs = if (detail != null && detail.ayahs.isNotEmpty()) {
+                                                when (browseMode) {
+                                                    BrowseMode.PAGE_BY_PAGE -> {
+                                                        val pageList = detail.ayahs.groupBy { it.page }.toSortedMap().values.toList()
+                                                        val pageIdx = (listState.firstVisibleItemIndex - 1)
+                                                            .coerceIn(0, (pageList.size - 1).coerceAtLeast(0))
+                                                        pageList.getOrNull(pageIdx).orEmpty()
+                                                    }
+                                                    BrowseMode.CONTINUOUS_SCROLL -> {
+                                                        val idx = (listState.firstVisibleItemIndex - 1)
+                                                            .coerceIn(0, detail.ayahs.lastIndex)
+                                                        val visiblePage = detail.ayahs[idx].page
+                                                        detail.ayahs.filter { it.page == visiblePage }
+                                                    }
+                                                    BrowseMode.SWIPE_UP -> {
+                                                        val visiblePage = detail.ayahs.getOrNull(pagerState.currentPage)?.page
+                                                            ?: currentPageNum
+                                                        detail.ayahs.filter { it.page == visiblePage }
+                                                    }
+                                                }
+                                            } else {
+                                                emptyList()
+                                            }
+                                            val startAyah = livePageAyahs.firstOrNull() ?: currentAnchorAyah
+                                            val targetSurahNum = startAyah?.surahNumber ?: (detail?.info?.number ?: 1)
+                                            val targetAyahNum = startAyah?.numberInSurah ?: 1
+                                            viewModel.audioPlayer.setRepeatMode(RepeatMode.NONE)
+                                            viewModel.playSurahAyah(targetSurahNum, targetAyahNum)
+                                            onOpenAudioPlayer()
+                                        }
                                     },
                                     modifier = Modifier
                                         .size(width = actionBtnWidth, height = 48.dp)
                                         .testTag("mushaf_play_surah_button")
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Filled.PlayArrow,
-                                        contentDescription = "تشغيل السورة",
+                                        imageVector = if (isRecitingCurrentPage) {
+                                            Icons.Filled.Pause
+                                        } else {
+                                            Icons.Filled.PlayArrow
+                                        },
+                                        contentDescription = if (isRecitingCurrentPage) {
+                                            "إيقاف تلاوة الصفحة مؤقتاً"
+                                        } else {
+                                            "تلاوة الصفحة الحالية"
+                                        },
                                         tint = palette.accent
                                     )
                                 }

@@ -138,10 +138,10 @@ class SettingsRepository(private val context: Context) {
 
     val settingsFlow: Flow<AppSettings> = dataStore.data.map { prefs ->
         val legacyDisplayMode = prefs[Keys.DISPLAY_MODE]
-        val defaultBrowseMode = if (legacyDisplayMode == ReadingDisplayMode.MUSHAF_PAGE.name) {
-            BrowseMode.PAGE_BY_PAGE
-        } else {
+        val defaultBrowseMode = if (legacyDisplayMode == ReadingDisplayMode.FLOW_LIST.name) {
             BrowseMode.CONTINUOUS_SCROLL
+        } else {
+            BrowseMode.PAGE_BY_PAGE
         }
         val browseMode = prefs[Keys.BROWSE_MODE]?.let { BrowseMode.fromRaw(it) } ?: defaultBrowseMode
         val boldEnabled = prefs[Keys.IS_QURAN_TEXT_BOLD] ?: true
