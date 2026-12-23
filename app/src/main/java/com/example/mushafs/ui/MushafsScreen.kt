@@ -55,6 +55,8 @@ import com.example.mushafs.core.MushafDefinition
 import com.example.mushafs.core.MushafReadingPosition
 import com.example.mushafs.core.MushafSourceType
 import com.example.mushafs.core.MushafsRegistry
+import com.example.mushafs.qatar.QatarMushafProfile
+import com.example.mushafs.qatar.QatarMushafRuntimeState
 import com.example.ui.CloudUiState
 import com.example.ui.QuranViewModel
 import com.example.ui.components.IslamicGeometricBackground
@@ -88,7 +90,11 @@ fun MushafsScreen(
 
     val readingProgressState by viewModel.readingProgressState.collectAsStateWithLifecycle()
     val builtinProgress = (readingProgressState as? CloudUiState.Success)?.data
-    val definitions = MushafsRegistry.allDefinitions
+    val qatarMeta by QatarMushafRuntimeState.metadata.collectAsStateWithLifecycle()
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        QatarMushafRuntimeState.ensureLoaded(context)
+    }
+    val definitions = androidx.compose.runtime.remember(qatarMeta) { MushafsRegistry.allDefinitions }
 
     Box(
         modifier = Modifier
@@ -149,7 +155,9 @@ fun MushafsScreen(
                     val ayah = (builtinProgress?.lastAyahNumber ?: 1L).toInt()
                     "آخر موضع: سورة $surahName • ص ${ArabicTextUtils.toArabicDigits(page)} • آية ${ArabicTextUtils.toArabicDigits(ayah)}"
                 } else {
-                    if (pluginPos != null) {
+                    if (def.id == QatarMushafProfile.MUSHAF_ID && def.totalPages <= 0) {
+                        "غير منشور حالياً • اضغط لفتح لوحة المشرف ورفع الصفحات الأصلية"
+                    } else if (pluginPos != null) {
                         "آخر موضع: سورة ${pluginPos.surahName} • ص ${ArabicTextUtils.toArabicDigits(pluginPos.pageNumber)} من ${ArabicTextUtils.toArabicDigits(def.totalPages)}"
                     } else {
                         "ابدأ القراءة من الصفحة ١ من ${ArabicTextUtils.toArabicDigits(def.totalPages)}"
@@ -373,7 +381,11 @@ private fun MushafEditionCard(
                             MushafSourceType.MODULAR_PDF ->
                                 "ملف PDF مدمج • يدعم الوضع الأفقي وصفحتين متقابلتين وملء الشاشة والوضع السينمائي"
                             MushafSourceType.MODULAR_IMAGES ->
-                                "صور صفحات كاملة (٦٠٤ صفحة) مطابقة للمصحف الورقي • تمرير من اليمين لليسار وحفظ أوفلاين"
+                                if (definition.id == QatarMushafProfile.MUSHAF_ID) {
+                                    "صور أصلية معتمدة لمصحف قطر • نظام رفع وإدارة وفحص ونشر مستقل بدون افتراض ٦٠٤ صفحة"
+                                } else {
+                                    "صور صفحات كاملة (٦٠٤ صفحة) مطابقة للمصحف الورقي • تمرير من اليمين لليسار وحفظ أوفلاين"
+                                }
                             MushafSourceType.BUILTIN_TEXT ->
                                 "مصحف تفاعلي • يدعم التفاسير والخطوط والزخارف"
                         },
