@@ -33,6 +33,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.Login
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.filled.AccountTree
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.CalendarMonth
@@ -140,6 +141,7 @@ fun ToolsHubScreen(
     onOpenRadio: () -> Unit = {},
     onOpenVirtues: () -> Unit = {},
     onOpenTajweedGuide: () -> Unit = {},
+    onOpenMindMaps: () -> Unit = {},
     onOpenTasmee: () -> Unit = {},
     onOpenAdhkar: () -> Unit = {},
     onOpenDuas: () -> Unit = {},
@@ -256,6 +258,15 @@ fun ToolsHubScreen(
                             subtitle = "موسوعة فضائل السور والآيات والأوراد القرآنية المأثورة وأوقات قراءتها",
                             testTag = "tool_virtues_card",
                             onClick = onOpenVirtues
+                        )
+                    }
+                    item {
+                        ToolTileCard(
+                            icon = Icons.Filled.AccountTree,
+                            title = "خرائط القرآن | تدبر وفهم",
+                            subtitle = "خرائط ذهنية تفاعلية لمحاور السور، خريطة القرآن الكبرى، وضع الحافظ، والمقارنة الموضوعية",
+                            testTag = "tool_mind_maps_card",
+                            onClick = onOpenMindMaps
                         )
                     }
                     item {
