@@ -8,7 +8,6 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.mushafs.lazuli569.Lazuli569MushafPlugin
 import com.example.mushafs.madaniimages.MadaniImagesMushafPlugin
-import com.example.mushafs.qatar.QatarMushafPlugin
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
@@ -46,8 +45,7 @@ object MushafsRegistry {
     // Single modular registration point: remove a plugin entry to detach its Mushaf cleanly.
     val plugins: List<MushafPlugin> = listOf(
         Lazuli569MushafPlugin,
-        MadaniImagesMushafPlugin,
-        QatarMushafPlugin
+        MadaniImagesMushafPlugin
     )
 
     val allDefinitions: List<MushafDefinition>
