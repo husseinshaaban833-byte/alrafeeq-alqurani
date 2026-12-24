@@ -2,7 +2,11 @@ package com.example.duas
 
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,12 +23,14 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.TextDecrease
 import androidx.compose.material.icons.filled.TextIncrease
 import androidx.compose.material3.Button
@@ -41,8 +47,16 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -57,6 +71,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.ui.theme.CalligraphyFontFamily
 import com.example.util.ArabicTextUtils
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 
 @Composable
 fun DuasHubScreen(
@@ -89,6 +107,8 @@ fun DuasHubScreen(
             state = state,
             onBack = { viewModel.closeDetail() },
             onAdjustFontSize = { viewModel.adjustFontSize(it) },
+            onToggleSidebars = { viewModel.toggleReadingSidebars() },
+            onSpeedChange = { viewModel.setAutoScrollSpeed(it) },
             onToggleFavorite = { viewModel.toggleFavorite(it) },
             onCopy = onCopy,
             onShareText = onShareText,
@@ -116,7 +136,9 @@ fun DuasHubScreen(
                 subtitle = state.catalog?.let {
                     "${ArabicTextUtils.toArabicDigits(it.books.size)} مصادر معتمدة • ${ArabicTextUtils.toArabicDigits(it.entries.size)} دعاء"
                 } ?: stringResource(R.string.duas_subtitle),
+                showSidebars = state.showReadingSidebars,
                 onBack = onBack,
+                onToggleSidebars = { viewModel.toggleReadingSidebars() },
                 onDecreaseFont = { viewModel.adjustFontSize(-1) },
                 onIncreaseFont = { viewModel.adjustFontSize(1) }
             )
@@ -341,6 +363,9 @@ fun DuasHubScreen(
                                 keyPrefix = "fav_",
                                 emptyTitle = "لا توجد أدعية في المفضلة بعد",
                                 emptySubtitle = "اضغط على أيقونة القلب بجانب أي دعاء لحفظه هنا والرجوع إليه سريعاً.",
+                                showSidebars = state.showReadingSidebars,
+                                autoScrollSpeed = state.autoScrollSpeed,
+                                onSpeedChange = { viewModel.setAutoScrollSpeed(it) },
                                 onToggleFavorite = { viewModel.toggleFavorite(it) },
                                 onCopy = onCopy,
                                 onShareText = onShareText,
@@ -359,6 +384,9 @@ fun DuasHubScreen(
                                 keyPrefix = "rec_",
                                 emptyTitle = "لم تقرأ أي دعاء بعد",
                                 emptySubtitle = "ستظهر هنا الأدعية التي تتصفحها أو تنسخها أو تشاركها تلقائياً.",
+                                showSidebars = state.showReadingSidebars,
+                                autoScrollSpeed = state.autoScrollSpeed,
+                                onSpeedChange = { viewModel.setAutoScrollSpeed(it) },
                                 onToggleFavorite = { viewModel.toggleFavorite(it) },
                                 onCopy = onCopy,
                                 onShareText = onShareText,
@@ -374,6 +402,9 @@ fun DuasHubScreen(
                                 keyPrefix = "all_",
                                 emptyTitle = "لا توجد أدعية",
                                 emptySubtitle = "",
+                                showSidebars = state.showReadingSidebars,
+                                autoScrollSpeed = state.autoScrollSpeed,
+                                onSpeedChange = { viewModel.setAutoScrollSpeed(it) },
                                 onToggleFavorite = { viewModel.toggleFavorite(it) },
                                 onCopy = onCopy,
                                 onShareText = onShareText,
@@ -395,35 +426,178 @@ private fun DuaEntryLazyList(
     keyPrefix: String,
     emptyTitle: String,
     emptySubtitle: String,
+    showSidebars: Boolean,
+    autoScrollSpeed: Float,
+    onSpeedChange: (Float) -> Unit,
     onToggleFavorite: (String) -> Unit,
     onCopy: (DuaEntry) -> Unit,
     onShareText: (DuaEntry) -> Unit,
     onShareImage: (DuaEntry) -> Unit,
-    onMarkRead: (String) -> Unit
+    onMarkRead: (String) -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        if (entries.isEmpty()) {
-            item {
-                EmptyDuasMessage(title = emptyTitle, subtitle = emptySubtitle)
+    val listState = rememberLazyListState()
+    val coroutineScope = rememberCoroutineScope()
+    val isUserDragging by listState.interactionSource.collectIsDraggedAsState()
+
+    var isAutoScrolling by remember(keyPrefix) { mutableStateOf(false) }
+    var sidebarsExpanded by remember(keyPrefix) { mutableStateOf(true) }
+    var sidebarInteractionNonce by remember { mutableIntStateOf(0) }
+
+    val latestSpeed by rememberUpdatedState(autoScrollSpeed)
+    val latestIsUserDragging by rememberUpdatedState(isUserDragging)
+    val totalCount = entries.size
+
+    LaunchedEffect(showSidebars, totalCount) {
+        if (!showSidebars || totalCount <= 0) {
+            isAutoScrolling = false
+        }
+    }
+
+    // Auto-collapse sidebars to slim translucent handles after 5.5s idle (matching the text Mushaf)
+    LaunchedEffect(showSidebars, sidebarsExpanded, isAutoScrolling, sidebarInteractionNonce) {
+        if (showSidebars && sidebarsExpanded && !isAutoScrolling) {
+            delay(5500L)
+            sidebarsExpanded = false
+        }
+    }
+
+    // Smooth frame-synced auto-scroll loop driven by the right-edge speed rail
+    LaunchedEffect(isAutoScrolling, listState, totalCount) {
+        if (!isAutoScrolling || totalCount <= 0) return@LaunchedEffect
+        var lastFrameNanos = 0L
+        val basePxPerSecond = 46f
+        while (isActive) {
+            val deltaPx = withFrameNanos { frameNanos ->
+                if (lastFrameNanos == 0L || latestIsUserDragging) {
+                    lastFrameNanos = frameNanos
+                    0f
+                } else {
+                    val dtSec = ((frameNanos - lastFrameNanos) / 1_000_000_000f).coerceIn(0f, 0.05f)
+                    lastFrameNanos = frameNanos
+                    basePxPerSecond * latestSpeed * dtSec
+                }
             }
-        } else {
-            items(entries, key = { "$keyPrefix${it.id}" }) { entry ->
-                DuaEntryCard(
-                    entry = entry,
-                    isFavorite = state.favoriteIds.contains(entry.id),
-                    fontSizeOffsetSp = state.fontSizeOffsetSp,
-                    onToggleFavorite = { onToggleFavorite(entry.id) },
-                    onCopy = { onCopy(entry) },
-                    onShareText = { onShareText(entry) },
-                    onShareImage = { onShareImage(entry) },
-                    onReadInteract = { onMarkRead(entry.id) }
-                )
+            if (latestIsUserDragging) {
+                delay(120L)
+                lastFrameNanos = 0L
+                continue
+            }
+            if (deltaPx > 0f) {
+                if (!listState.canScrollForward) {
+                    isAutoScrolling = false
+                    break
+                }
+                try {
+                    listState.scrollBy(deltaPx)
+                } catch (_: CancellationException) {
+                    if (!isActive) break
+                    delay(900L)
+                    lastFrameNanos = 0L
+                }
             }
         }
+    }
+
+    val progressState by remember(listState, totalCount) {
+        derivedStateOf {
+            when {
+                totalCount <= 0 -> 0 to 0f
+                totalCount == 1 -> 0 to 1f
+                !listState.canScrollForward -> (totalCount - 1) to 1f
+                else -> {
+                    val firstIdx = listState.firstVisibleItemIndex.coerceIn(0, totalCount - 1)
+                    val firstVisible = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == firstIdx }
+                    val intra = if (firstVisible != null && firstVisible.size > 0) {
+                        (listState.firstVisibleItemScrollOffset.toFloat() / firstVisible.size.toFloat()).coerceIn(0f, 0.99f)
+                    } else {
+                        0f
+                    }
+                    val fraction = ((firstIdx + intra) / (totalCount - 1).coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
+                    firstIdx to fraction
+                }
+            }
+        }
+    }
+
+    val metrics = remember(totalCount, progressState, autoScrollSpeed) {
+        DuasReadingProgressCalculator.compute(
+            totalCount = totalCount,
+            currentIndex = progressState.first,
+            progressFraction = progressState.second,
+            speedMultiplier = autoScrollSpeed
+        )
+    }
+
+    val horizontalPadding by animateDpAsState(
+        targetValue = if (showSidebars && totalCount > 0 && sidebarsExpanded) 48.dp else 16.dp,
+        animationSpec = tween(220),
+        label = "duas_list_horizontal_padding"
+    )
+
+    Box(modifier = modifier.fillMaxSize()) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag("duas_entry_list"),
+            contentPadding = PaddingValues(
+                start = horizontalPadding,
+                end = horizontalPadding,
+                top = 16.dp,
+                bottom = 24.dp
+            ),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            if (entries.isEmpty()) {
+                item {
+                    EmptyDuasMessage(title = emptyTitle, subtitle = emptySubtitle)
+                }
+            } else {
+                items(entries, key = { "$keyPrefix${it.id}" }) { entry ->
+                    DuaEntryCard(
+                        entry = entry,
+                        isFavorite = state.favoriteIds.contains(entry.id),
+                        fontSizeOffsetSp = state.fontSizeOffsetSp,
+                        onToggleFavorite = { onToggleFavorite(entry.id) },
+                        onCopy = { onCopy(entry) },
+                        onShareText = { onShareText(entry) },
+                        onShareImage = { onShareImage(entry) },
+                        onReadInteract = { onMarkRead(entry.id) }
+                    )
+                }
+            }
+        }
+
+        DuasReadingSidebarsOverlay(
+            metrics = metrics,
+            isVisible = showSidebars && totalCount > 0,
+            isExpanded = sidebarsExpanded,
+            isAutoScrolling = isAutoScrolling,
+            autoScrollSpeed = autoScrollSpeed,
+            onToggleAutoScroll = {
+                isAutoScrolling = !isAutoScrolling
+                sidebarInteractionNonce++
+            },
+            onSpeedChange = { speed ->
+                onSpeedChange(speed)
+                sidebarInteractionNonce++
+            },
+            onSeekFraction = { fraction ->
+                val targetIndex = DuasReadingProgressCalculator.targetIndexForSeek(totalCount, fraction)
+                coroutineScope.launch {
+                    listState.scrollToItem(targetIndex)
+                }
+                sidebarInteractionNonce++
+            },
+            onInteraction = {
+                sidebarInteractionNonce++
+            },
+            onRevealSidebars = {
+                sidebarsExpanded = true
+                sidebarInteractionNonce++
+            }
+        )
     }
 }
 
@@ -434,6 +608,8 @@ private fun DuasDetailListScreen(
     state: DuasUiState,
     onBack: () -> Unit,
     onAdjustFontSize: (Int) -> Unit,
+    onToggleSidebars: () -> Unit,
+    onSpeedChange: (Float) -> Unit,
     onToggleFavorite: (String) -> Unit,
     onCopy: (DuaEntry) -> Unit,
     onShareText: (DuaEntry) -> Unit,
@@ -463,7 +639,9 @@ private fun DuasDetailListScreen(
             DuasTopHeader(
                 title = title,
                 subtitle = subtitle,
+                showSidebars = state.showReadingSidebars,
                 onBack = onBack,
+                onToggleSidebars = onToggleSidebars,
                 onDecreaseFont = { onAdjustFontSize(-1) },
                 onIncreaseFont = { onAdjustFontSize(1) }
             )
@@ -474,11 +652,15 @@ private fun DuasDetailListScreen(
                 keyPrefix = "det_",
                 emptyTitle = "لا توجد أدعية في هذا القسم",
                 emptySubtitle = "اختر مصدراً أو تصنيفاً آخر لعرض الأدعية المتاحة.",
+                showSidebars = state.showReadingSidebars,
+                autoScrollSpeed = state.autoScrollSpeed,
+                onSpeedChange = onSpeedChange,
                 onToggleFavorite = onToggleFavorite,
                 onCopy = onCopy,
                 onShareText = onShareText,
                 onShareImage = onShareImage,
-                onMarkRead = onMarkRead
+                onMarkRead = onMarkRead,
+                modifier = Modifier.weight(1f)
             )
         }
     }
@@ -488,7 +670,9 @@ private fun DuasDetailListScreen(
 private fun DuasTopHeader(
     title: String,
     subtitle: String,
+    showSidebars: Boolean,
     onBack: () -> Unit,
+    onToggleSidebars: () -> Unit,
     onDecreaseFont: () -> Unit,
     onIncreaseFont: () -> Unit
 ) {
@@ -529,6 +713,18 @@ private fun DuasTopHeader(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
+                )
+            }
+            IconButton(
+                onClick = onToggleSidebars,
+                modifier = Modifier
+                    .size(48.dp)
+                    .testTag("duas_sidebars_toggle_btn")
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Speed,
+                    contentDescription = if (showSidebars) "إخفاء شريطي القراءة" else "إظهار شريطي القراءة",
+                    tint = if (showSidebars) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
             IconButton(

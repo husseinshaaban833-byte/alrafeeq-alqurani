@@ -42,7 +42,9 @@ class DuasViewModel(application: Application) : AndroidViewModel(application) {
                     it.copy(
                         favoriteIds = prefs.favoriteIds,
                         recentReadIds = prefs.recentReadIds,
-                        fontSizeOffsetSp = prefs.fontSizeOffsetSp
+                        fontSizeOffsetSp = prefs.fontSizeOffsetSp,
+                        autoScrollSpeed = prefs.autoScrollSpeed,
+                        showReadingSidebars = prefs.showReadingSidebars
                     )
                 }
             }
@@ -94,6 +96,25 @@ class DuasViewModel(application: Application) : AndroidViewModel(application) {
         }
         viewModelScope.launch {
             repository.adjustFontSizeOffset(delta)
+        }
+    }
+
+    fun setAutoScrollSpeed(speed: Float) {
+        val clamped = speed.coerceIn(
+            com.example.util.ReadingScopeProgressCalculator.MIN_SCROLL_SPEED,
+            com.example.util.ReadingScopeProgressCalculator.MAX_SCROLL_SPEED
+        )
+        _uiState.update { it.copy(autoScrollSpeed = clamped) }
+        viewModelScope.launch {
+            repository.setAutoScrollSpeed(clamped)
+        }
+    }
+
+    fun toggleReadingSidebars() {
+        val next = !_uiState.value.showReadingSidebars
+        _uiState.update { it.copy(showReadingSidebars = next) }
+        viewModelScope.launch {
+            repository.setShowReadingSidebars(next)
         }
     }
 

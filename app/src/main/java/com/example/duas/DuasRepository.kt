@@ -3,10 +3,13 @@ package com.example.duas
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import com.example.util.ReadingScopeProgressCalculator
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -21,6 +24,8 @@ class DuasRepository(private val context: Context) {
         val FAVORITES_JSON = stringPreferencesKey("favorites_json")
         val RECENT_IDS_JSON = stringPreferencesKey("recent_ids_json")
         val FONT_SIZE_OFFSET = intPreferencesKey("font_size_offset_sp")
+        val AUTO_SCROLL_SPEED = floatPreferencesKey("auto_scroll_speed")
+        val SHOW_READING_SIDEBARS = booleanPreferencesKey("show_reading_sidebars")
     }
 
     val prefsFlow: Flow<DuasUserPrefs> = context.duasDataStore.data
@@ -32,7 +37,12 @@ class DuasRepository(private val context: Context) {
             DuasUserPrefs(
                 favoriteIds = decodeStringList(prefs[Keys.FAVORITES_JSON]).toSet(),
                 recentReadIds = decodeStringList(prefs[Keys.RECENT_IDS_JSON]),
-                fontSizeOffsetSp = (prefs[Keys.FONT_SIZE_OFFSET] ?: 0).coerceIn(-4, 12)
+                fontSizeOffsetSp = (prefs[Keys.FONT_SIZE_OFFSET] ?: 0).coerceIn(-4, 12),
+                autoScrollSpeed = (prefs[Keys.AUTO_SCROLL_SPEED] ?: 1.0f).coerceIn(
+                    ReadingScopeProgressCalculator.MIN_SCROLL_SPEED,
+                    ReadingScopeProgressCalculator.MAX_SCROLL_SPEED
+                ),
+                showReadingSidebars = prefs[Keys.SHOW_READING_SIDEBARS] ?: true
             )
         }
 
@@ -59,6 +69,22 @@ class DuasRepository(private val context: Context) {
         context.duasDataStore.edit { prefs ->
             val current = prefs[Keys.FONT_SIZE_OFFSET] ?: 0
             prefs[Keys.FONT_SIZE_OFFSET] = (current + delta).coerceIn(-4, 12)
+        }
+    }
+
+    suspend fun setAutoScrollSpeed(speed: Float) {
+        val clamped = speed.coerceIn(
+            ReadingScopeProgressCalculator.MIN_SCROLL_SPEED,
+            ReadingScopeProgressCalculator.MAX_SCROLL_SPEED
+        )
+        context.duasDataStore.edit { prefs ->
+            prefs[Keys.AUTO_SCROLL_SPEED] = clamped
+        }
+    }
+
+    suspend fun setShowReadingSidebars(show: Boolean) {
+        context.duasDataStore.edit { prefs ->
+            prefs[Keys.SHOW_READING_SIDEBARS] = show
         }
     }
 

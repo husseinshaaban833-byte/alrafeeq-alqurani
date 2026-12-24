@@ -68,7 +68,9 @@ sealed interface DuasDetailSelection {
 data class DuasUserPrefs(
     val favoriteIds: Set<String> = emptySet(),
     val recentReadIds: List<String> = emptyList(),
-    val fontSizeOffsetSp: Int = 0
+    val fontSizeOffsetSp: Int = 0,
+    val autoScrollSpeed: Float = 1.0f,
+    val showReadingSidebars: Boolean = true
 )
 
 @Immutable
@@ -81,5 +83,7 @@ data class DuasUiState(
     val favoriteIds: Set<String> = emptySet(),
     val recentReadIds: List<String> = emptyList(),
     val fontSizeOffsetSp: Int = 0,
+    val autoScrollSpeed: Float = 1.0f,
+    val showReadingSidebars: Boolean = true,
     val errorMessage: String? = null
 )
