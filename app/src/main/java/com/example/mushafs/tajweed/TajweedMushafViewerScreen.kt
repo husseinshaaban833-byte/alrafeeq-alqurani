@@ -661,6 +661,7 @@ fun TajweedMushafViewerScreen(
                     .align(Alignment.TopCenter)
                     .statusBarsPadding()
                     .padding(top = if (barsVisible) 66.dp else 14.dp)
+                    .minimumInteractiveComponentSize()
                     .clickable {
                         zoomScale = 1f
                         panOffset = Offset.Zero
@@ -951,9 +952,11 @@ private fun TajweedTopHeaderBar(
                     Column(
                         modifier = Modifier
                             .weight(1f)
+                            .fillMaxHeight()
                             .clickable(onClick = onOpenIndex)
                             .padding(horizontal = 4.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
                     ) {
                         Text(
                             text = surahTitleOverride,
@@ -1167,6 +1170,7 @@ private fun TajweedBottomPageBar(
                     }
                     Surface(
                         modifier = Modifier
+                            .minimumInteractiveComponentSize()
                             .clickable(onClick = onOpenIndex)
                             .testTag("tajweed_page_badge"),
                         shape = RoundedCornerShape(16.dp),

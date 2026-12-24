@@ -60,6 +60,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -377,7 +378,9 @@ internal fun TajweedExtraPageDialog(
                             Surface(
                                 shape = RoundedCornerShape(20.dp),
                                 color = if (selected) AntiqueGold else Color.White.copy(alpha = 0.14f),
-                                modifier = Modifier.clickable { onSelectExtraPage(p) }
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .clickable { onSelectExtraPage(p) }
                             ) {
                                 Text(
                                     text = label,
