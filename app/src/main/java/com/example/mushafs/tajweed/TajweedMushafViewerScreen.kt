@@ -35,6 +35,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.OfflinePin
@@ -54,8 +55,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -108,6 +107,7 @@ import com.example.mushafs.core.MushafOrientationEffect
 import com.example.mushafs.core.MushafOrientationMode
 import com.example.mushafs.core.MushafPageLayoutMode
 import com.example.mushafs.core.MushafPageSurahSegment
+import com.example.mushafs.core.MushafSlimPageSlider
 import com.example.mushafs.core.MushafSpread
 import com.example.mushafs.core.MushafSpreadLayoutHelper
 import com.example.mushafs.core.MushafSystemBarsEffect
@@ -117,6 +117,7 @@ import com.example.ui.theme.AntiqueGold
 import com.example.ui.theme.CalligraphyFontFamily
 import com.example.ui.theme.LocalAppSettings
 import com.example.ui.theme.SoftGold
+import com.example.ui.theme.UiFontFamily
 import com.example.util.ArabicTextUtils
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -451,6 +452,7 @@ fun TajweedMushafViewerScreen(
             .testTag("tajweed_mushaf_viewer_screen")
     ) {
         val isLandscape = maxWidth.value > maxHeight.value
+        val isCompactLandscape = isLandscape && maxHeight.value < 520f
         val showTwoPageSpread = MushafSpreadLayoutHelper.shouldShowTwoPageSpread(
             layoutMode = activeLayoutMode,
             isLandscape = isLandscape,
@@ -532,6 +534,16 @@ fun TajweedMushafViewerScreen(
         }
 
         val barsVisible = !isFullScreen || controlsVisibleInFullScreen
+        val topBarHeightDp = if (isCompactLandscape) 45.dp else 59.dp
+        val bottomBarHeightDp = if (isCompactLandscape) {
+            if (isAudioActive) 104.dp else 49.dp
+        } else {
+            if (isAudioActive) 134.dp else 77.dp
+        }
+        val pageContentPadding = when {
+            !barsVisible || isFullScreen -> Modifier.padding(vertical = if (isCompactLandscape) 0.dp else 2.dp)
+            else -> Modifier.padding(top = topBarHeightDp, bottom = bottomBarHeightDp)
+        }
 
         // Full-screen RTL HorizontalPager
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
@@ -545,19 +557,7 @@ fun TajweedMushafViewerScreen(
             ) { pageIndex ->
                 val contentModifier = Modifier
                     .fillMaxSize()
-                    .then(
-                        if (barsVisible) {
-                            Modifier
-                                .statusBarsPadding()
-                                .navigationBarsPadding()
-                                .padding(
-                                    top = 60.dp,
-                                    bottom = if (isAudioActive) 144.dp else 88.dp
-                                )
-                        } else {
-                            Modifier.padding(vertical = 2.dp)
-                        }
-                    )
+                    .then(pageContentPadding)
 
                 if (showTwoPageSpread) {
                     val spread = spreads.getOrNull(pageIndex) ?: MushafSpread(1, null)
@@ -634,6 +634,7 @@ fun TajweedMushafViewerScreen(
                 isRecitingCurrentPage = isRecitingCurrentPage,
                 isResolvingAudio = isResolvingPageAudio,
                 isFullScreen = isFullScreen,
+                compactLandscape = isCompactLandscape,
                 onBack = {
                     if (isFullScreen || isCinematicMode) {
                         isFullScreen = false
@@ -644,6 +645,18 @@ fun TajweedMushafViewerScreen(
                     } else {
                         flushPositionNow()
                         onBackToMushafs()
+                    }
+                },
+                onToggleFullScreen = {
+                    if (isFullScreen) {
+                        isFullScreen = false
+                        isCinematicMode = false
+                        controlsVisibleInFullScreen = false
+                        sessionOrientationRaw = null
+                        sessionLayoutRaw = null
+                    } else {
+                        isFullScreen = true
+                        controlsVisibleInFullScreen = false
                     }
                 },
                 onOpenIndex = { showIndexSheet = true },
@@ -659,8 +672,8 @@ fun TajweedMushafViewerScreen(
             Surface(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
-                    .statusBarsPadding()
-                    .padding(top = if (barsVisible) 66.dp else 14.dp)
+                    .then(if (isFullScreen) Modifier.statusBarsPadding() else Modifier)
+                    .padding(top = if (barsVisible) topBarHeightDp + 6.dp else 12.dp)
                     .minimumInteractiveComponentSize()
                     .clickable {
                         zoomScale = 1f
@@ -693,7 +706,8 @@ fun TajweedMushafViewerScreen(
             exit = fadeOut(),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(bottom = if (isAudioActive) 172.dp else 114.dp)
+                .then(if (isFullScreen) Modifier.navigationBarsPadding() else Modifier)
+                .padding(bottom = bottomBarHeightDp + 10.dp)
         ) {
             Surface(
                 shape = RoundedCornerShape(18.dp),
@@ -716,7 +730,8 @@ fun TajweedMushafViewerScreen(
             exit = fadeOut(),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(bottom = if (isAudioActive) 170.dp else 112.dp)
+                .then(if (isFullScreen) Modifier.navigationBarsPadding() else Modifier)
+                .padding(bottom = bottomBarHeightDp + 10.dp)
         ) {
             Surface(
                 shape = RoundedCornerShape(18.dp),
@@ -775,6 +790,8 @@ fun TajweedMushafViewerScreen(
                 TajweedBottomPageBar(
                     currentPage = currentPage,
                     totalPages = totalPages,
+                    isFullScreen = isFullScreen,
+                    compactLandscape = isCompactLandscape,
                     scrubValue = scrubPage,
                     onScrubChange = {
                         isScrubbing = true
@@ -918,7 +935,9 @@ private fun TajweedTopHeaderBar(
     isRecitingCurrentPage: Boolean,
     isResolvingAudio: Boolean,
     isFullScreen: Boolean,
+    compactLandscape: Boolean,
     onBack: () -> Unit,
+    onToggleFullScreen: () -> Unit,
     onOpenIndex: () -> Unit,
     onOpenGuide: () -> Unit,
     onToggleRecite: () -> Unit,
@@ -929,15 +948,21 @@ private fun TajweedTopHeaderBar(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("tajweed_top_bar"),
-        color = TajweedBarEmerald,
+        color = if (isFullScreen) TajweedBarEmerald.copy(alpha = 0.94f) else TajweedBarEmerald,
         shadowElevation = 6.dp
     ) {
-        Column(modifier = Modifier.fillMaxWidth().statusBarsPadding()) {
+        val barHeight = if (compactLandscape) 44.dp else 58.dp
+        val iconSize = if (compactLandscape) 20.dp else 23.dp
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(if (isFullScreen) Modifier.statusBarsPadding() else Modifier)
+        ) {
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(58.dp)
+                        .height(barHeight)
                         .padding(horizontal = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
@@ -946,37 +971,66 @@ private fun TajweedTopHeaderBar(
                         Icon(
                             imageVector = if (isFullScreen) Icons.Filled.FullscreenExit else Icons.AutoMirrored.Filled.ArrowForward,
                             contentDescription = if (isFullScreen) "الخروج من ملء الشاشة" else "رجوع",
-                            tint = SoftGold
+                            tint = SoftGold,
+                            modifier = Modifier.size(iconSize)
                         )
                     }
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .clickable(onClick = onOpenIndex)
-                            .padding(horizontal = 4.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        Text(
-                            text = surahTitleOverride,
-                            fontFamily = CalligraphyFontFamily,
-                            fontSize = 18.sp,
-                            color = Color.White,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = "${headerInfo.juzInfo.arabicTitle} • مصحف التجويد",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = SoftGold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                    if (compactLandscape) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .clickable(onClick = onOpenIndex)
+                                .padding(horizontal = 6.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "$surahTitleOverride  •  ${headerInfo.juzInfo.arabicTitle}",
+                                fontFamily = UiFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 14.sp,
+                                lineHeight = 18.sp,
+                                color = Color.White,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    } else {
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .clickable(onClick = onOpenIndex)
+                                .padding(horizontal = 4.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Text(
+                                text = surahTitleOverride,
+                                fontFamily = CalligraphyFontFamily,
+                                fontSize = 18.sp,
+                                lineHeight = 22.sp,
+                                color = Color.White,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "${headerInfo.juzInfo.arabicTitle} • مصحف التجويد",
+                                style = MaterialTheme.typography.labelSmall.copy(lineHeight = 14.sp),
+                                color = SoftGold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         IconButton(onClick = onOpenGuide, modifier = Modifier.testTag("tajweed_guide_btn")) {
-                            Icon(Icons.Filled.Palette, contentDescription = "دليل ألوان التجويد", tint = SoftGold)
+                            Icon(
+                                Icons.Filled.Palette,
+                                contentDescription = "دليل ألوان التجويد",
+                                tint = SoftGold,
+                                modifier = Modifier.size(iconSize)
+                            )
                         }
                         IconButton(
                             onClick = onToggleRecite,
@@ -984,13 +1038,13 @@ private fun TajweedTopHeaderBar(
                             modifier = Modifier.testTag("tajweed_recite_btn")
                         ) {
                             if (isResolvingAudio) {
-                                CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp, color = SoftGold)
+                                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = SoftGold)
                             } else {
                                 Icon(
                                     imageVector = if (isRecitingCurrentPage) Icons.Filled.PauseCircle else Icons.Filled.PlayCircle,
                                     contentDescription = if (isRecitingCurrentPage) "إيقاف التلاوة مؤقتاً" else "تلاوة الصفحة",
                                     tint = if (isRecitingCurrentPage) AntiqueGold else SoftGold,
-                                    modifier = Modifier.size(25.dp)
+                                    modifier = Modifier.size(if (compactLandscape) 22.dp else 25.dp)
                                 )
                             }
                         }
@@ -998,11 +1052,30 @@ private fun TajweedTopHeaderBar(
                             Icon(
                                 imageVector = if (isBookmarked) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
                                 contentDescription = "إشارة مرجعية",
-                                tint = if (isBookmarked) AntiqueGold else Color.White
+                                tint = if (isBookmarked) AntiqueGold else Color.White,
+                                modifier = Modifier.size(iconSize)
                             )
                         }
+                        if (compactLandscape) {
+                            IconButton(
+                                onClick = onToggleFullScreen,
+                                modifier = Modifier.testTag("tajweed_fullscreen_btn")
+                            ) {
+                                Icon(
+                                    imageVector = if (isFullScreen) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen,
+                                    contentDescription = if (isFullScreen) "إظهار الأشرطة" else "ملء الشاشة",
+                                    tint = SoftGold,
+                                    modifier = Modifier.size(iconSize)
+                                )
+                            }
+                        }
                         IconButton(onClick = onOpenSettings, modifier = Modifier.testTag("tajweed_settings_btn")) {
-                            Icon(Icons.Filled.Tune, contentDescription = "إعدادات العرض", tint = Color.White)
+                            Icon(
+                                Icons.Filled.Tune,
+                                contentDescription = "إعدادات العرض",
+                                tint = Color.White,
+                                modifier = Modifier.size(iconSize)
+                            )
                         }
                     }
                 }
@@ -1106,6 +1179,8 @@ private fun TajweedRecitationMiniBar(
 private fun TajweedBottomPageBar(
     currentPage: Int,
     totalPages: Int,
+    isFullScreen: Boolean,
+    compactLandscape: Boolean,
     scrubValue: Float,
     onScrubChange: (Float) -> Unit,
     onScrubFinished: () -> Unit,
@@ -1117,96 +1192,184 @@ private fun TajweedBottomPageBar(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("tajweed_bottom_bar"),
-        color = TajweedBarEmerald,
+        color = if (isFullScreen) TajweedBarEmerald.copy(alpha = 0.94f) else TajweedBarEmerald,
         shadowElevation = 8.dp
     ) {
-        Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding()) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(if (isFullScreen) Modifier.navigationBarsPadding() else Modifier)
+        ) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(1.dp)
                     .background(AntiqueGold.copy(alpha = 0.6f))
             )
-            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                Slider(
-                    value = scrubValue.coerceIn(1f, totalPages.toFloat()),
-                    onValueChange = onScrubChange,
-                    onValueChangeFinished = onScrubFinished,
-                    valueRange = 1f..totalPages.toFloat(),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 18.dp)
-                        .height(30.dp)
-                        .testTag("tajweed_page_slider"),
-                    colors = SliderDefaults.colors(
-                        thumbColor = AntiqueGold,
-                        activeTrackColor = SoftGold,
-                        inactiveTrackColor = Color.White.copy(alpha = 0.25f)
-                    )
-                )
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(54.dp)
-                        .padding(horizontal = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    TextButton(
-                        onClick = onPreviousPage,
-                        enabled = currentPage > 1,
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+            if (compactLandscape) {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                    Row(
                         modifier = Modifier
-                            .minimumInteractiveComponentSize()
+                            .fillMaxWidth()
                             .height(48.dp)
-                            .testTag("tajweed_prev_page_btn")
+                            .padding(horizontal = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Text(
-                            text = "السابق",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = if (currentPage > 1) SoftGold else Color.White.copy(alpha = 0.35f)
-                        )
-                    }
-                    Surface(
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .clickable(onClick = onOpenIndex)
-                            .testTag("tajweed_page_badge"),
-                        shape = RoundedCornerShape(16.dp),
-                        color = Color.White.copy(alpha = 0.12f),
-                        border = BorderStroke(0.8.dp, AntiqueGold.copy(alpha = 0.55f))
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        TextButton(
+                            onClick = onPreviousPage,
+                            enabled = currentPage > 1,
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .height(48.dp)
+                                .testTag("tajweed_prev_page_btn")
                         ) {
-                            Icon(Icons.AutoMirrored.Filled.MenuBook, contentDescription = null, tint = SoftGold, modifier = Modifier.size(16.dp))
                             Text(
-                                text = "صفحة ${ArabicTextUtils.toArabicDigits(currentPage)} من ${ArabicTextUtils.toArabicDigits(totalPages)}",
+                                text = "السابق",
                                 style = MaterialTheme.typography.labelLarge,
-                                color = Color.White,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Bold,
+                                color = if (currentPage > 1) SoftGold else Color.White.copy(alpha = 0.35f),
+                                maxLines = 1
                             )
-                            Icon(Icons.Filled.OfflinePin, contentDescription = "متاح بدون إنترنت", tint = SoftGold, modifier = Modifier.size(15.dp))
+                        }
+                        MushafSlimPageSlider(
+                            value = scrubValue,
+                            valueRange = 1f..totalPages.toFloat(),
+                            onValueChange = onScrubChange,
+                            onValueChangeFinished = onScrubFinished,
+                            thumbColor = AntiqueGold,
+                            activeTrackColor = SoftGold,
+                            inactiveTrackColor = Color.White.copy(alpha = 0.25f),
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(horizontal = 4.dp)
+                                .testTag("tajweed_page_slider")
+                        )
+                        Surface(
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .clickable(onClick = onOpenIndex)
+                                .testTag("tajweed_page_badge"),
+                            shape = RoundedCornerShape(14.dp),
+                            color = Color.White.copy(alpha = 0.12f),
+                            border = BorderStroke(0.8.dp, AntiqueGold.copy(alpha = 0.55f))
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Icon(Icons.AutoMirrored.Filled.MenuBook, contentDescription = null, tint = SoftGold, modifier = Modifier.size(14.dp))
+                                Text(
+                                    text = "${ArabicTextUtils.toArabicDigits(currentPage)} / ${ArabicTextUtils.toArabicDigits(totalPages)}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = Color.White,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1
+                                )
+                                Icon(Icons.Filled.OfflinePin, contentDescription = "متاح بدون إنترنت", tint = SoftGold, modifier = Modifier.size(14.dp))
+                            }
+                        }
+                        TextButton(
+                            onClick = onNextPage,
+                            enabled = currentPage < totalPages,
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .height(48.dp)
+                                .testTag("tajweed_next_page_btn")
+                        ) {
+                            Text(
+                                text = "التالي",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = if (currentPage < totalPages) SoftGold else Color.White.copy(alpha = 0.35f),
+                                maxLines = 1
+                            )
                         }
                     }
-                    TextButton(
-                        onClick = onNextPage,
-                        enabled = currentPage < totalPages,
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                }
+            } else {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                    MushafSlimPageSlider(
+                        value = scrubValue,
+                        valueRange = 1f..totalPages.toFloat(),
+                        onValueChange = onScrubChange,
+                        onValueChangeFinished = onScrubFinished,
+                        thumbColor = AntiqueGold,
+                        activeTrackColor = SoftGold,
+                        inactiveTrackColor = Color.White.copy(alpha = 0.25f),
                         modifier = Modifier
-                            .minimumInteractiveComponentSize()
+                            .fillMaxWidth()
+                            .padding(horizontal = 18.dp)
+                            .height(28.dp)
+                            .testTag("tajweed_page_slider")
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
                             .height(48.dp)
-                            .testTag("tajweed_next_page_btn")
+                            .padding(horizontal = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text(
-                            text = "التالي",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = if (currentPage < totalPages) SoftGold else Color.White.copy(alpha = 0.35f)
-                        )
+                        TextButton(
+                            onClick = onPreviousPage,
+                            enabled = currentPage > 1,
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .height(48.dp)
+                                .testTag("tajweed_prev_page_btn")
+                        ) {
+                            Text(
+                                text = "السابق",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = if (currentPage > 1) SoftGold else Color.White.copy(alpha = 0.35f)
+                            )
+                        }
+                        Surface(
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .clickable(onClick = onOpenIndex)
+                                .testTag("tajweed_page_badge"),
+                            shape = RoundedCornerShape(16.dp),
+                            color = Color.White.copy(alpha = 0.12f),
+                            border = BorderStroke(0.8.dp, AntiqueGold.copy(alpha = 0.55f))
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(Icons.AutoMirrored.Filled.MenuBook, contentDescription = null, tint = SoftGold, modifier = Modifier.size(16.dp))
+                                Text(
+                                    text = "صفحة ${ArabicTextUtils.toArabicDigits(currentPage)} من ${ArabicTextUtils.toArabicDigits(totalPages)}",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = Color.White,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Icon(Icons.Filled.OfflinePin, contentDescription = "متاح بدون إنترنت", tint = SoftGold, modifier = Modifier.size(15.dp))
+                            }
+                        }
+                        TextButton(
+                            onClick = onNextPage,
+                            enabled = currentPage < totalPages,
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .height(48.dp)
+                                .testTag("tajweed_next_page_btn")
+                        ) {
+                            Text(
+                                text = "التالي",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = if (currentPage < totalPages) SoftGold else Color.White.copy(alpha = 0.35f)
+                            )
+                        }
                     }
                 }
             }

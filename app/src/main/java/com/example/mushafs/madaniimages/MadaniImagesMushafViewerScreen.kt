@@ -39,6 +39,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.CloudOff
+import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.OfflinePin
@@ -61,8 +62,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -116,6 +115,7 @@ import com.example.mushafs.core.MushafPageLayoutMode
 import com.example.mushafs.core.MushafPageSurahSegment
 import com.example.mushafs.core.MushafSpread
 import com.example.mushafs.core.MushafSpreadLayoutHelper
+import com.example.mushafs.core.MushafSlimPageSlider
 import com.example.mushafs.core.MushafSystemBarsEffect
 import com.example.ui.QuranViewModel
 import com.example.ui.components.BookmarkEditorBottomSheet
@@ -124,6 +124,7 @@ import com.example.ui.theme.CalligraphyFontFamily
 import com.example.ui.theme.DarkGoldText
 import com.example.ui.theme.LocalAppSettings
 import com.example.ui.theme.SoftGold
+import com.example.ui.theme.UiFontFamily
 import com.example.util.ArabicTextUtils
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -510,6 +511,7 @@ fun MadaniImagesMushafViewerScreen(
         val availableWidthDp = maxWidth.value
         val availableHeightDp = maxHeight.value
         val isLandscape = availableWidthDp > availableHeightDp
+        val isCompactLandscape = isLandscape && availableHeightDp < 520f
         val showTwoPageSpread = MushafSpreadLayoutHelper.shouldShowTwoPageSpread(
             layoutMode = activeLayoutMode,
             isLandscape = isLandscape,
@@ -607,6 +609,16 @@ fun MadaniImagesMushafViewerScreen(
         }
 
         val barsVisible = !isFullScreen || controlsVisibleInFullScreen
+        val topBarHeightDp = if (isCompactLandscape) 45.dp else 59.dp
+        val bottomBarHeightDp = if (isCompactLandscape) {
+            if (isAudioActive) 104.dp else 49.dp
+        } else {
+            if (isAudioActive) 134.dp else 77.dp
+        }
+        val pageContentPadding = when {
+            !barsVisible || isFullScreen -> Modifier.padding(vertical = if (isCompactLandscape) 0.dp else 2.dp)
+            else -> Modifier.padding(top = topBarHeightDp, bottom = bottomBarHeightDp)
+        }
 
         // Center Full-Page RTL Mushaf Pager
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
@@ -648,19 +660,7 @@ fun MadaniImagesMushafViewerScreen(
                         onCached = { offlineStatusTick++ },
                         modifier = Modifier
                             .fillMaxSize()
-                            .then(
-                                if (barsVisible) {
-                                    Modifier
-                                        .statusBarsPadding()
-                                        .navigationBarsPadding()
-                                        .padding(
-                                            top = 62.dp,
-                                            bottom = if (isAudioActive) 144.dp else 88.dp
-                                        )
-                                } else {
-                                    Modifier.padding(vertical = 4.dp)
-                                }
-                            )
+                            .then(pageContentPadding)
                     )
                 } else {
                     val pageNum = (pageIndex + 1).coerceIn(1, totalPages)
@@ -692,19 +692,7 @@ fun MadaniImagesMushafViewerScreen(
                         onCached = { offlineStatusTick++ },
                         modifier = Modifier
                             .fillMaxSize()
-                            .then(
-                                if (barsVisible) {
-                                    Modifier
-                                        .statusBarsPadding()
-                                        .navigationBarsPadding()
-                                        .padding(
-                                            top = 62.dp,
-                                            bottom = if (isAudioActive) 144.dp else 88.dp
-                                        )
-                                } else {
-                                    Modifier.padding(vertical = 4.dp)
-                                }
-                            )
+                            .then(pageContentPadding)
                     )
                 }
             }
@@ -724,6 +712,7 @@ fun MadaniImagesMushafViewerScreen(
                 isRecitingCurrentPage = isRecitingCurrentPage,
                 isResolvingAudio = isResolvingPageAudio,
                 isFullScreen = isFullScreen,
+                compactLandscape = isCompactLandscape,
                 onBack = {
                     if (isFullScreen || isCinematicMode) {
                         isFullScreen = false
@@ -734,6 +723,18 @@ fun MadaniImagesMushafViewerScreen(
                     } else {
                         flushPositionNow()
                         onBackToMushafs()
+                    }
+                },
+                onToggleFullScreen = {
+                    if (isFullScreen) {
+                        isFullScreen = false
+                        isCinematicMode = false
+                        controlsVisibleInFullScreen = false
+                        sessionOrientationRaw = null
+                        sessionLayoutRaw = null
+                    } else {
+                        isFullScreen = true
+                        controlsVisibleInFullScreen = false
                     }
                 },
                 onOpenIndex = { showIndexSheet = true },
@@ -749,8 +750,9 @@ fun MadaniImagesMushafViewerScreen(
             Surface(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
-                    .statusBarsPadding()
-                    .padding(top = if (barsVisible) 68.dp else 14.dp)
+                    .then(if (isFullScreen) Modifier.statusBarsPadding() else Modifier)
+                    .padding(top = if (barsVisible) topBarHeightDp + 6.dp else 12.dp)
+                    .minimumInteractiveComponentSize()
                     .clickable {
                         zoomScale = 1f
                         panOffset = Offset.Zero
@@ -782,7 +784,8 @@ fun MadaniImagesMushafViewerScreen(
             exit = fadeOut(),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(bottom = if (isAudioActive) 172.dp else 114.dp)
+                .then(if (isFullScreen) Modifier.navigationBarsPadding() else Modifier)
+                .padding(bottom = bottomBarHeightDp + 10.dp)
         ) {
             Surface(
                 shape = RoundedCornerShape(18.dp),
@@ -805,7 +808,8 @@ fun MadaniImagesMushafViewerScreen(
             exit = fadeOut(),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(bottom = if (isAudioActive) 170.dp else 112.dp)
+                .then(if (isFullScreen) Modifier.navigationBarsPadding() else Modifier)
+                .padding(bottom = bottomBarHeightDp + 10.dp)
         ) {
             Surface(
                 shape = RoundedCornerShape(18.dp),
@@ -865,6 +869,8 @@ fun MadaniImagesMushafViewerScreen(
                     currentPage = currentPage,
                     totalPages = totalPages,
                     isCachedOffline = isCurrentPageCached,
+                    isFullScreen = isFullScreen,
+                    compactLandscape = isCompactLandscape,
                     scrubValue = scrubPage,
                     onScrubChange = {
                         isScrubbing = true
@@ -1022,7 +1028,9 @@ private fun MadaniTopHeaderBar(
     isRecitingCurrentPage: Boolean,
     isResolvingAudio: Boolean,
     isFullScreen: Boolean,
+    compactLandscape: Boolean,
     onBack: () -> Unit,
+    onToggleFullScreen: () -> Unit,
     onOpenIndex: () -> Unit,
     onToggleRecite: () -> Unit,
     onOpenSearch: () -> Unit,
@@ -1033,17 +1041,23 @@ private fun MadaniTopHeaderBar(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("madani_images_top_bar"),
-        color = TopBottomBarEmerald,
+        color = if (isFullScreen) TopBottomBarEmerald.copy(alpha = 0.94f) else TopBottomBarEmerald,
         shadowElevation = 6.dp
     ) {
-        BoxWithConstraints(modifier = Modifier.fillMaxWidth().statusBarsPadding()) {
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(if (isFullScreen) Modifier.statusBarsPadding() else Modifier)
+        ) {
             val showInlineSearch = maxWidth >= 400.dp
+            val barHeight = if (compactLandscape) 44.dp else 58.dp
+            val iconSize = if (compactLandscape) 20.dp else 23.dp
             Column(modifier = Modifier.fillMaxWidth()) {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(60.dp)
+                            .height(barHeight)
                             .padding(horizontal = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
@@ -1055,32 +1069,58 @@ private fun MadaniTopHeaderBar(
                             Icon(
                                 imageVector = if (isFullScreen) Icons.Filled.FullscreenExit else Icons.AutoMirrored.Filled.ArrowForward,
                                 contentDescription = if (isFullScreen) "الخروج من ملء الشاشة" else "رجوع",
-                                tint = SoftGold
+                                tint = SoftGold,
+                                modifier = Modifier.size(iconSize)
                             )
                         }
 
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clickable(onClick = onOpenIndex)
-                                .padding(horizontal = 4.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Text(
-                                text = surahTitleOverride,
-                                fontFamily = CalligraphyFontFamily,
-                                fontSize = 19.sp,
-                                color = Color.White,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = headerInfo.juzInfo.arabicTitle,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = SoftGold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                        if (compactLandscape) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                                    .clickable(onClick = onOpenIndex)
+                                    .padding(horizontal = 6.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "$surahTitleOverride  •  ${headerInfo.juzInfo.arabicTitle}",
+                                    fontFamily = UiFontFamily,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 14.sp,
+                                    lineHeight = 18.sp,
+                                    color = Color.White,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        } else {
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                                    .clickable(onClick = onOpenIndex)
+                                    .padding(horizontal = 4.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                Text(
+                                    text = surahTitleOverride,
+                                    fontFamily = CalligraphyFontFamily,
+                                    fontSize = 18.sp,
+                                    lineHeight = 22.sp,
+                                    color = Color.White,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = headerInfo.juzInfo.arabicTitle,
+                                    style = MaterialTheme.typography.labelSmall.copy(lineHeight = 14.sp),
+                                    color = SoftGold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
 
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1091,7 +1131,7 @@ private fun MadaniTopHeaderBar(
                             ) {
                                 if (isResolvingAudio) {
                                     CircularProgressIndicator(
-                                        modifier = Modifier.size(20.dp),
+                                        modifier = Modifier.size(18.dp),
                                         strokeWidth = 2.dp,
                                         color = SoftGold
                                     )
@@ -1108,7 +1148,7 @@ private fun MadaniTopHeaderBar(
                                             "تلاوة الصفحة الحالية"
                                         },
                                         tint = if (isRecitingCurrentPage) AntiqueGold else SoftGold,
-                                        modifier = Modifier.size(26.dp)
+                                        modifier = Modifier.size(if (compactLandscape) 22.dp else 25.dp)
                                     )
                                 }
                             }
@@ -1117,7 +1157,12 @@ private fun MadaniTopHeaderBar(
                                     onClick = onOpenSearch,
                                     modifier = Modifier.testTag("madani_img_search_btn")
                                 ) {
-                                    Icon(Icons.Filled.Search, contentDescription = "بحث في الآيات", tint = Color.White)
+                                    Icon(
+                                        Icons.Filled.Search,
+                                        contentDescription = "بحث في الآيات",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(iconSize)
+                                    )
                                 }
                             }
                             IconButton(
@@ -1127,14 +1172,33 @@ private fun MadaniTopHeaderBar(
                                 Icon(
                                     imageVector = if (isBookmarked) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
                                     contentDescription = "إشارة مرجعية",
-                                    tint = if (isBookmarked) AntiqueGold else Color.White
+                                    tint = if (isBookmarked) AntiqueGold else Color.White,
+                                    modifier = Modifier.size(iconSize)
                                 )
+                            }
+                            if (compactLandscape) {
+                                IconButton(
+                                    onClick = onToggleFullScreen,
+                                    modifier = Modifier.testTag("madani_img_fullscreen_btn")
+                                ) {
+                                    Icon(
+                                        imageVector = if (isFullScreen) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen,
+                                        contentDescription = if (isFullScreen) "إظهار الأشرطة" else "ملء الشاشة",
+                                        tint = SoftGold,
+                                        modifier = Modifier.size(iconSize)
+                                    )
+                                }
                             }
                             IconButton(
                                 onClick = onOpenSettings,
                                 modifier = Modifier.testTag("madani_img_settings_btn")
                             ) {
-                                Icon(Icons.Filled.Tune, contentDescription = "إعدادات العرض والحفظ", tint = Color.White)
+                                Icon(
+                                    Icons.Filled.Tune,
+                                    contentDescription = "إعدادات العرض والحفظ",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(iconSize)
+                                )
                             }
                         }
                     }
@@ -1265,6 +1329,8 @@ private fun MadaniBottomPageBar(
     currentPage: Int,
     totalPages: Int,
     isCachedOffline: Boolean,
+    isFullScreen: Boolean,
+    compactLandscape: Boolean,
     scrubValue: Float,
     onScrubChange: (Float) -> Unit,
     onScrubFinished: () -> Unit,
@@ -1276,13 +1342,13 @@ private fun MadaniBottomPageBar(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("madani_images_bottom_bar"),
-        color = TopBottomBarEmerald,
+        color = if (isFullScreen) TopBottomBarEmerald.copy(alpha = 0.94f) else TopBottomBarEmerald,
         shadowElevation = 8.dp
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .navigationBarsPadding()
+                .then(if (isFullScreen) Modifier.navigationBarsPadding() else Modifier)
         ) {
             Box(
                 modifier = Modifier
@@ -1290,107 +1356,209 @@ private fun MadaniBottomPageBar(
                     .height(1.dp)
                     .background(AntiqueGold.copy(alpha = 0.55f))
             )
-            // Interactive RTL scrubber slider across pages 1..604
-            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                Slider(
-                    value = scrubValue.coerceIn(1f, totalPages.toFloat()),
-                    onValueChange = onScrubChange,
-                    onValueChangeFinished = onScrubFinished,
-                    valueRange = 1f..totalPages.toFloat(),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 18.dp)
-                        .height(30.dp)
-                        .testTag("madani_img_page_slider"),
-                    colors = SliderDefaults.colors(
-                        thumbColor = AntiqueGold,
-                        activeTrackColor = SoftGold,
-                        inactiveTrackColor = Color.White.copy(alpha = 0.25f)
-                    )
-                )
-            }
-            // Explicit RTL Row: "السابق" on the RIGHT, page badge in center, "التالي" on the LEFT
-            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(54.dp)
-                        .padding(horizontal = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    TextButton(
-                        onClick = onPreviousPage,
-                        enabled = currentPage > 1,
-                        shape = RoundedCornerShape(14.dp),
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+            if (compactLandscape) {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                    Row(
                         modifier = Modifier
-                            .minimumInteractiveComponentSize()
+                            .fillMaxWidth()
                             .height(48.dp)
-                            .testTag("madani_img_prev_page_btn")
+                            .padding(horizontal = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Text(
-                            text = "السابق",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = if (currentPage > 1) SoftGold else Color.White.copy(alpha = 0.35f),
-                            maxLines = 1
-                        )
-                    }
-
-                    Surface(
-                        modifier = Modifier
-                            .clickable(onClick = onOpenIndex)
-                            .testTag("madani_img_page_number_badge"),
-                        shape = RoundedCornerShape(16.dp),
-                        color = Color.White.copy(alpha = 0.12f),
-                        border = BorderStroke(0.8.dp, AntiqueGold.copy(alpha = 0.55f))
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        TextButton(
+                            onClick = onPreviousPage,
+                            enabled = currentPage > 1,
+                            shape = RoundedCornerShape(12.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .height(48.dp)
+                                .testTag("madani_img_prev_page_btn")
                         ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.MenuBook,
-                                contentDescription = null,
-                                tint = SoftGold,
-                                modifier = Modifier.size(16.dp)
-                            )
                             Text(
-                                text = "صفحة ${ArabicTextUtils.toArabicDigits(currentPage)} من ${ArabicTextUtils.toArabicDigits(totalPages)}",
+                                text = "السابق",
                                 style = MaterialTheme.typography.labelLarge,
-                                color = Color.White,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Bold,
+                                color = if (currentPage > 1) SoftGold else Color.White.copy(alpha = 0.35f),
+                                maxLines = 1
                             )
-                            if (isCachedOffline) {
+                        }
+
+                        MushafSlimPageSlider(
+                            value = scrubValue,
+                            valueRange = 1f..totalPages.toFloat(),
+                            onValueChange = onScrubChange,
+                            onValueChangeFinished = onScrubFinished,
+                            thumbColor = AntiqueGold,
+                            activeTrackColor = SoftGold,
+                            inactiveTrackColor = Color.White.copy(alpha = 0.25f),
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(horizontal = 4.dp)
+                                .testTag("madani_img_page_slider")
+                        )
+
+                        Surface(
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .clickable(onClick = onOpenIndex)
+                                .testTag("madani_img_page_number_badge"),
+                            shape = RoundedCornerShape(14.dp),
+                            color = Color.White.copy(alpha = 0.12f),
+                            border = BorderStroke(0.8.dp, AntiqueGold.copy(alpha = 0.55f))
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
                                 Icon(
-                                    imageVector = Icons.Filled.OfflinePin,
-                                    contentDescription = "محفوظة للقراءة أوفلاين",
+                                    imageVector = Icons.AutoMirrored.Filled.MenuBook,
+                                    contentDescription = null,
                                     tint = SoftGold,
-                                    modifier = Modifier.size(15.dp)
+                                    modifier = Modifier.size(14.dp)
                                 )
+                                Text(
+                                    text = "${ArabicTextUtils.toArabicDigits(currentPage)} / ${ArabicTextUtils.toArabicDigits(totalPages)}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = Color.White,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1
+                                )
+                                if (isCachedOffline) {
+                                    Icon(
+                                        imageVector = Icons.Filled.OfflinePin,
+                                        contentDescription = "محفوظة للقراءة أوفلاين",
+                                        tint = SoftGold,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                }
                             }
                         }
-                    }
 
-                    TextButton(
-                        onClick = onNextPage,
-                        enabled = currentPage < totalPages,
-                        shape = RoundedCornerShape(14.dp),
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                        TextButton(
+                            onClick = onNextPage,
+                            enabled = currentPage < totalPages,
+                            shape = RoundedCornerShape(12.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .height(48.dp)
+                                .testTag("madani_img_next_page_btn")
+                        ) {
+                            Text(
+                                text = "التالي",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = if (currentPage < totalPages) SoftGold else Color.White.copy(alpha = 0.35f),
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+            } else {
+                // Interactive RTL slim scrubber slider across pages 1..604
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                    MushafSlimPageSlider(
+                        value = scrubValue,
+                        valueRange = 1f..totalPages.toFloat(),
+                        onValueChange = onScrubChange,
+                        onValueChangeFinished = onScrubFinished,
+                        thumbColor = AntiqueGold,
+                        activeTrackColor = SoftGold,
+                        inactiveTrackColor = Color.White.copy(alpha = 0.25f),
                         modifier = Modifier
-                            .minimumInteractiveComponentSize()
+                            .fillMaxWidth()
+                            .padding(horizontal = 18.dp)
+                            .height(28.dp)
+                            .testTag("madani_img_page_slider")
+                    )
+                }
+                // Explicit RTL Row: "السابق" on the RIGHT, page badge in center, "التالي" on the LEFT
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
                             .height(48.dp)
-                            .testTag("madani_img_next_page_btn")
+                            .padding(horizontal = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text(
-                            text = "التالي",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = if (currentPage < totalPages) SoftGold else Color.White.copy(alpha = 0.35f),
-                            maxLines = 1
-                        )
+                        TextButton(
+                            onClick = onPreviousPage,
+                            enabled = currentPage > 1,
+                            shape = RoundedCornerShape(14.dp),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .height(48.dp)
+                                .testTag("madani_img_prev_page_btn")
+                        ) {
+                            Text(
+                                text = "السابق",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = if (currentPage > 1) SoftGold else Color.White.copy(alpha = 0.35f),
+                                maxLines = 1
+                            )
+                        }
+
+                        Surface(
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .clickable(onClick = onOpenIndex)
+                                .testTag("madani_img_page_number_badge"),
+                            shape = RoundedCornerShape(16.dp),
+                            color = Color.White.copy(alpha = 0.12f),
+                            border = BorderStroke(0.8.dp, AntiqueGold.copy(alpha = 0.55f))
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.MenuBook,
+                                    contentDescription = null,
+                                    tint = SoftGold,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = "صفحة ${ArabicTextUtils.toArabicDigits(currentPage)} من ${ArabicTextUtils.toArabicDigits(totalPages)}",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = Color.White,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                if (isCachedOffline) {
+                                    Icon(
+                                        imageVector = Icons.Filled.OfflinePin,
+                                        contentDescription = "محفوظة للقراءة أوفلاين",
+                                        tint = SoftGold,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        TextButton(
+                            onClick = onNextPage,
+                            enabled = currentPage < totalPages,
+                            shape = RoundedCornerShape(14.dp),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .height(48.dp)
+                                .testTag("madani_img_next_page_btn")
+                        ) {
+                            Text(
+                                text = "التالي",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = if (currentPage < totalPages) SoftGold else Color.White.copy(alpha = 0.35f),
+                                maxLines = 1
+                            )
+                        }
                     }
                 }
             }
