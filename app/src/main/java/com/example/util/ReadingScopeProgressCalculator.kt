@@ -4,7 +4,6 @@ import androidx.compose.runtime.Immutable
 import com.example.data.local.QuranCatalog
 import com.example.data.model.SurahLoadMode
 import com.example.mushafs.lazuli569.Lazuli569MushafPageMap
-import com.example.mushafs.lazuli569.Lazuli569MushafProfile
 import kotlin.math.roundToInt
 
 @Immutable
@@ -309,10 +308,11 @@ object ReadingScopeProgressCalculator {
     fun computeLazuli569Metrics(
         scope: SurahLoadMode,
         currentPage: Int,
-        speedMultiplier: Float
+        speedMultiplier: Float,
+        isAutoScrolling: Boolean = true
     ): ScopeProgressMetrics {
-        val totalMushafPages = Lazuli569MushafProfile.TOTAL_PAGES
-        val safePage = currentPage.coerceIn(1, totalMushafPages)
+        val totalPages = Lazuli569MushafPageMap.totalPages
+        val safePage = currentPage.coerceIn(1, totalPages)
         val primarySurah = Lazuli569MushafPageMap.getPrimarySurahForPage(safePage)
         val surahEntry = Lazuli569MushafPageMap.getSurahEntry(primarySurah)
         val ajza = Lazuli569MushafPageMap.ajza
@@ -320,19 +320,20 @@ object ReadingScopeProgressCalculator {
         val currentJuz = ajza[currentJuzIdx]
         val nextJuz = ajza.getOrNull(currentJuzIdx + 1)
 
-        val juzStartP = currentJuz.startPage
+        val juzStartP = currentJuz.startPage.coerceIn(1, totalPages)
         val juzEndP = if (nextJuz != null) {
-            (nextJuz.startPage - 1).coerceAtLeast(juzStartP)
+            (nextJuz.startPage - 1).coerceIn(juzStartP, totalPages)
         } else {
-            totalMushafPages
+            totalPages
         }
         val juzPageSpan = (juzEndP - juzStartP + 1).coerceAtLeast(1)
+
         val quarterInJuz = (((safePage - juzStartP).toLong() * 8L) / juzPageSpan.toLong())
             .toInt()
             .coerceIn(0, 7)
         val hizbInJuz = quarterInJuz / 4
-        val globalHizb = (currentJuz.number - 1) * 2 + hizbInJuz + 1
-        val globalQuarter = (currentJuz.number - 1) * 8 + quarterInJuz + 1
+        val globalHizbNumber = (currentJuz.number - 1) * 2 + hizbInJuz + 1
+        val globalQuarterNumber = (currentJuz.number - 1) * 8 + quarterInJuz + 1
         val quarterInHizb = (quarterInJuz % 4) + 1
 
         val startP: Int
@@ -344,18 +345,18 @@ object ReadingScopeProgressCalculator {
         when (scope) {
             SurahLoadMode.FULL_MEMORY -> {
                 startP = 1
-                endP = totalMushafPages
+                endP = totalPages
                 titleAr = "الختمة الكاملة"
                 shortLabel = "القرآن"
-                subtitleAr = "ص ${ArabicTextUtils.toArabicDigits(safePage)} / ${ArabicTextUtils.toArabicDigits(totalMushafPages)}"
+                subtitleAr = "ص ${ArabicTextUtils.toArabicDigits(safePage)} من ${ArabicTextUtils.toArabicDigits(totalPages)}"
             }
             SurahLoadMode.SINGLE_SURAH -> {
-                startP = surahEntry.bannerStartPage
-                val nextSurahPage = Lazuli569MushafPageMap.surahs.getOrNull(primarySurah)?.bannerStartPage
-                endP = if (nextSurahPage != null) {
-                    (nextSurahPage - 1).coerceAtLeast(startP)
+                startP = surahEntry.bannerStartPage.coerceIn(1, totalPages)
+                val nextSurah = Lazuli569MushafPageMap.surahs.getOrNull(primarySurah)
+                endP = if (nextSurah != null) {
+                    nextSurah.bannerStartPage.coerceIn(startP, totalPages)
                 } else {
-                    totalMushafPages
+                    totalPages
                 }
                 titleAr = "سورة ${surahEntry.arabicName}"
                 shortLabel = "السورة"
@@ -369,52 +370,64 @@ object ReadingScopeProgressCalculator {
                 subtitleAr = "ص ${ArabicTextUtils.toArabicDigits(safePage)} / ${ArabicTextUtils.toArabicDigits(endP)}"
             }
             SurahLoadMode.HIZB -> {
-                startP = juzStartP + (hizbInJuz * juzPageSpan) / 2
-                endP = (juzStartP + ((hizbInJuz + 1) * juzPageSpan) / 2 - 1).coerceAtLeast(startP)
-                titleAr = "الحزب ${ArabicTextUtils.toArabicDigits(globalHizb)}"
-                shortLabel = "ح ${ArabicTextUtils.toArabicDigits(globalHizb)}"
+                startP = (juzStartP + (hizbInJuz * juzPageSpan) / 2).coerceIn(juzStartP, juzEndP)
+                endP = (juzStartP + ((hizbInJuz + 1) * juzPageSpan) / 2 - 1).coerceIn(startP, juzEndP)
+                titleAr = "الحزب ${ArabicTextUtils.toArabicDigits(globalHizbNumber)}"
+                shortLabel = "ح ${ArabicTextUtils.toArabicDigits(globalHizbNumber)}"
                 subtitleAr = currentJuz.arabicTitle
             }
             SurahLoadMode.HIZB_QUARTER -> {
-                startP = juzStartP + (quarterInJuz * juzPageSpan) / 8
-                endP = (juzStartP + ((quarterInJuz + 1) * juzPageSpan) / 8 - 1).coerceAtLeast(startP)
-                titleAr = "الربع ${ArabicTextUtils.toArabicDigits(quarterInHizb)} • ح ${ArabicTextUtils.toArabicDigits(globalHizb)}"
-                shortLabel = "ر ${ArabicTextUtils.toArabicDigits(globalQuarter)}"
-                subtitleAr = currentJuz.arabicTitle
+                startP = (juzStartP + (quarterInJuz * juzPageSpan) / 8).coerceIn(juzStartP, juzEndP)
+                endP = (juzStartP + ((quarterInJuz + 1) * juzPageSpan) / 8 - 1).coerceIn(startP, juzEndP)
+                titleAr = "الربع ${ArabicTextUtils.toArabicDigits(quarterInHizb)} • ح ${ArabicTextUtils.toArabicDigits(globalHizbNumber)}"
+                shortLabel = "ر ${ArabicTextUtils.toArabicDigits(globalQuarterNumber)}"
+                subtitleAr = "من ${currentJuz.arabicTitle}"
             }
         }
 
-        val totalPages = (endP - startP + 1).coerceAtLeast(1)
-        val offset = (safePage - startP).coerceIn(0, totalPages - 1)
-        val remaining = (totalPages - 1 - offset).coerceAtLeast(0)
-        val progressFraction = if (totalPages <= 1) {
+        val totalPagesInScope = (endP - startP + 1).coerceAtLeast(1)
+        val pageOffset = (safePage - startP).coerceIn(0, totalPagesInScope - 1)
+        val remainingPages = (totalPagesInScope - 1 - pageOffset).coerceAtLeast(0)
+        val progressFraction = if (totalPagesInScope <= 1) {
             1f
         } else {
-            (offset.toFloat() / (totalPages - 1).toFloat()).coerceIn(0f, 1f)
+            (pageOffset.toFloat() / (totalPagesInScope - 1).toFloat()).coerceIn(0f, 1f)
         }
         val percentInt = (progressFraction * 100f).roundToInt().coerceIn(0, 100)
-        val speed = speedMultiplier.coerceIn(MIN_SCROLL_SPEED, MAX_SCROLL_SPEED)
-        val etaSeconds = if (remaining == 0) {
+
+        val effectiveSpeed = speedMultiplier.coerceIn(MIN_SCROLL_SPEED, MAX_SCROLL_SPEED)
+        val estimatedSeconds = if (remainingPages == 0) {
             0
         } else {
-            ((remaining * SECONDS_PER_PAGE_AT_1X) / speed).roundToInt().coerceAtLeast(1)
+            ((remainingPages * SECONDS_PER_PAGE_AT_1X) / effectiveSpeed).roundToInt().coerceAtLeast(1)
         }
+        val remainingFormatted = if (remainingPages == 0) {
+            "آخر صفحة"
+        } else {
+            "متبقي ${ArabicTextUtils.toArabicDigits(remainingPages)} ص"
+        }
+
+        val startRange = Lazuli569MushafPageMap.getAyahRangeForPage(startP).first
+        val endRange = Lazuli569MushafPageMap.getAyahRangeForPage(endP).second
+        val startG = QuranCatalog.getGlobalAyahNumber(startRange.surahNumber, startRange.ayahNumber)
+        val endG = QuranCatalog.getGlobalAyahNumber(endRange.surahNumber, endRange.ayahNumber)
+            .coerceAtLeast(startG)
 
         return ScopeProgressMetrics(
             scope = scope,
             scopeTitleArabic = titleAr,
             scopeShortLabel = shortLabel,
             scopeSubtitleArabic = subtitleAr,
-            completedUnits = offset + 1,
-            totalUnits = totalPages,
-            remainingUnits = remaining,
-            remainingFormatted = if (remaining == 0) "آخر صفحة" else "متبقي ${ArabicTextUtils.toArabicDigits(remaining)} ص",
+            completedUnits = pageOffset + 1,
+            totalUnits = totalPagesInScope,
+            remainingUnits = remainingPages,
+            remainingFormatted = remainingFormatted,
             progressFraction = progressFraction,
             percentInt = percentInt,
-            estimatedRemainingSeconds = etaSeconds,
-            etaFormatted = formatRemainingTimeArabic(etaSeconds),
-            startGlobalAyah = 1,
-            endGlobalAyah = TOTAL_QURAN_AYAHS,
+            estimatedRemainingSeconds = estimatedSeconds,
+            etaFormatted = formatRemainingTimeArabic(estimatedSeconds),
+            startGlobalAyah = startG,
+            endGlobalAyah = endG,
             startPage = startP,
             endPage = endP
         )
@@ -430,9 +443,10 @@ object ReadingScopeProgressCalculator {
             currentPage = currentPage,
             speedMultiplier = 1.0f
         )
-        val clamped = fraction.coerceIn(0f, 1f)
-        val span = (metrics.endPage - metrics.startPage).coerceAtLeast(0)
-        return (metrics.startPage + (span * clamped).roundToInt())
+        val clampedFraction = fraction.coerceIn(0f, 1f)
+        val pageSpan = (metrics.endPage - metrics.startPage).coerceAtLeast(0)
+        return (metrics.startPage + (pageSpan * clampedFraction).roundToInt())
             .coerceIn(metrics.startPage, metrics.endPage)
     }
 }
+

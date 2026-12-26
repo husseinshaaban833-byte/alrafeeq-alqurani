@@ -1156,7 +1156,7 @@ class QuranViewModel(
     }
 
     /**
-     * Tracks reading sessions in سجل القراءة for modular plugin Mushafs (e.g. Lazuli569 PDF).
+     * Tracks reading sessions in سجل القراءة for modular plugin Mushafs.
      */
     fun updatePluginReadingSession(
         surahNumber: Int,

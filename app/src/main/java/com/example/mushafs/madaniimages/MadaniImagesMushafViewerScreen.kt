@@ -609,7 +609,7 @@ fun MadaniImagesMushafViewerScreen(
         }
 
         val barsVisible = !isFullScreen || controlsVisibleInFullScreen
-        val topBarHeightDp = if (isCompactLandscape) 45.dp else 59.dp
+        val topBarHeightDp = if (isCompactLandscape) 49.dp else 59.dp
         val bottomBarHeightDp = if (isCompactLandscape) {
             if (isAudioActive) 104.dp else 49.dp
         } else {
@@ -1050,7 +1050,7 @@ private fun MadaniTopHeaderBar(
                 .then(if (isFullScreen) Modifier.statusBarsPadding() else Modifier)
         ) {
             val showInlineSearch = maxWidth >= 400.dp
-            val barHeight = if (compactLandscape) 44.dp else 58.dp
+            val barHeight = if (compactLandscape) 48.dp else 58.dp
             val iconSize = if (compactLandscape) 20.dp else 23.dp
             Column(modifier = Modifier.fillMaxWidth()) {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {

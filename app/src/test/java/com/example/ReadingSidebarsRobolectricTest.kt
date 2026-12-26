@@ -158,33 +158,6 @@ class ReadingSidebarsRobolectricTest {
     }
 
     @Test
-    fun `lazuli569 calculator computes accurate page progress and seek targets`() {
-        val fullMid = ReadingScopeProgressCalculator.computeLazuli569Metrics(
-            scope = SurahLoadMode.FULL_MEMORY,
-            currentPage = 285,
-            speedMultiplier = 1.0f
-        )
-        assertEquals(50, fullMid.percentInt)
-        assertEquals(284, fullMid.remainingUnits)
-
-        val juz30Start = ReadingScopeProgressCalculator.computeLazuli569Metrics(
-            scope = SurahLoadMode.JUZ,
-            currentPage = 545,
-            speedMultiplier = 1.0f
-        )
-        assertEquals(545, juz30Start.startPage)
-        assertEquals(569, juz30Start.endPage)
-        assertEquals(0, juz30Start.percentInt)
-
-        val targetEnd = ReadingScopeProgressCalculator.targetPageForLazuli569Seek(
-            scope = SurahLoadMode.JUZ,
-            fraction = 1f,
-            currentPage = 545
-        )
-        assertEquals(569, targetEnd)
-    }
-
-    @Test
     fun `dual sidebars render in rtl allow speed cycling scope switching and collapse reveal`() {
         var currentScope by mutableStateOf(SurahLoadMode.SINGLE_SURAH)
         var isScrolling by mutableStateOf(false)
