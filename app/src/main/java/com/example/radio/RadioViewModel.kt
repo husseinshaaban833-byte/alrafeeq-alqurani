@@ -14,6 +14,9 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
+import com.example.radio.livetracking.LiveRecitationTracker
+import com.example.radio.livetracking.LiveTrackingSettings
+import com.example.radio.livetracking.LiveTrackingUiState
 import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -71,6 +74,12 @@ class RadioViewModel(
 
     private val _uiState = MutableStateFlow(RadioUiState())
     val uiState: StateFlow<RadioUiState> = _uiState.asStateFlow()
+
+    private val liveRecitationTracker = LiveRecitationTracker(
+        context = application.applicationContext,
+        scope = viewModelScope
+    )
+    val liveTrackingState: StateFlow<LiveTrackingUiState> = liveRecitationTracker.uiState
 
     private var controllerFuture: ListenableFuture<MediaController>? = null
     private var mediaController: MediaController? = null
@@ -212,6 +221,13 @@ class RadioViewModel(
                 statusHint = null
             )
         }
+        // Reset previous station's recognition session immediately on station switch
+        liveRecitationTracker.onPlaybackContextChanged(
+            stationId = resolvedStation.id,
+            stationName = resolvedStation.name,
+            streamUrl = firstUrl,
+            isPlaying = false
+        )
         viewModelScope.launch {
             repository.saveLastPlayedStationId(resolvedStation.id)
             prepareAndPlayInternal(resolvedStation, firstUrl)
@@ -235,6 +251,7 @@ class RadioViewModel(
             controller.isPlaying || controller.playWhenReady -> {
                 controller.pause()
                 _uiState.update { it.copy(playbackStatus = RadioPlaybackStatus.PAUSED) }
+                syncLiveTracker(isPlaying = false)
             }
             else -> {
                 if (controller.playbackState == Player.STATE_IDLE || controller.playbackState == Player.STATE_ENDED) {
@@ -252,7 +269,33 @@ class RadioViewModel(
         if (controller.isPlaying || controller.playWhenReady) {
             controller.pause()
             _uiState.update { it.copy(playbackStatus = RadioPlaybackStatus.PAUSED) }
+            syncLiveTracker(isPlaying = false)
         }
+    }
+
+    fun updateLiveTrackingSettings(transform: (LiveTrackingSettings) -> LiveTrackingSettings) {
+        liveRecitationTracker.updateSettings(transform)
+    }
+
+    fun setLiveFollowModeActive(active: Boolean) {
+        liveRecitationTracker.setFollowModeActive(active)
+    }
+
+    fun toggleLiveFollowMode(): Boolean = liveRecitationTracker.toggleFollowMode()
+
+    fun retryLiveTracking() {
+        liveRecitationTracker.retryNow()
+    }
+
+    private fun syncLiveTracker(isPlaying: Boolean) {
+        val station = _uiState.value.currentStation
+        val streamUrl = activeAttemptUrl ?: station?.streamUrl
+        liveRecitationTracker.onPlaybackContextChanged(
+            stationId = station?.id,
+            stationName = station?.name,
+            streamUrl = streamUrl,
+            isPlaying = isPlaying
+        )
     }
 
     fun reconnectCurrentStation() {
@@ -400,9 +443,11 @@ class RadioViewModel(
                 }
             )
         }
+        syncLiveTracker(isPlaying = nextStatus == RadioPlaybackStatus.PLAYING)
     }
 
     override fun onCleared() {
+        liveRecitationTracker.stopAll()
         autoReconnectJob?.cancel()
         mediaController?.removeListener(playerListener)
         mediaController = null

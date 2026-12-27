@@ -83,6 +83,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -170,6 +171,8 @@ import com.example.memorization.TasmeeSessionMode
 import com.example.memorization.TasmeeUiState
 import com.example.memorization.TasmeeViewModel
 import com.example.memorization.TasmeeWordToken
+import com.example.radio.livetracking.LiveTrackingStatus
+import com.example.radio.livetracking.LiveTrackingUiState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -196,7 +199,10 @@ fun MushafScreen(
     pendingTasmeeScope: TasmeeScope? = null,
     pendingTasmeeMode: TasmeeSessionMode? = null,
     onConsumePendingTasmee: () -> Unit = {},
-    onOpenTasmeeHub: () -> Unit = {}
+    onOpenTasmeeHub: () -> Unit = {},
+    liveTrackingState: LiveTrackingUiState? = null,
+    onToggleLiveFollowMode: () -> Unit = {},
+    onOpenRadioScreen: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val view = LocalView.current
@@ -387,6 +393,12 @@ fun MushafScreen(
     val activeAudioAyahBg = palette.accent.copy(alpha = if (settings.isDarkMode) 0.14f else 0.11f)
     val activeAudioWordBg = palette.accent.copy(alpha = if (settings.isDarkMode) 0.44f else 0.34f)
     val activeAudioWordFg = if (settings.isDarkMode) Color(0xFFFFFFFF) else Color(0xFF1A140B)
+    val liveTrackedHighlight = liveTrackingState?.activeHighlightForMushaf()
+    val liveRadioHighlightBg = if (settings.isDarkMode) {
+        Color(0xFF2E9E6B).copy(alpha = 0.24f)
+    } else {
+        Color(0xFF1F7A54).copy(alpha = 0.14f)
+    }
     var surahWordSegments by remember { mutableStateOf<Map<Int, List<WordTimingRange>>>(emptyMap()) }
 
     // Fetch real word-level timestamps when the active reciter supports them; fallback is automatic for ALL reciters.
@@ -560,6 +572,84 @@ fun MushafScreen(
             }
             BrowseMode.SWIPE_UP -> {
                 val idx = detail.ayahs.indexOfFirst { it.numberInSurah == recitedAyah.numberInSurah }
+                if (idx >= 0 && pagerState.currentPage != idx) {
+                    pagerState.animateScrollToPage(idx)
+                }
+            }
+        }
+    }
+
+    // Smart Quran Live Radio Tracking -> follow verified Ayah, auto-turn pages & switch Surahs
+    val liveFollowTarget = liveTrackingState?.currentConfirmed
+    LaunchedEffect(
+        liveTrackingState?.isFollowModeActive,
+        liveTrackingState?.status,
+        liveTrackingState?.settings?.followInMushafEnabled,
+        liveTrackingState?.settings?.keepMushafSyncedEnabled,
+        liveTrackingState?.settings?.autoTurnPagesEnabled,
+        liveFollowTarget?.stationId,
+        liveFollowTarget?.sessionId,
+        liveFollowTarget?.surahNumber,
+        liveFollowTarget?.ayahNumber,
+        browseMode,
+        surahDetail?.info?.number,
+        surahDetail?.ayahs?.size
+    ) {
+        val tracking = liveTrackingState ?: return@LaunchedEffect
+        val target = liveFollowTarget ?: return@LaunchedEffect
+        if (!tracking.shouldAutoFollowTo(target)) return@LaunchedEffect
+        // Do not fight active local Quran recitation playback or active Tasmee session
+        if (isAudioActive || tasmeeUiState.isSessionActive) return@LaunchedEffect
+
+        isAutoScrolling = false
+        val detail = surahDetail
+        if (detail == null || detail.info.number != target.surahNumber) {
+            viewModel.loadSurah(target.surahNumber, target.ayahNumber)
+            return@LaunchedEffect
+        }
+        val matchedAyah = detail.ayahs.firstOrNull { it.numberInSurah == target.ayahNumber } ?: return@LaunchedEffect
+        viewModel.updateReadingSessionAyah(matchedAyah)
+
+        if (!tracking.settings.autoTurnPagesEnabled) return@LaunchedEffect
+
+        when (browseMode) {
+            BrowseMode.PAGE_BY_PAGE -> {
+                val pages = detail.ayahs.groupBy { it.page }.toSortedMap().values.toList()
+                val targetPageIdx = pages.indexOfFirst { pageAyahs ->
+                    pageAyahs.any { it.numberInSurah == matchedAyah.numberInSurah }
+                }
+                if (targetPageIdx >= 0) {
+                    val targetItemIdx = targetPageIdx + 1
+                    val itemInfo = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == targetItemIdx }
+                    val viewportHeight = listState.layoutInfo.viewportEndOffset - listState.layoutInfo.viewportStartOffset
+                    val needsScroll = itemInfo == null ||
+                        itemInfo.offset < -itemInfo.size / 3 ||
+                        (viewportHeight > 0 && itemInfo.offset > viewportHeight / 2)
+                    if (needsScroll) {
+                        val distance = kotlin.math.abs(listState.firstVisibleItemIndex - targetItemIdx)
+                        if (distance > 2) listState.scrollToItem(targetItemIdx)
+                        else listState.animateScrollToItem(targetItemIdx)
+                    }
+                }
+            }
+            BrowseMode.CONTINUOUS_SCROLL -> {
+                val idx = detail.ayahs.indexOfFirst { it.numberInSurah == matchedAyah.numberInSurah }
+                if (idx >= 0) {
+                    val targetItemIdx = idx + 1
+                    val itemInfo = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == targetItemIdx }
+                    val viewportHeight = listState.layoutInfo.viewportEndOffset - listState.layoutInfo.viewportStartOffset
+                    val needsScroll = itemInfo == null ||
+                        itemInfo.offset < 0 ||
+                        (viewportHeight > 0 && itemInfo.offset + itemInfo.size > viewportHeight)
+                    if (needsScroll) {
+                        val distance = kotlin.math.abs(listState.firstVisibleItemIndex - targetItemIdx)
+                        if (distance > 4) listState.scrollToItem(targetItemIdx)
+                        else listState.animateScrollToItem(targetItemIdx)
+                    }
+                }
+            }
+            BrowseMode.SWIPE_UP -> {
+                val idx = detail.ayahs.indexOfFirst { it.numberInSurah == matchedAyah.numberInSurah }
                 if (idx >= 0 && pagerState.currentPage != idx) {
                     pagerState.animateScrollToPage(idx)
                 }
@@ -1120,6 +1210,70 @@ fun MushafScreen(
                 }
             }
 
+            // Compact live radio tracking banner when Radio Live Tracking is active
+            if (liveTrackingState != null &&
+                (liveTrackingState.isFollowModeActive || liveTrackedHighlight != null) &&
+                liveTrackingState.status != LiveTrackingStatus.IDLE
+            ) {
+                val emeraldAccent = if (settings.isDarkMode) Color(0xFF4CC38A) else Color(0xFF1F7A54)
+                val isFollowing = liveTrackingState.isFollowModeActive
+                val statusLabel = when {
+                    liveTrackingState.status == LiveTrackingStatus.CONFIRMED && liveTrackedHighlight != null ->
+                        "الإذاعة: سورة ${liveTrackedHighlight.surahName} • آية ${ArabicTextUtils.toArabicDigits(liveTrackedHighlight.ayahNumber)}"
+                    else -> "الإذاعة: ${liveTrackingState.statusMessageArabic}"
+                }
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 4.dp)
+                        .testTag("mushaf_live_radio_banner"),
+                    shape = RoundedCornerShape(12.dp),
+                    color = emeraldAccent.copy(alpha = if (settings.isDarkMode) 0.16f else 0.10f),
+                    border = BorderStroke(0.8.dp, emeraldAccent.copy(alpha = 0.45f))
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable(onClick = onOpenRadioScreen),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .background(emeraldAccent, CircleShape)
+                            )
+                            Text(
+                                text = statusLabel,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = emeraldAccent,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        TextButton(
+                            onClick = onToggleLiveFollowMode,
+                            modifier = Modifier.testTag("mushaf_live_radio_toggle_follow")
+                        ) {
+                            Text(
+                                text = if (isFollowing) "إيقاف المتابعة" else "متابعة",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = emeraldAccent,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+            }
+
             // Zen Mode floating exit pill
             if (zenMode) {
                 Row(
@@ -1291,6 +1445,9 @@ fun MushafScreen(
                             val isPlayingThis = shouldHighlightAudioWord &&
                                 audioState.surahNumber == ayah.surahNumber &&
                                 audioState.currentAyahNumber == ayah.numberInSurah
+                            val isLiveRadioAyah = liveTrackedHighlight != null &&
+                                liveTrackedHighlight.surahNumber == ayah.surahNumber &&
+                                liveTrackedHighlight.ayahNumber == ayah.numberInSurah
                             val ayahBookmarks = bookmarksByAyah["${ayah.surahNumber}_${ayah.numberInSurah}"].orEmpty()
                             val primaryBookmark = ayahBookmarks.firstOrNull()
                             val displayAyahText = if (settings.showTashkeel) {
@@ -1341,11 +1498,19 @@ fun MushafScreen(
                                 else -> ayah.tafsirMuyassar
                             }
 
+                            val swipeCardColor by animateColorAsState(
+                                targetValue = when {
+                                    isPlayingThis -> palette.highlightAyahBg
+                                    isLiveRadioAyah -> liveRadioHighlightBg
+                                    else -> palette.surface
+                                },
+                                label = "swipe_ayah_bg"
+                            )
                             IslamicOrnamentalFrame(
                                 frameStyle = effectiveFrameStyle,
                                 palette = palette,
                                 shape = MaterialTheme.shapes.large,
-                                containerColor = if (isPlayingThis) palette.highlightAyahBg else palette.surface,
+                                containerColor = swipeCardColor,
                                 showBackgroundPattern = settings.showDecorativeBg,
                                 modifier = Modifier
                                     .fillMaxSize()
@@ -1641,6 +1806,9 @@ fun MushafScreen(
                                                             val isPlayingThis = shouldHighlightAudioWord &&
                                                                 audioState.surahNumber == ayah.surahNumber &&
                                                                 audioState.currentAyahNumber == ayah.numberInSurah
+                                                            val isLiveRadioAyah = liveTrackedHighlight != null &&
+                                                                liveTrackedHighlight.surahNumber == ayah.surahNumber &&
+                                                                liveTrackedHighlight.ayahNumber == ayah.numberInSurah
                                                             val textSpan = if (isPlayingThis) {
                                                                 QuranWordSyncEngine.buildRecitedAyahAnnotatedText(
                                                                     rawText = ayah.textUthmani,
@@ -1662,12 +1830,21 @@ fun MushafScreen(
                                                                 } else {
                                                                     ArabicTextUtils.stripTashkeel(ayah.textUthmani)
                                                                 }
-                                                                ArabicTextUtils.buildTajweedAnnotatedText(
+                                                                val baseAnnotated = ArabicTextUtils.buildTajweedAnnotatedText(
                                                                     text = ayahStr,
                                                                     baseColor = palette.textPrimary,
                                                                     fontChoice = settings.arabicFont,
                                                                     enableTajweed = showTajweed
                                                                 )
+                                                                if (isLiveRadioAyah) {
+                                                                    buildAnnotatedString {
+                                                                        withStyle(SpanStyle(background = liveRadioHighlightBg)) {
+                                                                            append(baseAnnotated)
+                                                                        }
+                                                                    }
+                                                                } else {
+                                                                    baseAnnotated
+                                                                }
                                                             }
                                                             append(textSpan)
                                                             if (settings.showAyahNumbers) {
@@ -1675,7 +1852,11 @@ fun MushafScreen(
                                                                     SpanStyle(
                                                                         color = palette.accent,
                                                                         fontWeight = FontWeight.Bold,
-                                                                        background = if (isPlayingThis) activeAudioAyahBg else Color.Unspecified
+                                                                        background = when {
+                                                                            isPlayingThis -> activeAudioAyahBg
+                                                                            isLiveRadioAyah -> liveRadioHighlightBg
+                                                                            else -> Color.Unspecified
+                                                                        }
                                                                     )
                                                                 ) {
                                                                     append(" ﴿${ArabicTextUtils.toArabicDigits(ayah.numberInSurah)}﴾ ")
@@ -1812,15 +1993,26 @@ fun MushafScreen(
                                 val isPlayingThis = shouldHighlightAudioWord &&
                                     audioState.surahNumber == ayah.surahNumber &&
                                     audioState.currentAyahNumber == ayah.numberInSurah
+                                val isLiveRadioAyah = liveTrackedHighlight != null &&
+                                    liveTrackedHighlight.surahNumber == ayah.surahNumber &&
+                                    liveTrackedHighlight.ayahNumber == ayah.numberInSurah
                                 val isFocused = targetAyah == ayah.numberInSurah
                                 val ayahBookmarks = bookmarksByAyah["${ayah.surahNumber}_${ayah.numberInSurah}"].orEmpty()
                                 val primaryBookmark = ayahBookmarks.firstOrNull()
+                                val continuousCardColor by animateColorAsState(
+                                    targetValue = when {
+                                        isPlayingThis || isFocused -> palette.highlightAyahBg
+                                        isLiveRadioAyah -> liveRadioHighlightBg
+                                        else -> palette.surface
+                                    },
+                                    label = "continuous_ayah_bg"
+                                )
 
                                 IslamicOrnamentalFrame(
                                     frameStyle = effectiveFrameStyle,
                                     palette = palette,
                                     shape = MaterialTheme.shapes.medium,
-                                    containerColor = if (isPlayingThis || isFocused) palette.highlightAyahBg else palette.surface,
+                                    containerColor = continuousCardColor,
                                     showBackgroundPattern = settings.showDecorativeBg,
                                     modifier = Modifier
                                         .fillMaxWidth()

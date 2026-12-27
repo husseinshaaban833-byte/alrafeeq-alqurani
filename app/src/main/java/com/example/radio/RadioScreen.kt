@@ -83,15 +83,21 @@ import com.example.ui.theme.CalligraphyFontFamily
 import com.example.ui.theme.DarkGoldText
 import com.example.ui.theme.IslamicTurquoiseLight
 import com.example.ui.theme.SoftGold
+import com.example.radio.livetracking.LiveTrackingCard
+import com.example.radio.livetracking.LiveTrackingSettings
+import com.example.radio.livetracking.LiveTrackingUiState
 import com.example.util.ArabicTextUtils
 
 @Composable
 fun RadioScreen(
     radioViewModel: RadioViewModel,
     onBack: () -> Unit,
-    onBeforeStartPlayback: () -> Unit = {}
+    onBeforeStartPlayback: () -> Unit = {},
+    onOpenAyahInMushaf: (surahNumber: Int, ayahNumber: Int) -> Unit = { _, _ -> },
+    onStartLiveFollowInMushaf: () -> Unit = {}
 ) {
     val uiState by radioViewModel.uiState.collectAsStateWithLifecycle()
+    val liveTrackingState by radioViewModel.liveTrackingState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var pendingStationToPlay by remember { mutableStateOf<RadioStation?>(null) }
 
@@ -129,7 +135,16 @@ fun RadioScreen(
         onStationPlayClick = ::handleStationPlayClick,
         onToggleFavorite = radioViewModel::toggleFavorite,
         onToggleMiniPlayer = radioViewModel::togglePlayPause,
-        onReconnectStream = radioViewModel::reconnectCurrentStation
+        onReconnectStream = radioViewModel::reconnectCurrentStation,
+        liveTrackingState = liveTrackingState,
+        onOpenAyahInMushaf = onOpenAyahInMushaf,
+        onStartLiveFollow = {
+            radioViewModel.setLiveFollowModeActive(true)
+            onStartLiveFollowInMushaf()
+        },
+        onToggleFollowMode = { radioViewModel.toggleLiveFollowMode() },
+        onUpdateLiveTrackingSettings = radioViewModel::updateLiveTrackingSettings,
+        onRetryLiveTracking = radioViewModel::retryLiveTracking
     )
 }
 
@@ -144,7 +159,13 @@ internal fun RadioScreenContent(
     onStationPlayClick: (RadioStation) -> Unit,
     onToggleFavorite: (String) -> Unit,
     onToggleMiniPlayer: () -> Unit,
-    onReconnectStream: () -> Unit
+    onReconnectStream: () -> Unit,
+    liveTrackingState: LiveTrackingUiState? = null,
+    onOpenAyahInMushaf: (surahNumber: Int, ayahNumber: Int) -> Unit = { _, _ -> },
+    onStartLiveFollow: () -> Unit = {},
+    onToggleFollowMode: () -> Unit = {},
+    onUpdateLiveTrackingSettings: ((LiveTrackingSettings) -> LiveTrackingSettings) -> Unit = {},
+    onRetryLiveTracking: () -> Unit = {}
 ) {
     Box(
         modifier = Modifier.fillMaxSize(),
@@ -454,7 +475,7 @@ internal fun RadioScreenContent(
                 }
             }
 
-            // Docked Active Radio Player Bar
+            // Docked Active Radio Player Bar + Smart Live Tracking Card directly underneath
             uiState.currentStation?.let { activeStation ->
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
                 RadioMiniPlayerDock(
@@ -467,6 +488,18 @@ internal fun RadioScreenContent(
                     onReconnect = onReconnectStream,
                     onToggleFavorite = { onToggleFavorite(activeStation.id) }
                 )
+                liveTrackingState?.let { tracking ->
+                    LiveTrackingCard(
+                        state = tracking,
+                        isRadioPlaying = uiState.playbackStatus == RadioPlaybackStatus.PLAYING,
+                        onOpenAyahInMushaf = onOpenAyahInMushaf,
+                        onStartLiveFollow = onStartLiveFollow,
+                        onToggleFollowMode = onToggleFollowMode,
+                        onUpdateSettings = onUpdateLiveTrackingSettings,
+                        onRetry = onRetryLiveTracking,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                    )
+                }
             }
         }
     }
