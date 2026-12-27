@@ -63,6 +63,8 @@ import com.example.data.model.ArabicFontChoice
 import com.example.tajweed.TajweedCurriculum
 import com.example.tajweed.TajweedLesson
 import com.example.tajweed.TajweedUiState
+import com.example.ui.components.LazyColumnWithReadingSidebars
+import com.example.ui.components.SectionSidebarsToggleButton
 import com.example.ui.theme.AntiqueGold
 import com.example.ui.theme.CalligraphyFontFamily
 import com.example.ui.theme.toFontFamily
@@ -155,17 +157,22 @@ fun TajweedLessonDetailScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    IconButton(
-                        onClick = { onToggleBookmark(currentLesson.id) },
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("tajweed_detail_bookmark_btn")
-                    ) {
-                        Icon(
-                            imageVector = if (isBookmarked) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,
-                            contentDescription = "حفظ في المفضلة",
-                            tint = if (isBookmarked) AntiqueGold else MaterialTheme.colorScheme.onSurfaceVariant
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        SectionSidebarsToggleButton(
+                            testTag = "tajweed_detail_sidebars_toggle_btn"
                         )
+                        IconButton(
+                            onClick = { onToggleBookmark(currentLesson.id) },
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("tajweed_detail_bookmark_btn")
+                        ) {
+                            Icon(
+                                imageVector = if (isBookmarked) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,
+                                contentDescription = "حفظ في المفضلة",
+                                tint = if (isBookmarked) AntiqueGold else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
             }
@@ -262,12 +269,15 @@ private fun TajweedLessonPageContent(
         .filter { it.id != lesson.id }
         .take(2)
 
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .testTag("tajweed_lesson_content_${lesson.id}"),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+    LazyColumnWithReadingSidebars(
+        sectionLabel = "الدرس",
+        contentKey = "tajweed_lesson_${lesson.id}",
+        modifier = Modifier.fillMaxSize(),
+        listModifier = Modifier.testTag("tajweed_lesson_content_${lesson.id}"),
+        topPadding = 16.dp,
+        bottomPadding = 24.dp,
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+        testTagPrefix = "tajweed"
     ) {
         // 1. Definition & Visual Formula Card
         item {

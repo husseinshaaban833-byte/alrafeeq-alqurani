@@ -62,6 +62,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.components.LazyColumnWithReadingSidebars
+import com.example.ui.components.SectionSidebarsToggleButton
 import com.example.ui.theme.CalligraphyFontFamily
 import com.example.util.ArabicTextUtils
 import java.util.Locale
@@ -147,21 +149,33 @@ fun VirtuesFavoritesScreen(
                                 color = palette.textPrimary
                             )
                         }
-                        VirtueBadgePill(
-                            text = "${ArabicTextUtils.toArabicDigits(favoriteItems.size)} محفوظ",
-                            bgColor = palette.softGoldBg,
-                            contentColor = palette.gold,
-                            modifier = Modifier.padding(end = 10.dp)
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            SectionSidebarsToggleButton(
+                                tintActive = palette.primaryGreen,
+                                tintInactive = palette.textSecondary,
+                                testTag = "virtues_favorites_sidebars_toggle_btn"
+                            )
+                            VirtueBadgePill(
+                                text = "${ArabicTextUtils.toArabicDigits(favoriteItems.size)} محفوظ",
+                                bgColor = palette.softGoldBg,
+                                contentColor = palette.gold,
+                                modifier = Modifier.padding(end = 10.dp)
+                            )
+                        }
                     }
                 }
 
                 HorizontalDivider(color = palette.cardBorder)
 
-                LazyColumn(
+                LazyColumnWithReadingSidebars(
+                    sectionLabel = "المفضلة",
+                    contentKey = "virtues_favorites",
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    topPadding = 16.dp,
+                    bottomPadding = 24.dp,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    paletteOverride = palette.toSidebarReaderPalette(),
+                    testTagPrefix = "virtues"
                 ) {
                     if (favoriteItems.isEmpty()) {
                         item(key = "favorites_empty") {
@@ -248,21 +262,33 @@ fun VirtuesGroupScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
-                        VirtueBadgePill(
-                            text = "${ArabicTextUtils.toArabicDigits(items.size)} عنصر",
-                            bgColor = palette.softGreenBg,
-                            contentColor = palette.primaryGreen,
-                            modifier = Modifier.padding(end = 10.dp)
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            SectionSidebarsToggleButton(
+                                tintActive = palette.primaryGreen,
+                                tintInactive = palette.textSecondary,
+                                testTag = "virtues_group_sidebars_toggle_btn"
+                            )
+                            VirtueBadgePill(
+                                text = "${ArabicTextUtils.toArabicDigits(items.size)} عنصر",
+                                bgColor = palette.softGreenBg,
+                                contentColor = palette.primaryGreen,
+                                modifier = Modifier.padding(end = 10.dp)
+                            )
+                        }
                     }
                 }
 
                 HorizontalDivider(color = palette.cardBorder)
 
-                LazyColumn(
+                LazyColumnWithReadingSidebars(
+                    sectionLabel = "القسم",
+                    contentKey = "virtues_group_${group.name}",
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    topPadding = 16.dp,
+                    bottomPadding = 24.dp,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    paletteOverride = palette.toSidebarReaderPalette(),
+                    testTagPrefix = "virtues"
                 ) {
                     item(key = "group_header") {
                         Surface(

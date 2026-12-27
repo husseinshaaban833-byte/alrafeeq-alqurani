@@ -63,6 +63,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.ui.components.LazyColumnWithReadingSidebars
+import com.example.ui.components.ProvideSectionSidebarSettings
+import com.example.ui.components.SectionSidebarsToggleButton
+import com.example.ui.components.rememberSectionSidebarSettings
 import com.example.ui.theme.CalligraphyFontFamily
 import com.example.util.ArabicTextUtils
 
@@ -73,6 +77,7 @@ fun AdhkarHubScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val sidebarSettings = rememberSectionSidebarSettings()
 
     val copyEntry: (AdhkarEntry) -> Unit = { entry ->
         val text = AdhkarViewModel.buildShareText(entry)
@@ -93,6 +98,7 @@ fun AdhkarHubScreen(
         }
     }
 
+    ProvideSectionSidebarSettings(sidebarSettings) {
     val activeDetail = state.activeDetail
     if (activeDetail != null) {
         BackHandler { viewModel.closeDetail() }
@@ -112,7 +118,7 @@ fun AdhkarHubScreen(
             onShare = shareEntry,
             onMarkRead = { viewModel.markRead(it) }
         )
-        return
+        return@ProvideSectionSidebarSettings
     }
 
     BackHandler { onBack() }
@@ -201,10 +207,14 @@ fun AdhkarHubScreen(
                     val matchedChapters = remember(state.searchQuery, catalog) {
                         viewModel.searchChapters(state.searchQuery)
                     }
-                    LazyColumn(
+                    LazyColumnWithReadingSidebars(
+                        sectionLabel = "البحث",
+                        contentKey = "adhkar_search_${state.searchQuery}",
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                        topPadding = 16.dp,
+                        bottomPadding = 24.dp,
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        testTagPrefix = "adhkar"
                     ) {
                         if (matchedChapters.isNotEmpty()) {
                             item {
@@ -304,10 +314,14 @@ fun AdhkarHubScreen(
 
                     when (state.selectedTab) {
                         AdhkarBrowseTab.GROUPS -> {
-                            LazyColumn(
+                            LazyColumnWithReadingSidebars(
+                                sectionLabel = "الأقسام",
+                                contentKey = "adhkar_groups",
                                 modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                                topPadding = 16.dp,
+                                bottomPadding = 24.dp,
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                                testTagPrefix = "adhkar"
                             ) {
                                 item {
                                     HisnAlMuslimBannerCard(
@@ -341,10 +355,14 @@ fun AdhkarHubScreen(
                         }
 
                         AdhkarBrowseTab.CHAPTERS -> {
-                            LazyColumn(
+                            LazyColumnWithReadingSidebars(
+                                sectionLabel = "الأبواب",
+                                contentKey = "adhkar_chapters",
                                 modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                                topPadding = 16.dp,
+                                bottomPadding = 24.dp,
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                testTagPrefix = "adhkar"
                             ) {
                                 items(catalog.chapters, key = { "ch_${it.number}" }) { ch ->
                                     AdhkarChapterRowCard(
@@ -363,10 +381,14 @@ fun AdhkarHubScreen(
                             val favEntries = remember(state.favoriteIds, catalog) {
                                 viewModel.entriesForDetail(AdhkarDetailSelection.AllFavorites)
                             }
-                            LazyColumn(
+                            LazyColumnWithReadingSidebars(
+                                sectionLabel = "المفضلة",
+                                contentKey = "adhkar_favs",
                                 modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                                topPadding = 16.dp,
+                                bottomPadding = 24.dp,
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                                testTagPrefix = "adhkar"
                             ) {
                                 if (favEntries.isEmpty()) {
                                     item {
@@ -398,10 +420,14 @@ fun AdhkarHubScreen(
                             val recentEntries = remember(state.recentReadIds, catalog) {
                                 viewModel.entriesForDetail(AdhkarDetailSelection.AllRecent)
                             }
-                            LazyColumn(
+                            LazyColumnWithReadingSidebars(
+                                sectionLabel = "الأخيرة",
+                                contentKey = "adhkar_recent",
                                 modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                                topPadding = 16.dp,
+                                bottomPadding = 24.dp,
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                                testTagPrefix = "adhkar"
                             ) {
                                 if (recentEntries.isEmpty()) {
                                     item {
@@ -430,10 +456,14 @@ fun AdhkarHubScreen(
                         }
 
                         AdhkarBrowseTab.SOURCES -> {
-                            LazyColumn(
+                            LazyColumnWithReadingSidebars(
+                                sectionLabel = "المصادر",
+                                contentKey = "adhkar_sources",
                                 modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                                topPadding = 16.dp,
+                                bottomPadding = 24.dp,
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                                testTagPrefix = "adhkar"
                             ) {
                                 item {
                                     Text(
@@ -507,6 +537,7 @@ fun AdhkarHubScreen(
             }
         }
     }
+    }
 }
 
 @Composable
@@ -559,10 +590,14 @@ private fun AdhkarDetailListScreen(
                 onIncreaseFont = { onAdjustFontSize(1) }
             )
 
-            LazyColumn(
+            LazyColumnWithReadingSidebars(
+                sectionLabel = "الأذكار",
+                contentKey = "adhkar_detail_$selection",
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                topPadding = 16.dp,
+                bottomPadding = 24.dp,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                testTagPrefix = "adhkar"
             ) {
                 items(entries, key = { it.id }) { entry ->
                     AdhkarEntryCard(
@@ -630,6 +665,9 @@ private fun AdhkarTopHeader(
                     overflow = TextOverflow.Ellipsis
                 )
             }
+            SectionSidebarsToggleButton(
+                testTag = "adhkar_sidebars_toggle_btn"
+            )
             IconButton(
                 onClick = onDecreaseFont,
                 modifier = Modifier

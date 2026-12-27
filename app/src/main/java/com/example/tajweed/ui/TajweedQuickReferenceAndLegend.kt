@@ -57,6 +57,7 @@ import com.example.ui.theme.AntiqueGold
 import com.example.ui.theme.CalligraphyFontFamily
 import com.example.ui.theme.toFontFamily
 import com.example.ui.theme.quranTextStyle
+import com.example.ui.components.LazyColumnWithReadingSidebars
 import com.example.util.ArabicTextUtils
 
 @Composable
@@ -67,12 +68,15 @@ fun TajweedQuickReferenceScreen(
     onToggleBookmark: (String) -> Unit
 ) {
     val quranFamily = arabicFont.toFontFamily()
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .testTag("tajweed_quick_reference_list"),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+    LazyColumnWithReadingSidebars(
+        sectionLabel = "المرجع",
+        contentKey = "tajweed_quick_ref",
+        modifier = Modifier.fillMaxSize(),
+        listModifier = Modifier.testTag("tajweed_quick_reference_list"),
+        topPadding = 16.dp,
+        bottomPadding = 24.dp,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        testTagPrefix = "tajweed"
     ) {
         item {
             Text(

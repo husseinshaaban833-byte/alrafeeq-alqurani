@@ -119,8 +119,6 @@ import com.example.muezzin.MuezzinSmartScheduler
 import com.example.muezzin.MuezzinViewModel
 import com.example.muezzin.ui.AdhanFullScreenOverlay
 import com.example.muezzin.ui.MuezzinHubScreen
-import com.example.mindmaps.MindMapViewModel
-import com.example.mindmaps.MindMapsScreen
 
 private enum class AppDestination {
     HOME,
@@ -134,7 +132,6 @@ private enum class AppDestination {
     RADIO,
     VIRTUES,
     TAJWEED_GUIDE,
-    MIND_MAPS,
     TASMEE_HUB,
     ADHKAR,
     DUAS,
@@ -374,15 +371,6 @@ private fun QuranCompanionScaffold(
             }
         }
     )
-    val mindMapViewModel: MindMapViewModel = viewModel(
-        factory = viewModelFactory {
-            initializer {
-                val app = checkNotNull(this[APPLICATION_KEY])
-                val dao = QuranAppDatabase.getInstance(app).quranLocalDao()
-                MindMapViewModel(app, QuranRepository(app, dao))
-            }
-        }
-    )
     val tasmeeState by tasmeeViewModel.uiState.collectAsStateWithLifecycle()
     val adhanPlaybackState by MuezzinAdhanPlayer.playbackState.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
@@ -555,7 +543,6 @@ private fun QuranCompanionScaffold(
     val hideBottomBar = (activeDestination == AppDestination.MUSHAF && zenMode) ||
         activeDestination == AppDestination.PLUGIN_MUSHAF ||
         activeDestination == AppDestination.MUEZZIN ||
-        activeDestination == AppDestination.MIND_MAPS ||
         activeDestination == AppDestination.SETTINGS
 
     if (showFullAudioPlayer) {
@@ -576,7 +563,6 @@ private fun QuranCompanionScaffold(
                 AppDestination.RADIO,
                 AppDestination.VIRTUES,
                 AppDestination.TAJWEED_GUIDE,
-                AppDestination.MIND_MAPS,
                 AppDestination.TASMEE_HUB,
                 AppDestination.ADHKAR,
                 AppDestination.DUAS,
@@ -632,7 +618,7 @@ private fun QuranCompanionScaffold(
         bottomBar = {
             Column {
                 val showMiniPlayer = (audioState.isPlaying || audioState.isBuffering || audioState.currentPositionMs > 0) &&
-                    ((!isExpandedScreen && !hideBottomBar) || activeDestination == AppDestination.MIND_MAPS)
+                    (!isExpandedScreen && !hideBottomBar)
                 if (showMiniPlayer) {
                     MiniAudioPlayerBar(
                         audioState = audioState,
@@ -790,10 +776,6 @@ private fun QuranCompanionScaffold(
                         onOpenTajweedGuide = {
                             lastNonOverlayDestination = AppDestination.HOME
                             activeDestination = AppDestination.TAJWEED_GUIDE
-                        },
-                        onOpenMindMaps = {
-                            lastNonOverlayDestination = AppDestination.HOME
-                            activeDestination = AppDestination.MIND_MAPS
                         }
                     )
 
@@ -923,10 +905,6 @@ private fun QuranCompanionScaffold(
                             lastNonOverlayDestination = AppDestination.MORE
                             activeDestination = AppDestination.TAJWEED_GUIDE
                         },
-                        onOpenMindMaps = {
-                            lastNonOverlayDestination = AppDestination.MORE
-                            activeDestination = AppDestination.MIND_MAPS
-                        },
                         onOpenTasmee = {
                             lastNonOverlayDestination = AppDestination.MORE
                             activeDestination = AppDestination.TASMEE_HUB
@@ -970,13 +948,6 @@ private fun QuranCompanionScaffold(
                         onBack = { activeDestination = lastNonOverlayDestination },
                         onPlaySurahAyah = { surah, ayah -> viewModel.playSurahAyah(surah, ayah) },
                         onOpenSurahAyah = { surah, ayah -> openMushaf(surah, ayah) }
-                    )
-
-                    AppDestination.MIND_MAPS -> MindMapsScreen(
-                        viewModel = mindMapViewModel,
-                        onBack = { activeDestination = lastNonOverlayDestination },
-                        onOpenSurahAyah = { surah, ayah -> openMushaf(surah, ayah) },
-                        onPlaySurahAyah = { surah, ayah -> viewModel.playSurahAyah(surah, ayah) }
                     )
 
                     AppDestination.TASMEE_HUB -> TasmeeHubScreen(

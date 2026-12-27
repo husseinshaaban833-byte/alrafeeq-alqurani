@@ -48,6 +48,9 @@ import com.husseinshaaban.rafiqquran.R
 import com.example.data.model.ArabicFontChoice
 import com.example.tajweed.TajweedGuideTab
 import com.example.tajweed.TajweedViewModel
+import com.example.ui.components.ProvideSectionSidebarSettings
+import com.example.ui.components.SectionSidebarsToggleButton
+import com.example.ui.components.rememberSectionSidebarSettings
 import com.example.ui.theme.AntiqueGold
 import com.example.ui.theme.CalligraphyFontFamily
 import com.example.util.ArabicTextUtils
@@ -62,6 +65,7 @@ fun TajweedGuideScaffoldScreen(
 ) {
     val uiState by tajweedViewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
+    val sidebarSettings = rememberSectionSidebarSettings()
 
     LaunchedEffect(uiState.statusBanner) {
         val msg = uiState.statusBanner
@@ -71,6 +75,7 @@ fun TajweedGuideScaffoldScreen(
         }
     }
 
+    ProvideSectionSidebarSettings(sidebarSettings) {
     when {
         uiState.activeQuizKey != null -> {
             BackHandler { tajweedViewModel.closeQuiz() }
@@ -84,7 +89,7 @@ fun TajweedGuideScaffoldScreen(
                     tajweedViewModel.submitQuizResult(correct, total)
                 }
             )
-            return
+            return@ProvideSectionSidebarSettings
         }
 
         uiState.openedLessonId != null -> {
@@ -103,7 +108,7 @@ fun TajweedGuideScaffoldScreen(
                 onOpenSurahAyah = onOpenSurahAyah,
                 onStartLessonQuiz = { lesson -> tajweedViewModel.openShortLessonQuiz(lesson) }
             )
-            return
+            return@ProvideSectionSidebarSettings
         }
     }
 
@@ -176,28 +181,36 @@ fun TajweedGuideScaffoldScreen(
                                 )
                             }
 
-                            Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
-                                border = BorderStroke(0.9.dp, AntiqueGold.copy(alpha = 0.6f))
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                SectionSidebarsToggleButton(
+                                    testTag = "tajweed_sidebars_toggle_btn"
+                                )
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+                                    border = BorderStroke(0.9.dp, AntiqueGold.copy(alpha = 0.6f))
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.EmojiEvents,
-                                        contentDescription = "النقاط",
-                                        tint = AntiqueGold,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Text(
-                                        text = "${ArabicTextUtils.toArabicDigits(uiState.progress.totalPoints)} نقطة",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer
-                                    )
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.EmojiEvents,
+                                            contentDescription = "النقاط",
+                                            tint = AntiqueGold,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Text(
+                                            text = "${ArabicTextUtils.toArabicDigits(uiState.progress.totalPoints)} نقطة",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -281,5 +294,6 @@ fun TajweedGuideScaffoldScreen(
                 }
             }
         }
+    }
     }
 }

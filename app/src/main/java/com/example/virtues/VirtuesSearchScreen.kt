@@ -55,6 +55,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import com.example.ui.components.LazyColumnWithReadingSidebars
+import com.example.ui.components.SectionSidebarsToggleButton
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -149,6 +151,11 @@ fun VirtuesSearchScreen(
                                 .testTag("virtues_search_input")
                         )
 
+                        SectionSidebarsToggleButton(
+                            tintActive = palette.primaryGreen,
+                            tintInactive = palette.textSecondary,
+                            testTag = "virtues_search_sidebars_toggle_btn"
+                        )
                         IconButton(
                             onClick = { showFiltersPanel = !showFiltersPanel },
                             modifier = Modifier
@@ -270,10 +277,15 @@ fun VirtuesSearchScreen(
                 }
             }
 
-            LazyColumn(
+            LazyColumnWithReadingSidebars(
+                sectionLabel = "البحث",
+                contentKey = "virtues_search_${uiState.searchQuery}_${uiState.filterState}",
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                topPadding = 16.dp,
+                bottomPadding = 24.dp,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                paletteOverride = palette.toSidebarReaderPalette(),
+                testTagPrefix = "virtues"
             ) {
                 val isIdleSearch = uiState.searchQuery.isBlank() && !uiState.filterState.hasActiveFilters
                 if (isIdleSearch) {

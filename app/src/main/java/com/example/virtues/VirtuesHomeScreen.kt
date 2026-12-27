@@ -67,6 +67,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.components.LazyColumnWithReadingSidebars
+import com.example.ui.components.SectionSidebarsToggleButton
 import com.example.ui.theme.CalligraphyFontFamily
 import com.example.util.ArabicTextUtils
 
@@ -144,6 +146,11 @@ fun VirtuesHomeScreen(
                         }
 
                         Row(verticalAlignment = Alignment.CenterVertically) {
+                            SectionSidebarsToggleButton(
+                                tintActive = palette.primaryGreen,
+                                tintInactive = palette.textSecondary,
+                                testTag = "virtues_sidebars_toggle_btn"
+                            )
                             IconButton(
                                 onClick = onOpenSearchScreen,
                                 modifier = Modifier
@@ -233,12 +240,16 @@ fun VirtuesHomeScreen(
 
                 HorizontalDivider(color = palette.cardBorder)
 
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .testTag("virtues_home_list"),
-                    contentPadding = PaddingValues(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                LazyColumnWithReadingSidebars(
+                    sectionLabel = "الفضائل",
+                    contentKey = "virtues_home_${uiState.selectedTab}_${uiState.selectedQuickSection}",
+                    modifier = Modifier.fillMaxSize(),
+                    listModifier = Modifier.testTag("virtues_home_list"),
+                    topPadding = 16.dp,
+                    bottomPadding = 24.dp,
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                    paletteOverride = palette.toSidebarReaderPalette(),
+                    testTagPrefix = "virtues"
                 ) {
                     // Header Hero Banner
                     item(key = "hero_header") {

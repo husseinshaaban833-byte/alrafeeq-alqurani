@@ -59,6 +59,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.components.LazyColumnWithReadingSidebars
+import com.example.ui.components.SectionSidebarsToggleButton
 import com.example.ui.theme.CalligraphyFontFamily
 import com.example.util.ArabicTextUtils
 import kotlinx.coroutines.delay
@@ -135,31 +137,43 @@ fun VirtueDetailScreen(
                             fontSize = 23.sp,
                             color = palette.textPrimary
                         )
-                        IconButton(
-                            onClick = {
-                                pulseTrigger = true
-                                onToggleFavorite()
-                            },
-                            modifier = Modifier
-                                .size(48.dp)
-                                .testTag("virtue_detail_top_fav_btn")
-                        ) {
-                            Icon(
-                                imageVector = if (item.favorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                                contentDescription = if (item.favorite) "إزالة من المفضلة" else "إضافة للمفضلة",
-                                tint = if (item.favorite) Color(0xFFD64550) else palette.textSecondary,
-                                modifier = Modifier.scale(heartScale)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            SectionSidebarsToggleButton(
+                                tintActive = palette.primaryGreen,
+                                tintInactive = palette.textSecondary,
+                                testTag = "virtue_detail_sidebars_toggle_btn"
                             )
+                            IconButton(
+                                onClick = {
+                                    pulseTrigger = true
+                                    onToggleFavorite()
+                                },
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .testTag("virtue_detail_top_fav_btn")
+                            ) {
+                                Icon(
+                                    imageVector = if (item.favorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                                    contentDescription = if (item.favorite) "إزالة من المفضلة" else "إضافة للمفضلة",
+                                    tint = if (item.favorite) Color(0xFFD64550) else palette.textSecondary,
+                                    modifier = Modifier.scale(heartScale)
+                                )
+                            }
                         }
                     }
                 }
 
                 HorizontalDivider(color = palette.cardBorder)
 
-                LazyColumn(
+                LazyColumnWithReadingSidebars(
+                    sectionLabel = "الفضيلة",
+                    contentKey = "virtue_detail_${item.id}",
                     modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                    topPadding = 16.dp,
+                    bottomPadding = 24.dp,
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                    paletteOverride = palette.toSidebarReaderPalette(),
+                    testTagPrefix = "virtues"
                 ) {
                     // 1- Title + Type Badge
                     item(key = "detail_title") {

@@ -30,7 +30,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.AccessTime
-import androidx.compose.material.icons.filled.AccountTree
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.Bookmark
@@ -126,8 +125,7 @@ fun HomeScreen(
     onOpenMushafs: () -> Unit = {},
     onOpenVirtues: () -> Unit = {},
     onOpenRadio: () -> Unit = {},
-    onOpenTajweedGuide: () -> Unit = {},
-    onOpenMindMaps: () -> Unit = {}
+    onOpenTajweedGuide: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val settings = LocalAppSettings.current
@@ -709,14 +707,7 @@ fun HomeScreen(
                             modifier = Modifier.weight(1f),
                             onClick = onOpenDuas
                         )
-                        QuickAccessCircleItem(
-                            label = "خرائط\nالقرآن",
-                            icon = Icons.Filled.AccountTree,
-                            testTag = "quick_mind_maps_btn",
-                            contentDesc = "خرائط القرآن الذهنية للتدبر والفهم",
-                            modifier = Modifier.weight(1f),
-                            onClick = onOpenMindMaps
-                        )
+                        Spacer(modifier = Modifier.weight(1f))
                         Spacer(modifier = Modifier.weight(1f))
                         Spacer(modifier = Modifier.weight(1f))
                     }

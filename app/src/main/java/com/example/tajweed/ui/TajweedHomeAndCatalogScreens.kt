@@ -72,6 +72,7 @@ import com.example.tajweed.TajweedUiState
 import com.example.ui.components.GoldCircularProgressRing
 import com.example.ui.theme.AntiqueGold
 import com.example.ui.theme.SoftGold
+import com.example.ui.components.LazyColumnWithReadingSidebars
 import com.example.ui.theme.WarmIvoryText
 import com.example.util.ArabicTextUtils
 
@@ -87,12 +88,15 @@ fun TajweedHomeScreen(
 ) {
     val searchResults = if (uiState.searchQuery.isNotBlank()) uiState.filteredLessons else emptyList()
 
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .testTag("tajweed_home_list"),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+    LazyColumnWithReadingSidebars(
+        sectionLabel = "التجويد",
+        contentKey = "tajweed_home_${uiState.searchQuery.isNotBlank()}",
+        modifier = Modifier.fillMaxSize(),
+        listModifier = Modifier.testTag("tajweed_home_list"),
+        topPadding = 16.dp,
+        bottomPadding = 24.dp,
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+        testTagPrefix = "tajweed"
     ) {
         // 1. Hero Card with custom illustration + overall completion ring
         item {
@@ -512,12 +516,15 @@ fun TajweedLessonsListScreen(
     onToggleBookmark: (String) -> Unit,
     onStartUnitExam: (TajweedCategory) -> Unit
 ) {
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .testTag("tajweed_lessons_list"),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+    LazyColumnWithReadingSidebars(
+        sectionLabel = "الدروس",
+        contentKey = "tajweed_lessons_${uiState.selectedCategory}_${uiState.selectedDifficulty}_${uiState.showBookmarkedOnly}",
+        modifier = Modifier.fillMaxSize(),
+        listModifier = Modifier.testTag("tajweed_lessons_list"),
+        topPadding = 16.dp,
+        bottomPadding = 24.dp,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        testTagPrefix = "tajweed"
     ) {
         item {
             TajweedSearchBar(

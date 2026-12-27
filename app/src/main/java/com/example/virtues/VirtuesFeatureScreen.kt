@@ -25,6 +25,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.ui.components.ProvideSectionSidebarSettings
+import com.example.ui.components.rememberSectionSidebarSettings
 
 @Composable
 fun VirtuesFeatureScreen(
@@ -40,6 +42,7 @@ fun VirtuesFeatureScreen(
     @Suppress("DEPRECATION")
     val clipboard = LocalClipboardManager.current
     val snackbarHostState = remember { SnackbarHostState() }
+    val sidebarSettings = rememberSectionSidebarSettings()
 
     var shareSheetItem by remember { mutableStateOf<VirtueItem?>(null) }
     var reminderSheetItem by remember { mutableStateOf<VirtueItem?>(null) }
@@ -139,6 +142,7 @@ fun VirtuesFeatureScreen(
                     onFinish = { virtuesViewModel.completeOnboarding() }
                 )
             } else {
+                ProvideSectionSidebarSettings(sidebarSettings) {
                 when (uiState.currentRoute) {
                     VirtuesSubRoute.HOME -> {
                         VirtuesHomeScreen(
@@ -227,6 +231,7 @@ fun VirtuesFeatureScreen(
                             onShareVirtue = { shareSheetItem = it }
                         )
                     }
+                }
                 }
             }
         }

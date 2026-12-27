@@ -79,6 +79,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.theme.LocalAppSettings
+import com.example.ui.theme.ReaderPalette
 import com.example.util.ArabicTextUtils
 import kotlin.math.cos
 import kotlin.math.sin
@@ -130,6 +131,17 @@ fun rememberVirtuesPalette(): VirtuesPalette {
         }
     }
 }
+
+fun VirtuesPalette.toSidebarReaderPalette(): ReaderPalette = ReaderPalette(
+    background = background,
+    surface = card,
+    textPrimary = textPrimary,
+    textSecondary = textSecondary,
+    accent = primaryGreen,
+    highlightAyahBg = softGreenBg,
+    border = cardBorder,
+    isDark = isDark
+)
 
 fun VirtueQuickSection.iconVector(): ImageVector = when (this) {
     VirtueQuickSection.SURAHS -> Icons.AutoMirrored.Filled.MenuBook

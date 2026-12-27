@@ -63,6 +63,7 @@ import com.example.tajweed.TajweedCategory
 import com.example.tajweed.TajweedPracticeQuestion
 import com.example.tajweed.TajweedPracticeType
 import com.example.tajweed.TajweedUiState
+import com.example.ui.components.LazyColumnWithReadingSidebars
 import com.example.ui.theme.AntiqueGold
 import com.example.ui.theme.CalligraphyFontFamily
 import com.example.ui.theme.toFontFamily
@@ -83,12 +84,15 @@ fun TajweedPracticeScreen(
     val selectedMcqOptions = remember { mutableStateMapOf<String, Int>() }
     val tappedWordIndices = remember { mutableStateMapOf<String, Int>() }
 
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .testTag("tajweed_practice_list"),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+    LazyColumnWithReadingSidebars(
+        sectionLabel = "التمارين",
+        contentKey = "tajweed_practice_${uiState.selectedCategory}_${uiState.selectedPracticeType}",
+        modifier = Modifier.fillMaxSize(),
+        listModifier = Modifier.testTag("tajweed_practice_list"),
+        topPadding = 16.dp,
+        bottomPadding = 24.dp,
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+        testTagPrefix = "tajweed"
     ) {
         // Unit Comprehensive Exams Showcase
         item {
