@@ -22,14 +22,7 @@ import com.example.mushafs.core.MushafPageLayoutMode
 import com.example.mushafs.core.MushafSpreadLayoutHelper
 import com.example.mushafs.core.MushafSystemBarsEffect
 import com.example.mushafs.core.resolveAndroidScreenOrientation
-import com.example.mushafs.lazuli569.Lazuli569DataStore
-import com.example.mushafs.lazuli569.Lazuli569MushafProfile
-import com.example.mushafs.lazuli569.MushafDisplaySettingsSheet
-import com.example.mushafs.lazuli569.MushafDisplayToolbarStrip
-import com.example.mushafs.lazuli569.MushafFullScreenFloatingControls
 import com.example.ui.theme.QuranCompanionTheme
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -119,68 +112,6 @@ class MushafDisplayModesRobolectricTest {
         )
     }
 
-    // Scenario 4 & 5: Enter Full Screen & Exit Full Screen button + SystemBarsEffect safety
-    @Test
-    fun scenario04_05_fullScreenEnterAndExit_controlsWorkSafely() {
-        var fullScreen by mutableStateOf(false)
-        var controlsVisible by mutableStateOf(false)
-
-        composeTestRule.setContent {
-            QuranCompanionTheme {
-                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                    MushafSystemBarsEffect(isFullScreen = fullScreen)
-                    if (!fullScreen) {
-                        MushafDisplayToolbarStrip(
-                            isLandscape = true,
-                            orientationMode = MushafOrientationMode.LANDSCAPE,
-                            effectiveTwoPageSpread = true,
-                            preferredLayoutMode = MushafPageLayoutMode.TWO_PAGE_SPREAD,
-                            isFullScreen = false,
-                            isCinematicMode = false,
-                            zoomScale = 1f,
-                            canShowTwoPageHere = true,
-                            onToggleOrientation = {},
-                            onToggleSpreadLayout = {},
-                            onToggleFullScreen = {
-                                fullScreen = true
-                                controlsVisible = true
-                            },
-                            onToggleCinematicMode = {},
-                            onResetZoom = {},
-                            onOpenDisplaySettings = {}
-                        )
-                    } else {
-                        MushafFullScreenFloatingControls(
-                            visible = controlsVisible,
-                            pageLabel = "ص ١-٢/٥٦٩",
-                            isLandscape = true,
-                            effectiveTwoPageSpread = true,
-                            isCinematicMode = false,
-                            zoomScale = 1f,
-                            onExitFullScreen = {
-                                fullScreen = false
-                                controlsVisible = false
-                            },
-                            onToggleOrientation = {},
-                            onToggleSpreadLayout = {},
-                            onToggleCinematicMode = {},
-                            onResetZoom = {}
-                        )
-                    }
-                }
-            }
-        }
-
-        composeTestRule.onNodeWithTag("lazuli569_fullscreen_btn").assertIsDisplayed().performClick()
-        composeTestRule.waitForIdle()
-        assertTrue(fullScreen)
-
-        composeTestRule.onNodeWithTag("lazuli569_exit_fullscreen_btn").assertIsDisplayed().performClick()
-        composeTestRule.waitForIdle()
-        assertFalse(fullScreen)
-        composeTestRule.onNodeWithTag("lazuli569_fullscreen_btn").assertIsDisplayed()
-    }
-
     // Scenario 6: Single-page Landscape stays single page when user selects SINGLE_PAGE
     @Test
     fun scenario06_singlePageLandscape_respectedEvenOnWideScreen() {
@@ -196,9 +127,9 @@ class MushafDisplayModesRobolectricTest {
     // Scenario 7: Two-page spread strictly follows Arabic RTL order (rightPage < leftPage)
     @Test
     fun scenario07_twoPageSpread_strictlyFollowsArabicRtlOrder() {
-        val spreads = MushafSpreadLayoutHelper.buildSpreads(Lazuli569MushafProfile.TOTAL_PAGES)
-        // 569 pages => ceil(569 / 2) = 285 spreads
-        assertEquals(285, spreads.size)
+        val spreads = MushafSpreadLayoutHelper.buildSpreads(604)
+        // 604 pages => 302 spreads
+        assertEquals(302, spreads.size)
         // First spread: right = 1, left = 2
         assertEquals(1, spreads.first().rightPage)
         assertEquals(2, spreads.first().leftPage)
@@ -212,14 +143,13 @@ class MushafDisplayModesRobolectricTest {
                 assertTrue("Expected rightPage < leftPage for $spread", spread.rightPage < left)
             }
         }
-        // Final odd page 569 stands alone on the right
-        assertEquals(569, spreads.last().rightPage)
-        assertNull(spreads.last().leftPage)
+        assertEquals(603, spreads.last().rightPage)
+        assertEquals(604, spreads.last().leftPage)
     }
 
-    // Scenario 8: Zoom & Pan clamping in Landscape + Reset Zoom button visibility
+    // Scenario 8: Zoom & Pan clamping in Landscape
     @Test
-    fun scenario08_zoomInLandscape_clampsScaleAndPanAndShowsResetButton() {
+    fun scenario08_zoomInLandscape_clampsScaleAndPan() {
         assertEquals(3.5f, MushafSpreadLayoutHelper.clampZoom(2.0f, 3.0f), 0.001f)
         assertEquals(1.0f, MushafSpreadLayoutHelper.clampZoom(1.2f, 0.5f), 0.001f)
 
@@ -240,63 +170,36 @@ class MushafDisplayModesRobolectricTest {
         // max offset = (size * (2 - 1)) / 2
         assertEquals(400f, zoomedPan.x, 0.01f)
         assertEquals(-250f, zoomedPan.y, 0.01f)
-
-        var resetClicked = false
-        composeTestRule.setContent {
-            QuranCompanionTheme {
-                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                    MushafDisplayToolbarStrip(
-                        isLandscape = true,
-                        orientationMode = MushafOrientationMode.LANDSCAPE,
-                        effectiveTwoPageSpread = true,
-                        preferredLayoutMode = MushafPageLayoutMode.TWO_PAGE_SPREAD,
-                        isFullScreen = false,
-                        isCinematicMode = false,
-                        zoomScale = 2.2f,
-                        canShowTwoPageHere = true,
-                        onToggleOrientation = {},
-                        onToggleSpreadLayout = {},
-                        onToggleFullScreen = {},
-                        onToggleCinematicMode = {},
-                        onResetZoom = { resetClicked = true },
-                        onOpenDisplaySettings = {}
-                    )
-                }
-            }
-        }
-        composeTestRule.onNodeWithTag("lazuli569_reset_zoom_btn").assertIsDisplayed().performClick()
-        composeTestRule.waitForIdle()
-        assertTrue(resetClicked)
     }
 
     // Scenario 9: Bounded adjacent page preloading in Full Screen / Spread mode
     @Test
     fun scenario09_swipeTurnInFullScreen_preloadsBoundedAdjacentPages() {
-        val spreads = MushafSpreadLayoutHelper.buildSpreads(569)
-        val midSpread = spreads[MushafSpreadLayoutHelper.spreadIndexForPage(10, 569)]
+        val spreads = MushafSpreadLayoutHelper.buildSpreads(604)
+        val midSpread = spreads[MushafSpreadLayoutHelper.spreadIndexForPage(10, 604)]
         assertEquals(9, midSpread.rightPage)
         assertEquals(10, midSpread.leftPage)
 
-        val preloadTwoPage = MushafSpreadLayoutHelper.adjacentPagesToPreload(midSpread, 569, twoPageSpread = true)
+        val preloadTwoPage = MushafSpreadLayoutHelper.adjacentPagesToPreload(midSpread, 604, twoPageSpread = true)
         assertEquals(listOf(11, 12, 8, 7), preloadTwoPage)
-        assertTrue(preloadTwoPage.all { it in 1..569 })
+        assertTrue(preloadTwoPage.all { it in 1..604 })
 
-        val firstSpreadPreload = MushafSpreadLayoutHelper.adjacentPagesToPreload(spreads.first(), 569, twoPageSpread = true)
+        val firstSpreadPreload = MushafSpreadLayoutHelper.adjacentPagesToPreload(spreads.first(), 604, twoPageSpread = true)
         assertEquals(listOf(3, 4), firstSpreadPreload)
 
-        val lastSpreadPreload = MushafSpreadLayoutHelper.adjacentPagesToPreload(spreads.last(), 569, twoPageSpread = true)
-        assertEquals(listOf(568, 567), lastSpreadPreload)
+        val lastSpreadPreload = MushafSpreadLayoutHelper.adjacentPagesToPreload(spreads.last(), 604, twoPageSpread = true)
+        assertEquals(listOf(602, 601), lastSpreadPreload)
     }
 
     // Scenario 10: Preserve page across orientation change & single <-> two-page toggle
     @Test
     fun scenario10_preservePage_acrossOrientationAndLayoutSwitches() {
-        listOf(1, 2, 15, 16, 284, 568, 569).forEach { page ->
-            val spreadIndex = MushafSpreadLayoutHelper.spreadIndexForPage(page, 569)
-            val spreads = MushafSpreadLayoutHelper.buildSpreads(569)
+        listOf(1, 2, 15, 16, 302, 603, 604).forEach { page ->
+            val spreadIndex = MushafSpreadLayoutHelper.spreadIndexForPage(page, 604)
+            val spreads = MushafSpreadLayoutHelper.buildSpreads(604)
             val spread = spreads[spreadIndex]
             assertTrue("Spread $spread should contain page $page", spread.contains(page))
-            val primary = MushafSpreadLayoutHelper.primaryPageForSpread(spreadIndex, 569)
+            val primary = MushafSpreadLayoutHelper.primaryPageForSpread(spreadIndex, 604)
             assertTrue(primary == page || primary + 1 == page)
         }
     }
@@ -382,55 +285,5 @@ class MushafDisplayModesRobolectricTest {
             targetLandscapeWidthDp = 480f
         )
         assertEquals(MushafPageLayoutMode.SINGLE_PAGE, tinyLandscape)
-    }
-
-    // Scenario 15: Resume from background & DataStore persistence of display preferences + page
-    @Test
-    fun scenario15_resumeFromBackground_persistsOrientationLayoutAndLastPage() = runTest {
-        val dataStore = Lazuli569DataStore(context)
-        dataStore.setOrientationMode(MushafOrientationMode.LANDSCAPE)
-        dataStore.setLandscapeLayoutMode(MushafPageLayoutMode.TWO_PAGE_SPREAD)
-        dataStore.setFullScreenPreference(true)
-        dataStore.saveLastPosition(pageNumber = 142, surahNumber = 6, ayahNumber = 1)
-
-        assertEquals(MushafOrientationMode.LANDSCAPE, dataStore.orientationMode.first())
-        assertEquals(MushafPageLayoutMode.TWO_PAGE_SPREAD, dataStore.landscapeLayoutMode.first())
-        assertTrue(dataStore.fullScreenPreference.first())
-        assertEquals(142, dataStore.getLastPositionSnapshot()?.pageNumber)
-    }
-
-    // Bonus UI test: Display Settings Sheet exposes all orientation, layout, full screen, and cinematic controls
-    @Test
-    fun ui_displaySettingsSheet_exposesAllRequestedOptions() {
-        var selectedOrientation = MushafOrientationMode.AUTO
-        var selectedLayout = MushafPageLayoutMode.SINGLE_PAGE
-        var cinematicEnabled = false
-
-        composeTestRule.setContent {
-            QuranCompanionTheme {
-                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                    MushafDisplaySettingsSheet(
-                        orientationMode = selectedOrientation,
-                        layoutMode = selectedLayout,
-                        isFullScreen = false,
-                        isCinematicMode = cinematicEnabled,
-                        onOrientationModeChange = { selectedOrientation = it },
-                        onLayoutModeChange = { selectedLayout = it },
-                        onFullScreenChange = {},
-                        onCinematicModeChange = { cinematicEnabled = it },
-                        onDismiss = {}
-                    )
-                }
-            }
-        }
-
-        composeTestRule.onNodeWithTag("lazuli569_orientation_opt_landscape").performScrollTo().assertIsDisplayed().performClick()
-        composeTestRule.onNodeWithTag("lazuli569_layout_opt_two_page").performScrollTo().assertIsDisplayed().performClick()
-        composeTestRule.onNodeWithTag("lazuli569_settings_cinematic_switch").performScrollTo().assertIsDisplayed().performClick()
-        composeTestRule.waitForIdle()
-
-        assertEquals(MushafOrientationMode.LANDSCAPE, selectedOrientation)
-        assertEquals(MushafPageLayoutMode.TWO_PAGE_SPREAD, selectedLayout)
-        assertTrue(cinematicEnabled)
     }
 }

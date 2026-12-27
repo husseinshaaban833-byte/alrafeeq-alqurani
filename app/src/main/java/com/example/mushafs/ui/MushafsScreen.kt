@@ -67,7 +67,7 @@ import kotlinx.coroutines.launch
 
 /**
  * Modular "المصاحف" (Mushafs) hub screen listing the built-in 604-page Mushaf
- * and all dynamically registered modular Mushafs (e.g. the 569-page PDF Mushaf).
+ * and all dynamically registered modular Mushafs.
  */
 @Composable
 fun MushafsScreen(

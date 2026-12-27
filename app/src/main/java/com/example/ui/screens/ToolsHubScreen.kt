@@ -237,7 +237,7 @@ fun ToolsHubScreen(
                         ToolTileCard(
                             icon = Icons.AutoMirrored.Filled.MenuBook,
                             title = "المصاحف الشريفة",
-                            subtitle = "التنقل بين مصحف المدينة التفاعلي والمصحف الشريف المذهّب (٥٦٩ صفحة)",
+                            subtitle = "التنقل بين مصحف المدينة التفاعلي ومصحف التجويد والمصحف المصوّر",
                             testTag = "tool_mushafs_card",
                             onClick = onOpenMushafs
                         )

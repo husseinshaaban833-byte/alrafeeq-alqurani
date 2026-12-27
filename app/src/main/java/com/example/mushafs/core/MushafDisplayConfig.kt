@@ -88,7 +88,7 @@ object MushafSpreadLayoutHelper {
      * Spread 0 -> (right = 1, left = 2)
      * Spread 1 -> (right = 3, left = 4)
      * ...
-     * Final odd page (e.g. 569) -> (right = 569, left = null)
+     * Final odd page (if totalPages is odd) -> (right = last, left = null)
      */
     fun buildSpreads(totalPages: Int): List<MushafSpread> {
         if (totalPages <= 0) return emptyList()
