@@ -15,7 +15,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.example.MainActivity
-import com.example.R
+import com.husseinshaaban.rafiqquran.R
 import com.example.data.model.AppSettings
 import com.example.data.model.CityLocation
 import com.example.data.model.MuezzinChoice

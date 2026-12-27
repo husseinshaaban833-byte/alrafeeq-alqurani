@@ -765,7 +765,7 @@ fun Lazuli569MushafViewerScreen(
                                         .testTag("lazuli569_tajweed_guide_btn")
                                 ) {
                                     Image(
-                                        painter = androidx.compose.ui.res.painterResource(id = com.example.R.drawable.ic_tajweed_guide),
+                                        painter = androidx.compose.ui.res.painterResource(id = com.husseinshaaban.rafiqquran.R.drawable.ic_tajweed_guide),
                                         contentDescription = "دليل ألوان أحكام التجويد",
                                         modifier = Modifier.size(22.dp)
                                     )

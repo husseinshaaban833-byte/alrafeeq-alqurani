@@ -13,7 +13,7 @@ import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.example.MainActivity
-import com.example.R
+import com.husseinshaaban.rafiqquran.R
 
 /**
  * Foreground mediaPlayback service used when playing active Adhan audio so the OS

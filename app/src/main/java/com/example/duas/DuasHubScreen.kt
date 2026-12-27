@@ -68,7 +68,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.R
+import com.husseinshaaban.rafiqquran.R
 import com.example.ui.theme.CalligraphyFontFamily
 import com.example.util.ArabicTextUtils
 import kotlinx.coroutines.CancellationException

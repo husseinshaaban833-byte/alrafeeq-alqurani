@@ -15,7 +15,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
-import com.example.R
+import com.husseinshaaban.rafiqquran.R
 import com.example.data.model.ArabicFontChoice
 import com.example.data.model.ArabicFontWeightChoice
 import com.example.data.model.IslamicFrameStyle

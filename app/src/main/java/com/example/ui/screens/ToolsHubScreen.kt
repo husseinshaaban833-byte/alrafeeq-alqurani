@@ -98,7 +98,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.credentials.CredentialManager
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.R
+import com.husseinshaaban.rafiqquran.R
 import com.example.data.firebase.AiUiState
 import com.example.data.firebase.signOut
 import com.example.data.local.AdhkarData

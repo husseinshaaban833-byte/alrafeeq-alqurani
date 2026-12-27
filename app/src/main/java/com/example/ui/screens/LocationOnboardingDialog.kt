@@ -71,7 +71,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import com.example.R
+import com.husseinshaaban.rafiqquran.R
 import com.example.data.local.QuranCatalog
 import com.example.data.model.CityLocation
 import com.example.ui.components.IslamicGeometricBackground

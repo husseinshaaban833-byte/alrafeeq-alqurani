@@ -611,9 +611,9 @@ fun MadaniImagesMushafViewerScreen(
         val barsVisible = !isFullScreen || controlsVisibleInFullScreen
         val topBarHeightDp = if (isCompactLandscape) 49.dp else 59.dp
         val bottomBarHeightDp = if (isCompactLandscape) {
-            if (isAudioActive) 104.dp else 49.dp
+            if (isAudioActive) 109.dp else 49.dp
         } else {
-            if (isAudioActive) 134.dp else 77.dp
+            if (isAudioActive) 137.dp else 77.dp
         }
         val pageContentPadding = when {
             !barsVisible || isFullScreen -> Modifier.padding(vertical = if (isCompactLandscape) 0.dp else 2.dp)

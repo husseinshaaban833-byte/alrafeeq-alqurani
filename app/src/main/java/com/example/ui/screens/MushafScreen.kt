@@ -1016,7 +1016,7 @@ fun MushafScreen(
                                         .testTag("mushaf_tajweed_guide_btn")
                                 ) {
                                     Image(
-                                        painter = painterResource(id = com.example.R.drawable.ic_tajweed_guide),
+                                        painter = painterResource(id = com.husseinshaaban.rafiqquran.R.drawable.ic_tajweed_guide),
                                         contentDescription = "دليل ألوان أحكام التجويد",
                                         modifier = Modifier.size(22.dp)
                                     )

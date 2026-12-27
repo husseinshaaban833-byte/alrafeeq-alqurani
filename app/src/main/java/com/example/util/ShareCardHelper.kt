@@ -18,7 +18,7 @@ import android.text.TextDirectionHeuristics
 import android.text.TextPaint
 import androidx.core.content.FileProvider
 import androidx.core.content.res.ResourcesCompat
-import com.example.R
+import com.husseinshaaban.rafiqquran.R
 import com.example.data.model.Ayah
 import java.io.File
 import java.io.FileOutputStream

@@ -17,7 +17,7 @@ import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import com.example.MainActivity
-import com.example.R
+import com.husseinshaaban.rafiqquran.R
 import com.example.notifications.PrayerAlarmReceiver
 
 @OptIn(UnstableApi::class)

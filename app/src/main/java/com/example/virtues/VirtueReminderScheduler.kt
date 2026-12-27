@@ -14,7 +14,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.example.MainActivity
-import com.example.R
+import com.husseinshaaban.rafiqquran.R
 import com.example.notifications.PrayerAlarmReceiver
 import java.util.Calendar
 

@@ -31,7 +31,7 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.MyApplication">
         <activity
-            android:name=".MainActivity"
+            android:name="com.example.MainActivity"
             android:exported="true"
             android:theme="@style/Theme.MyApplication">
             <intent-filter>
@@ -42,15 +42,15 @@
         </activity>
 
         <receiver
-            android:name=".notifications.PrayerAlarmReceiver"
+            android:name="com.example.notifications.PrayerAlarmReceiver"
             android:exported="false" />
 
         <receiver
-            android:name=".muezzin.MuezzinAlarmReceiver"
+            android:name="com.example.muezzin.MuezzinAlarmReceiver"
             android:exported="false" />
 
         <receiver
-            android:name=".muezzin.MuezzinSystemEventReceiver"
+            android:name="com.example.muezzin.MuezzinSystemEventReceiver"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
@@ -61,16 +61,16 @@
         </receiver>
 
         <service
-            android:name=".muezzin.MuezzinAdhanService"
+            android:name="com.example.muezzin.MuezzinAdhanService"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
 
         <receiver
-            android:name=".virtues.VirtueReminderReceiver"
+            android:name="com.example.virtues.VirtueReminderReceiver"
             android:exported="false" />
 
         <service
-            android:name=".radio.QuranRadioPlaybackService"
+            android:name="com.example.radio.QuranRadioPlaybackService"
             android:exported="true"
             android:foregroundServiceType="mediaPlayback">
             <intent-filter>

@@ -48,7 +48,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.R
+import com.husseinshaaban.rafiqquran.R
 import com.example.data.model.ArabicFontChoice
 import com.example.tajweed.TajweedColorKey
 import com.example.tajweed.TajweedCurriculum
