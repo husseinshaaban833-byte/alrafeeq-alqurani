@@ -83,6 +83,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -768,6 +769,8 @@ fun MushafScreen(
                         }
                         ?: surahDetail?.ayahs?.firstOrNull()
                     val currentPageNum = currentAnchorAyah?.page ?: (surahDetail?.info?.startPage ?: 1)
+                    val currentJuzNum = currentAnchorAyah?.juz ?: (surahDetail?.info?.juzNumber ?: 1)
+                    val currentSurahName = surahDetail?.info?.arabicName ?: "الفاتحة"
                     val currentPageBookmark = pageBookmarksByPage[currentPageNum]
                     val currentPageAyahs = remember(surahDetail?.ayahs, currentPageNum) {
                         surahDetail?.ayahs.orEmpty().filter { it.page == currentPageNum }
@@ -799,37 +802,261 @@ fun MushafScreen(
                         label = "mushaf_save_halo_bg"
                     )
 
-                    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                        val isCompactWidth = maxWidth < 395.dp
-                        val actionBtnWidth = if (isCompactWidth) 34.dp else 38.dp
-
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        // First Top Bar: Spacious, evenly distributed reader tools (Surah name moved to second bar)
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(
-                                    horizontal = if (isCompactWidth) 6.dp else 8.dp,
-                                    vertical = 4.dp
-                                ),
+                                .padding(horizontal = 4.dp, vertical = 2.dp)
+                                .testTag("mushaf_primary_tools_bar"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceEvenly
+                        ) {
+                            IconButton(
+                                onClick = {
+                                    val nextMode = when (browseMode) {
+                                        BrowseMode.CONTINUOUS_SCROLL -> BrowseMode.PAGE_BY_PAGE
+                                        BrowseMode.PAGE_BY_PAGE -> BrowseMode.SWIPE_UP
+                                        BrowseMode.SWIPE_UP -> BrowseMode.CONTINUOUS_SCROLL
+                                    }
+                                    viewModel.setBrowseMode(nextMode)
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .testTag("mushaf_browse_mode_btn")
+                            ) {
+                                Icon(
+                                    imageVector = when (browseMode) {
+                                        BrowseMode.PAGE_BY_PAGE -> Icons.AutoMirrored.Filled.MenuBook
+                                        BrowseMode.CONTINUOUS_SCROLL -> Icons.AutoMirrored.Filled.ListAlt
+                                        BrowseMode.SWIPE_UP -> Icons.Filled.SwipeUp
+                                    },
+                                    contentDescription = "تبديل نمط التصفح (${browseMode.arabicLabel})",
+                                    tint = palette.accent
+                                )
+                            }
+
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .clip(CircleShape)
+                                    .combinedClickable(
+                                        onClick = {
+                                            currentAnchorAyah?.let { anchor ->
+                                                viewModel.confirmSaveReadingPositionAndPage(anchor)
+                                                saveConfirmNonce++
+                                            }
+                                        },
+                                        onLongClick = {
+                                            currentAnchorAyah?.let { anchor ->
+                                                bookmarkModalRequest = BookmarkModalRequest(
+                                                    ayah = anchor,
+                                                    existing = currentPageBookmark,
+                                                    pageLevel = true
+                                                )
+                                            }
+                                        }
+                                    )
+                                    .testTag("mushaf_bookmark_page_pill"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = saveHaloBg,
+                                    modifier = Modifier.size(34.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = when {
+                                                showSavedFeedback -> Icons.Filled.BookmarkAdded
+                                                currentPageBookmark != null -> Icons.Filled.Bookmark
+                                                else -> Icons.Outlined.BookmarkBorder
+                                            },
+                                            contentDescription = "حفظ موضع القراءة والصفحة",
+                                            tint = saveIconTint,
+                                            modifier = Modifier
+                                                .size(22.dp)
+                                                .graphicsLayer {
+                                                    scaleX = saveIconScale
+                                                    scaleY = saveIconScale
+                                                }
+                                        )
+                                    }
+                                }
+                            }
+
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .clip(CircleShape)
+                                    .combinedClickable(
+                                        onClick = {
+                                            val currentWird = activeWird
+                                            if (currentWird != null) {
+                                                viewModel.loadSurah(
+                                                    currentWird.surahNumber.toInt(),
+                                                    currentWird.ayahNumber.toInt()
+                                                )
+                                            } else if (currentAnchorAyah != null) {
+                                                viewModel.markDailyWirdBookmark(currentAnchorAyah)
+                                            }
+                                        },
+                                        onLongClick = {
+                                            if (currentAnchorAyah != null) {
+                                                viewModel.markDailyWirdBookmark(currentAnchorAyah)
+                                            }
+                                        }
+                                    )
+                                    .testTag("mushaf_wird_pill"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = if (activeWird != null) palette.accent.copy(alpha = 0.14f) else Color.Transparent,
+                                    modifier = Modifier.size(34.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = if (activeWird != null) Icons.Filled.Flag else Icons.Outlined.Flag,
+                                            contentDescription = activeWird?.let {
+                                                "الورد اليومي: ${it.surahName} (${ArabicTextUtils.toArabicDigits(it.ayahNumber.toInt())})"
+                                            } ?: "علامة الورد اليومي",
+                                            tint = if (activeWird != null) palette.accent else palette.textSecondary,
+                                            modifier = Modifier.size(21.dp)
+                                        )
+                                    }
+                                }
+                            }
+
+                            IconButton(
+                                onClick = {
+                                    if (isRecitingCurrentPage) {
+                                        viewModel.audioPlayer.togglePlayPause()
+                                    } else {
+                                        val detail = surahDetail
+                                        val livePageAyahs = if (detail != null && detail.ayahs.isNotEmpty()) {
+                                            when (browseMode) {
+                                                BrowseMode.PAGE_BY_PAGE -> {
+                                                    val pageList = detail.ayahs.groupBy { it.page }.toSortedMap().values.toList()
+                                                    val pageIdx = (listState.firstVisibleItemIndex - 1)
+                                                        .coerceIn(0, (pageList.size - 1).coerceAtLeast(0))
+                                                    pageList.getOrNull(pageIdx).orEmpty()
+                                                }
+                                                BrowseMode.CONTINUOUS_SCROLL -> {
+                                                    val idx = (listState.firstVisibleItemIndex - 1)
+                                                        .coerceIn(0, detail.ayahs.lastIndex)
+                                                    val visiblePage = detail.ayahs[idx].page
+                                                    detail.ayahs.filter { it.page == visiblePage }
+                                                }
+                                                BrowseMode.SWIPE_UP -> {
+                                                    val visiblePage = detail.ayahs.getOrNull(pagerState.currentPage)?.page
+                                                        ?: currentPageNum
+                                                    detail.ayahs.filter { it.page == visiblePage }
+                                                }
+                                            }
+                                        } else {
+                                            emptyList()
+                                        }
+                                        val startAyah = livePageAyahs.firstOrNull() ?: currentAnchorAyah
+                                        val targetSurahNum = startAyah?.surahNumber ?: (detail?.info?.number ?: 1)
+                                        val targetAyahNum = startAyah?.numberInSurah ?: 1
+                                        viewModel.audioPlayer.setRepeatMode(RepeatMode.NONE)
+                                        viewModel.playSurahAyah(targetSurahNum, targetAyahNum)
+                                    }
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .testTag("mushaf_play_surah_button")
+                            ) {
+                                Icon(
+                                    imageVector = if (isRecitingCurrentPage) {
+                                        Icons.Filled.Pause
+                                    } else {
+                                        Icons.Filled.PlayArrow
+                                    },
+                                    contentDescription = if (isRecitingCurrentPage) {
+                                        "إيقاف تلاوة الصفحة مؤقتاً"
+                                    } else {
+                                        "تلاوة الصفحة الحالية"
+                                    },
+                                    tint = palette.accent
+                                )
+                            }
+
+                            IconButton(
+                                onClick = { showTajweedLegendDialog = true },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .testTag("mushaf_tajweed_guide_btn")
+                            ) {
+                                Image(
+                                    painter = painterResource(id = com.husseinshaaban.rafiqquran.R.drawable.ic_tajweed_guide),
+                                    contentDescription = "دليل ألوان أحكام التجويد",
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+
+                            IconButton(
+                                onClick = { showReaderSettings = true },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .testTag("mushaf_settings_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Tune,
+                                    contentDescription = "إعدادات القراءة والخط",
+                                    tint = palette.accent
+                                )
+                            }
+
+                            IconButton(
+                                onClick = { viewModel.toggleZenMode() },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.CenterFocusStrong,
+                                    contentDescription = "وضع التركيز الكامل",
+                                    tint = palette.textSecondary
+                                )
+                            }
+                        }
+
+                        HorizontalDivider(thickness = 0.6.dp, color = palette.border)
+
+                        // Second Top Bar: Surah name (opens index), Page number, Juz number
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(palette.background.copy(alpha = 0.55f))
+                                .padding(horizontal = 12.dp, vertical = 2.dp)
+                                .testTag("mushaf_second_info_bar"),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            OutlinedButton(
-                                onClick = onOpenIndex,
-                                shape = RoundedCornerShape(12.dp),
-                                border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.5f)),
-                                contentPadding = PaddingValues(
-                                    horizontal = 10.dp,
-                                    vertical = 6.dp
-                                ),
+                            Box(
                                 modifier = Modifier
-                                    .weight(1f, fill = false)
-                                    .padding(end = 4.dp)
-                                    .heightIn(min = 40.dp)
-                                    .testTag("mushaf_surah_picker")
+                                    .weight(1.2f)
+                                    .minimumInteractiveComponentSize()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable(onClick = onOpenIndex)
+                                    .padding(horizontal = 6.dp, vertical = 8.dp)
+                                    .testTag("mushaf_surah_picker"),
+                                contentAlignment = Alignment.CenterStart
                             ) {
                                 Text(
-                                    text = "سورة ${surahDetail?.info?.arabicName ?: "الفاتحة"}",
-                                    style = MaterialTheme.typography.labelLarge.copy(letterSpacing = 0.sp),
+                                    text = "سورة $currentSurahName",
+                                    style = MaterialTheme.typography.labelLarge.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        letterSpacing = 0.sp
+                                    ),
                                     color = palette.accent,
                                     maxLines = 1,
                                     softWrap = false,
@@ -837,214 +1064,56 @@ fun MushafScreen(
                                 )
                             }
 
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                IconButton(
-                                    onClick = {
-                                        val nextMode = when (browseMode) {
-                                            BrowseMode.CONTINUOUS_SCROLL -> BrowseMode.PAGE_BY_PAGE
-                                            BrowseMode.PAGE_BY_PAGE -> BrowseMode.SWIPE_UP
-                                            BrowseMode.SWIPE_UP -> BrowseMode.CONTINUOUS_SCROLL
-                                        }
-                                        viewModel.setBrowseMode(nextMode)
-                                    },
-                                    modifier = Modifier
-                                        .size(width = actionBtnWidth, height = 48.dp)
-                                        .testTag("mushaf_browse_mode_btn")
-                                ) {
-                                    Icon(
-                                        imageVector = when (browseMode) {
-                                            BrowseMode.PAGE_BY_PAGE -> Icons.AutoMirrored.Filled.MenuBook
-                                            BrowseMode.CONTINUOUS_SCROLL -> Icons.AutoMirrored.Filled.ListAlt
-                                            BrowseMode.SWIPE_UP -> Icons.Filled.SwipeUp
-                                        },
-                                        contentDescription = "تبديل نمط التصفح (${browseMode.arabicLabel})",
-                                        tint = palette.accent
-                                    )
-                                }
+                            Box(
+                                modifier = Modifier
+                                    .width(1.dp)
+                                    .height(14.dp)
+                                    .background(palette.border)
+                            )
 
-                                Box(
-                                    modifier = Modifier
-                                        .size(width = actionBtnWidth, height = 48.dp)
-                                        .clip(CircleShape)
-                                        .combinedClickable(
-                                            onClick = {
-                                                currentAnchorAyah?.let { anchor ->
-                                                    viewModel.confirmSaveReadingPositionAndPage(anchor)
-                                                    saveConfirmNonce++
-                                                }
-                                            },
-                                            onLongClick = {
-                                                currentAnchorAyah?.let { anchor ->
-                                                    bookmarkModalRequest = BookmarkModalRequest(
-                                                        ayah = anchor,
-                                                        existing = currentPageBookmark,
-                                                        pageLevel = true
-                                                    )
-                                                }
-                                            }
-                                        )
-                                        .testTag("mushaf_bookmark_page_pill"),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Surface(
-                                        shape = CircleShape,
-                                        color = saveHaloBg,
-                                        modifier = Modifier.size(34.dp)
-                                    ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            Icon(
-                                                imageVector = when {
-                                                    showSavedFeedback -> Icons.Filled.BookmarkAdded
-                                                    currentPageBookmark != null -> Icons.Filled.Bookmark
-                                                    else -> Icons.Outlined.BookmarkBorder
-                                                },
-                                                contentDescription = "حفظ موضع القراءة والصفحة",
-                                                tint = saveIconTint,
-                                                modifier = Modifier
-                                                    .size(22.dp)
-                                                    .graphicsLayer {
-                                                        scaleX = saveIconScale
-                                                        scaleY = saveIconScale
-                                                    }
-                                            )
-                                        }
-                                    }
-                                }
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(horizontal = 6.dp, vertical = 8.dp)
+                                    .testTag("mushaf_info_page_number"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "صفحة ${ArabicTextUtils.toArabicDigits(currentPageNum)}",
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        fontWeight = FontWeight.SemiBold,
+                                        letterSpacing = 0.sp
+                                    ),
+                                    color = palette.textPrimary,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
 
-                                Box(
-                                    modifier = Modifier
-                                        .size(width = actionBtnWidth, height = 48.dp)
-                                        .clip(CircleShape)
-                                        .combinedClickable(
-                                            onClick = {
-                                                val currentWird = activeWird
-                                                if (currentWird != null) {
-                                                    viewModel.loadSurah(
-                                                        currentWird.surahNumber.toInt(),
-                                                        currentWird.ayahNumber.toInt()
-                                                    )
-                                                } else if (currentAnchorAyah != null) {
-                                                    viewModel.markDailyWirdBookmark(currentAnchorAyah)
-                                                }
-                                            },
-                                            onLongClick = {
-                                                if (currentAnchorAyah != null) {
-                                                    viewModel.markDailyWirdBookmark(currentAnchorAyah)
-                                                }
-                                            }
-                                        )
-                                        .testTag("mushaf_wird_pill"),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Surface(
-                                        shape = CircleShape,
-                                        color = if (activeWird != null) palette.accent.copy(alpha = 0.14f) else Color.Transparent,
-                                        modifier = Modifier.size(34.dp)
-                                    ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            Icon(
-                                                imageVector = if (activeWird != null) Icons.Filled.Flag else Icons.Outlined.Flag,
-                                                contentDescription = activeWird?.let {
-                                                    "الورد اليومي: ${it.surahName} (${ArabicTextUtils.toArabicDigits(it.ayahNumber.toInt())})"
-                                                } ?: "علامة الورد اليومي",
-                                                tint = if (activeWird != null) palette.accent else palette.textSecondary,
-                                                modifier = Modifier.size(21.dp)
-                                            )
-                                        }
-                                    }
-                                }
+                            Box(
+                                modifier = Modifier
+                                    .width(1.dp)
+                                    .height(14.dp)
+                                    .background(palette.border)
+                            )
 
-                                IconButton(
-                                    onClick = {
-                                        if (isRecitingCurrentPage) {
-                                            viewModel.audioPlayer.togglePlayPause()
-                                        } else {
-                                            val detail = surahDetail
-                                            val livePageAyahs = if (detail != null && detail.ayahs.isNotEmpty()) {
-                                                when (browseMode) {
-                                                    BrowseMode.PAGE_BY_PAGE -> {
-                                                        val pageList = detail.ayahs.groupBy { it.page }.toSortedMap().values.toList()
-                                                        val pageIdx = (listState.firstVisibleItemIndex - 1)
-                                                            .coerceIn(0, (pageList.size - 1).coerceAtLeast(0))
-                                                        pageList.getOrNull(pageIdx).orEmpty()
-                                                    }
-                                                    BrowseMode.CONTINUOUS_SCROLL -> {
-                                                        val idx = (listState.firstVisibleItemIndex - 1)
-                                                            .coerceIn(0, detail.ayahs.lastIndex)
-                                                        val visiblePage = detail.ayahs[idx].page
-                                                        detail.ayahs.filter { it.page == visiblePage }
-                                                    }
-                                                    BrowseMode.SWIPE_UP -> {
-                                                        val visiblePage = detail.ayahs.getOrNull(pagerState.currentPage)?.page
-                                                            ?: currentPageNum
-                                                        detail.ayahs.filter { it.page == visiblePage }
-                                                    }
-                                                }
-                                            } else {
-                                                emptyList()
-                                            }
-                                            val startAyah = livePageAyahs.firstOrNull() ?: currentAnchorAyah
-                                            val targetSurahNum = startAyah?.surahNumber ?: (detail?.info?.number ?: 1)
-                                            val targetAyahNum = startAyah?.numberInSurah ?: 1
-                                            viewModel.audioPlayer.setRepeatMode(RepeatMode.NONE)
-                                            viewModel.playSurahAyah(targetSurahNum, targetAyahNum)
-                                        }
-                                    },
-                                    modifier = Modifier
-                                        .size(width = actionBtnWidth, height = 48.dp)
-                                        .testTag("mushaf_play_surah_button")
-                                ) {
-                                    Icon(
-                                        imageVector = if (isRecitingCurrentPage) {
-                                            Icons.Filled.Pause
-                                        } else {
-                                            Icons.Filled.PlayArrow
-                                        },
-                                        contentDescription = if (isRecitingCurrentPage) {
-                                            "إيقاف تلاوة الصفحة مؤقتاً"
-                                        } else {
-                                            "تلاوة الصفحة الحالية"
-                                        },
-                                        tint = palette.accent
-                                    )
-                                }
-
-                                IconButton(
-                                    onClick = { showTajweedLegendDialog = true },
-                                    modifier = Modifier
-                                        .size(width = actionBtnWidth, height = 48.dp)
-                                        .testTag("mushaf_tajweed_guide_btn")
-                                ) {
-                                    Image(
-                                        painter = painterResource(id = com.husseinshaaban.rafiqquran.R.drawable.ic_tajweed_guide),
-                                        contentDescription = "دليل ألوان أحكام التجويد",
-                                        modifier = Modifier.size(22.dp)
-                                    )
-                                }
-
-                                IconButton(
-                                    onClick = { showReaderSettings = true },
-                                    modifier = Modifier
-                                        .size(width = actionBtnWidth, height = 48.dp)
-                                        .testTag("mushaf_settings_button")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Tune,
-                                        contentDescription = "إعدادات القراءة والخط",
-                                        tint = palette.accent
-                                    )
-                                }
-
-                                IconButton(
-                                    onClick = { viewModel.toggleZenMode() },
-                                    modifier = Modifier.size(width = actionBtnWidth, height = 48.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.CenterFocusStrong,
-                                        contentDescription = "وضع التركيز الكامل",
-                                        tint = palette.textSecondary
-                                    )
-                                }
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(horizontal = 6.dp, vertical = 8.dp)
+                                    .testTag("mushaf_info_juz_number"),
+                                contentAlignment = Alignment.CenterEnd
+                            ) {
+                                Text(
+                                    text = "الجزء ${ArabicTextUtils.toArabicDigits(currentJuzNum)}",
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        fontWeight = FontWeight.SemiBold,
+                                        letterSpacing = 0.sp
+                                    ),
+                                    color = palette.textPrimary,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
                             }
                         }
                     }
