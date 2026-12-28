@@ -11,6 +11,7 @@ on:
       - 'gradle/**'
       - '*.gradle.kts'
       - 'gradle.properties'
+      - 'debug.keystore.base64'
       - '.github/workflows/build-apk.yml'
 
 permissions:
@@ -87,6 +88,26 @@ jobs:
             exit 1
           fi
 
+      - name: Align (16KB) and sign APK (v1 + v2 + v3)
+        run: |
+          APK_PATH="app/build/outputs/apk/debug/app-debug.apk"
+          test -f "$APK_PATH"
+          SDK_DIR="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          BUILD_TOOLS_DIR="$(find "$SDK_DIR/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+          "$BUILD_TOOLS_DIR/zipalign" -f -P 16 4 "$APK_PATH" app-debug-aligned.apk
+          "$BUILD_TOOLS_DIR/apksigner" sign \
+            --ks debug.keystore \
+            --ks-pass pass:android \
+            --key-pass pass:android \
+            --ks-key-alias androiddebugkey \
+            --v1-signing-enabled true \
+            --v2-signing-enabled true \
+            --v3-signing-enabled true \
+            --out app-debug-signed.apk \
+            app-debug-aligned.apk
+          mv -f app-debug-signed.apk "$APK_PATH"
+          rm -f app-debug-aligned.apk app-debug-signed.apk.idsig
+
       - name: Verify APK integrity, alignment, and signature
         run: |
           APK_PATH="app/build/outputs/apk/debug/app-debug.apk"
@@ -95,8 +116,19 @@ jobs:
           SDK_DIR="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
           BUILD_TOOLS_DIR="$(find "$SDK_DIR/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
           "$BUILD_TOOLS_DIR/zipalign" -c -P 16 4 "$APK_PATH"
-          "$BUILD_TOOLS_DIR/apksigner" verify --verbose --min-sdk-version 24 --print-certs "$APK_PATH"
-          "$BUILD_TOOLS_DIR/aapt2" dump badging "$APK_PATH" | head -n 5
+          VERIFY_OUT="$("$BUILD_TOOLS_DIR/apksigner" verify --verbose --min-sdk-version 24 --max-sdk-version 36 --print-certs "$APK_PATH")"
+          echo "$VERIFY_OUT" | head -n 20
+          echo "$VERIFY_OUT" | grep -q "Verified using v2 scheme (APK Signature Scheme v2): true"
+          echo "$VERIFY_OUT" | grep -q "Verified using v3 scheme (APK Signature Scheme v3): true"
+          "$BUILD_TOOLS_DIR/apksigner" verify --min-sdk-version 21 --max-sdk-version 23 "$APK_PATH"
+          BADGING="$("$BUILD_TOOLS_DIR/aapt2" dump badging "$APK_PATH" | head -n 5)"
+          echo "$BADGING"
+          VERSION_NAME="$(echo "$BADGING" | sed -n "s/.*versionName='\([^']*\)'.*/\1/p" | head -n 1)"
+          VERSION_CODE="$(echo "$BADGING" | sed -n "s/.*versionCode='\([^']*\)'.*/\1/p" | head -n 1)"
+          APK_SHA256="$(sha256sum "$APK_PATH" | awk '{print $1}')"
+          echo "APP_VERSION_NAME=$VERSION_NAME" >> "$GITHUB_ENV"
+          echo "APP_VERSION_CODE=$VERSION_CODE" >> "$GITHUB_ENV"
+          echo "APK_SHA256=$APK_SHA256" >> "$GITHUB_ENV"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
@@ -118,6 +150,9 @@ jobs:
           gh release delete "$TAG" --yes --cleanup-tag || true
           gh release create "$TAG" Quran-Android-debug.apk \
             --target "$GITHUB_SHA" \
-            --title "Quran Android Debug APK" \
-            --notes "تحميل مباشر لملف APK بدون الحاجة لفك الضغط." \
+            --title "Quran Android Debug APK v${APP_VERSION_NAME:-1.1} (${APP_VERSION_CODE:-2})" \
+            --notes "تحميل مباشر لملف APK موقّع (v1+v2+v3) بمفتاح ثابت ومحاذاة 16KB.
+الإصدار: ${APP_VERSION_NAME:-1.1} (${APP_VERSION_CODE:-2})
+SHA-256: \`${APK_SHA256:-unknown}\`
+ملاحظة: إذا كانت لديك نسخة قديمة موقّعة بمفتاح عشوائي، احذفها مرة واحدة قبل التثبيت." \
             --prerelease
