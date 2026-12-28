@@ -152,3 +152,7 @@ jobs:
             --target "$GITHUB_SHA" \
             --title "Quran Android Debug APK v${APP_VERSION_NAME:-1.1} (${APP_VERSION_CODE:-2})" \
             --notes "تحميل مباشر لملف APK موقّع (v1+v2+v3) بمفتاح ثابت ومحاذاة 16KB.
+الإصدار: ${APP_VERSION_NAME:-1.1} (${APP_VERSION_CODE:-2})
+SHA-256: \`${APK_SHA256:-unknown}\`
+ملاحظة: إذا كانت لديك نسخة قديمة موقّعة بمفتاح عشوائي، احذفها مرة واحدة قبل التثبيت." \
+            --prerelease
