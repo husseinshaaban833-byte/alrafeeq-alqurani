@@ -372,7 +372,6 @@ private fun QuranCompanionScaffold(
         }
     )
     val tasmeeState by tasmeeViewModel.uiState.collectAsStateWithLifecycle()
-    val liveTrackingState by radioViewModel.liveTrackingState.collectAsStateWithLifecycle()
     val adhanPlaybackState by MuezzinAdhanPlayer.playbackState.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var quranPausedByAdhan by remember { mutableStateOf(false) }
@@ -803,12 +802,6 @@ private fun QuranCompanionScaffold(
                         onOpenTasmeeHub = {
                             lastNonOverlayDestination = AppDestination.MUSHAF
                             activeDestination = AppDestination.TASMEE_HUB
-                        },
-                        liveTrackingState = liveTrackingState,
-                        onToggleLiveFollowMode = { radioViewModel.toggleLiveFollowMode() },
-                        onOpenRadioScreen = {
-                            lastNonOverlayDestination = AppDestination.MUSHAF
-                            activeDestination = AppDestination.RADIO
                         }
                     )
 
@@ -938,24 +931,7 @@ private fun QuranCompanionScaffold(
                     AppDestination.RADIO -> RadioScreen(
                         radioViewModel = radioViewModel,
                         onBack = { activeDestination = lastNonOverlayDestination },
-                        onBeforeStartPlayback = { viewModel.audioPlayer.pause() },
-                        onOpenAyahInMushaf = { surah, ayah ->
-                            viewModel.audioPlayer.pause()
-                            lastNonOverlayDestination = AppDestination.RADIO
-                            viewModel.loadSurah(surah, ayah)
-                            activeDestination = AppDestination.MUSHAF
-                        },
-                        onStartLiveFollowInMushaf = {
-                            viewModel.audioPlayer.pause()
-                            lastNonOverlayDestination = AppDestination.RADIO
-                            val confirmed = liveTrackingState.currentConfirmed
-                            if (confirmed != null) {
-                                viewModel.loadSurah(confirmed.surahNumber, confirmed.ayahNumber)
-                            } else if (viewModel.currentSurahDetail.value == null) {
-                                viewModel.loadSurah(1, null)
-                            }
-                            activeDestination = AppDestination.MUSHAF
-                        }
+                        onBeforeStartPlayback = { viewModel.audioPlayer.pause() }
                     )
 
                     AppDestination.VIRTUES -> VirtuesFeatureScreen(
